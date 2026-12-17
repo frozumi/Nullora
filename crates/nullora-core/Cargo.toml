@@ -1,0 +1,17 @@
+[package]
+name = "nullora-core"
+description = "Nullora state machine (TZ v4.5 §4), command queue and connectivity presets (§7); no OS calls"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+nullora-policy = { path = "../nullora-policy" }
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

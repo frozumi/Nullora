@@ -1,0 +1,32 @@
+[package]
+name = "nullora-ui"
+description = "Nullora desktop window and tray (Tauri 2): the window UI, driving nullora-svc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "Nullora"
+path = "src/main.rs"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+[dependencies]
+nullora-svc = { path = "../nullora-svc" }
+nullora-win = { path = "../nullora-win" }
+png = "0.18"
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11"
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[target."cfg(windows)".dependencies]
+tauri-plugin-single-instance = "2.5.4"
+windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation", "UI_Notifications", "Win32_System_WinRT", "Win32_UI_Shell"] }

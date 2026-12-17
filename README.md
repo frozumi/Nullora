@@ -1,0 +1,186 @@
+<p align="center">
+  <img src="assets/brand/avatar/nullora-avatar-ink-1024.png" width="88" alt="Nullora logo">
+</p>
+
+<h1 align="center">Nullora</h1>
+
+<p align="center"><strong>VPN-only access for the Windows apps you choose.</strong></p>
+<p align="center">Group apps into bubbles and see what happens to their network access when the VPN drops.</p>
+
+<p align="center">
+  <a href="https://github.com/frozumi/Nullora/releases/download/v1.3.1/Nullora-1.3.1-Setup-x64.exe"><img src="https://img.shields.io/badge/Download-Windows%20x64-684FD0?style=for-the-badge&logo=github&logoColor=white" alt="Download Nullora for Windows x64"></a>
+  <a href="https://github.com/frozumi/Nullora/releases/tag/v1.3.1"><img src="https://img.shields.io/badge/Release%20notes-v1.3.1-292D41?style=for-the-badge" alt="Release notes for Nullora 1.3.1"></a>
+</p>
+
+<p align="center">Windows 10 and 11 x64 · <a href="LICENSE">GPL-3.0-or-later</a></p>
+<p align="center">
+  <a href="#installation-and-first-launch">Quick start</a> ·
+  <a href="docs/RELEASE.md">Verify your download</a> ·
+  <a href="docs/RECOVERY.md">Restore connectivity</a> ·
+  <a href="#nullora-на-русском">Русский</a>
+</p>
+
+<p align="center">
+  <a href="assets/brand/screenshot-home.png"><img src="assets/brand/screenshot-home.png" width="960" alt="Nullora overview in the dark theme showing bubble protection, a quick check and emergency release"></a>
+</p>
+
+## When to use Nullora
+
+Suppose a work app should connect only through your VPN while other Windows apps can use the network as usual. Put the work app in its own bubble. Home shows whether a tunnel is available and the rules are applied. Check helps you unpack the results behind that status.
+
+If the app has several components, check which ones open connections. After the app updates, review its bubble and compare the list with what runs now. The connectivity result covers the probe request, so verify an app you depend on separately.
+
+## Installation and first launch
+
+1. Download `Nullora-<version>-Setup-x64.exe` from **Releases** in the official repository and check its SHA-256 using the [verification guide](docs/RELEASE.md).
+2. Open setup and read the GNU GPL license. Check the box if you want to continue. Choose whether to add a desktop shortcut and start with Windows. Review your choices and select Install. Approve the Windows permission prompt if it appears. Updates keep your authorized Windows account, settings and history.
+3. Connect your VPN in system tunnel mode. Open Nullora and run its wizard to select apps and inspect your connection.
+4. Read the [emergency recovery guide](docs/RECOVERY.md). Start with a single test program that has no unsaved work on your first device.
+
+Nullora targets Windows 10 and 11 x64. The window needs the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). See [compatibility](docs/COMPATIBILITY.md) for configurations and the scope of testing.
+
+Start with one bubble and one app. Search the selection screen by app name or executable. When setup finishes, open Check and see which adapter was found. If connectivity is missing, use the displayed result to find the section that matches your setup. [Frequently asked questions](docs/FAQ.md).
+
+You can open the license and privacy policy in setup before confirming installation. Both texts are also included in the distribution.
+
+If you enable startup, the Nullora icon appears in the notification area after you sign in to Windows. You can turn it off under Settings → General.
+
+The app and installer open in English and match the Windows light or dark theme on first launch. You can pick another language or theme in setup. In the app, use General for language and Appearance for the theme.
+
+## Whole PC protection
+
+Open Whole PC in the action panel at the bottom of Home. Enter the path to your VPN client, the server IP address, port and protocol. If the VPN is already connected, Nullora can show active TCP connections. Compare suggestions with your VPN settings and add any other servers manually. Use Check settings before enabling protection to see whether Nullora detects the tunnel and can find the executables you entered.
+
+While protection is active, direct IPv4 and IPv6 internet access is blocked for Windows services and apps. If the VPN drops, this PC stays offline until the tunnel returns. The VPN can reach its configured servers, and local network control traffic helps Windows keep its connection. Direct access to local devices and internet sharing from this PC are restricted. See [emergency recovery](docs/RECOVERY.md) if you need to restore the normal connection.
+
+## Understanding Home
+
+| Status | What you can check |
+| --- | --- |
+| Protection is on | Rules are in place for the selected scope. Check when the last probe ran and which tunnel was detected |
+| Rules are applied or partially verified | Information may be missing, probes may be off or behavior during a VPN drop may still need testing |
+| Paused or quarantined | A pause temporarily relaxes restrictions. Quarantine blocks network access in the selected scope until you lift it |
+| Status unavailable | Confirm that Nullora is running and that you are signed in with the account granted access |
+| Test mode | Explore the interface and check settings without applying protection rules |
+
+Select Check on Home to detect an active VPN tunnel in Windows and see the result next to the protection status. For service status, network rules and connectivity through the tunnel, open the Check page and run the full check.
+
+A successful connectivity check confirms a response from the check site. Verifying each protected app requires separate testing. See [protection limits](docs/THREAT_MODEL.md) and [known limitations](docs/KNOWN_ISSUES.md).
+
+
+<p align="center">
+  <a href="assets/brand/screenshot-bubbles.png"><img src="assets/brand/screenshot-bubbles.png" width="880" alt="Bubbles in the light theme, with app groups, process details and protection status"></a>
+</p>
+
+## Settings and data
+
+The Bubbles page lists your selected programs and can expand to show running processes. The status next to each process shows whether its rules were confirmed. If the VPN drops, run the full check to see what needs attention and where to go for help. When you need the internet back urgently and the VPN cannot reconnect, Home offers Emergency release with hold-to-confirm.
+
+Use Journal to search events or filter them by VPN, apps or protection. Expand an entry to see what happened and how the status changed. You can build and preview a short or full support report from History or Safety. Safety also shows the installed file version, signature and SHA-256.
+
+Connectivity checks send HTTPS requests to configured addresses. Turn them off in connection settings. Windows and WebView2 have their own diagnostics settings. Read the [privacy policy](PRIVACY.md) and the [data overview](docs/DATA_FLOW.md).
+
+Change the window size in Appearance settings or from the title bar. In Appearance you can also pick an accent color and background tint. Choose Golos Text, Onest or the Windows font. Increase the interface scale if you need more room to read instructions. The mini window keeps status and quick actions visible. Its title bar restores the previous size. Use animation settings to reduce or turn off particle motion. Save your appearance to a separate file to use it on another computer.
+
+## Updating and removal
+
+Select Check for updates in About. If the release source is configured and a newer version is available, open the release page and download its installer. Save your work before updating. Check status and the bubble list after upgrading. To remove Nullora, select it under Installed apps in Windows. The removal wizard offers to keep or erase service settings and history.
+
+If connectivity is unavailable and the Nullora window cannot open, follow [emergency recovery](docs/RECOVERY.md). Releasing the rules restores normal Windows networking for the programs affected by protection.
+
+## Documentation
+
+| Document | What it covers |
+| --- | --- |
+| [FAQ](docs/FAQ.md) and [support](SUPPORT.md) | Common questions and preparing a support request |
+| [Protection limits](docs/THREAT_MODEL.md) and [testing](docs/TESTING.md) | How protection can be tested |
+| [Building](docs/BUILD.md) and [releases](docs/RELEASE.md) | Source, dependencies, signatures and hashes |
+| [Changes](CHANGELOG.md) and [roadmap](ROADMAP.md) | Release changes and work awaiting verification |
+| [Contributing](CONTRIBUTING.md) and [security reporting](SECURITY.md) | How to participate and report issues |
+| [GPL](LICENSE), [limitations](DISCLAIMER.md), [privacy](PRIVACY.md), [component licenses](THIRD_PARTY_NOTICES.md) and [name and mark](TRADEMARK.md) | User rights, data and distribution |
+
+**Veyl Github** created Nullora. **foreveryoung** works on network protection and bubbles, and **west1k** works on design, animation and the logo. [Contributor credits](AUTHORS.md).
+
+Nullora code is available under `GPL-3.0-or-later`, GNU GPL version 3 or later. References to Windows, Claude and VPN clients explain the independent project's purpose and compatibility. If you opened this file from the installed application folder, the main documents are under Safety in the app. The release archive contains the full set of guides.
+
+---
+
+## Nullora на русском
+
+Nullora ограничивает сетевой доступ в Windows. Можно добавить выбранные программы в пузыри или включить защиту всего ПК. Когда связь меняется, в окне видно найденный туннель, последнюю проверку и состояние защиты. За VPN-подключение, шифрование и внешний IP-адрес отвечает ваш VPN-клиент.
+
+[Первый запуск](#установка-и-первый-запуск) · [Что видно в окне](#что-показывает-главный-экран) · [Вернуть доступ к сети](docs/RECOVERY.md) · [Команда](AUTHORS.md)
+
+## Когда пригодится Nullora
+
+Представьте, что рабочее приложение должно подключаться только через ваш VPN, а остальные программы Windows могут пользоваться сетью как обычно. Добавьте рабочее приложение в отдельный пузырь. На главной можно посмотреть, есть ли туннель и действуют ли правила, а в проверке — узнать, из каких результатов складывается этот статус.
+
+Если у приложения несколько компонентов, проверьте, какие из них устанавливают соединения. После обновления программы откройте пузырь и сверяйте список с тем, что запускается сейчас. Результат проверки связи относится к контрольному запросу, поэтому поведение важного приложения стоит проверять отдельно.
+
+## Установка и первый запуск
+
+1. Скачайте `Nullora-<версия>-Setup-x64.exe` из раздела **Releases** официального репозитория и сравните SHA-256 по [инструкции проверки](docs/RELEASE.md).
+2. Откройте установщик и прочитайте лицензию GNU GPL. Отметьте галочку, если хотите продолжить. Выберите ярлык и автозапуск, проверьте параметры и нажмите «Установить». Подтвердите запрос Windows, если появится окно с разрешением. Обновление сохраняет вашу учётную запись для управления Nullora, настройки и журнал.
+3. Подключите VPN в режиме системного туннеля. Откройте Nullora и пройдите мастер, чтобы выбрать программы и проверить состояние подключения.
+4. Изучите [аварийный выход](docs/RECOVERY.md). На первом устройстве начните с одной тестовой программы, в которой нет несохранённой работы.
+
+Приложение рассчитано на Windows 10 и 11 x64. Для окна требуется [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Подходящие конфигурации и степень их проверки описаны в [таблице совместимости](docs/COMPATIBILITY.md).
+
+Для первого опыта удобно оставить один пузырь и одну программу. На шаге выбора найдите её по имени или файлу. После завершения мастера откройте «Проверку» и посмотрите, какой адаптер обнаружен. Если связь отсутствует, сопоставьте ответ в окне с разделом о вашей конфигурации. [Частые вопросы](docs/FAQ.md).
+
+Лицензию и политику конфиденциальности можно открыть прямо в установщике перед подтверждением установки. Тексты также входят в комплект программы.
+
+Если включить запуск вместе с Windows, после входа в свою учётную запись вы увидите значок Nullora в области уведомлений. Выключить запуск можно в разделе «Настройки → Общие».
+
+При первом запуске приложение и установщик открываются на английском и используют светлую или тёмную тему Windows. Свой язык и тему можно выбрать в установщике. В приложении эти параметры доступны в разделах «Общие» и «Внешний вид».
+
+## Режим «Весь ПК»
+
+Откройте «Весь ПК» в блоке действий внизу главной. Добавьте полный путь к файлу VPN-клиента, IP-адрес его сервера, порт и протокол. Если VPN уже подключён, Nullora может показать текущие TCP-подключения. Сверьте предложенный адрес со своим VPN и при необходимости добавьте остальные серверы вручную. Перед включением нажмите «Проверить настройки», чтобы увидеть, найден ли туннель и доступны ли указанные файлы.
+
+При включённой защите прямой интернет для приложений и служб Windows блокируется как по IPv4, так и по IPv6. При обрыве VPN компьютер остаётся без прямого доступа до восстановления туннеля. Для подключений самого VPN сохраняются указанные адреса, а локальные служебные подключения помогают Windows поддерживать сеть. Доступ к устройствам в локальной сети и раздача интернета с этого ПК ограничены. Если нужно вернуть обычное подключение, воспользуйтесь [аварийным восстановлением](docs/RECOVERY.md).
+
+## Что показывает главный экран
+
+| Состояние | Что можно проверить |
+| --- | --- |
+| Защита включена | Правила применены для выбранной области защиты. Посмотрите, когда выполнялась проверка и какой туннель найден |
+| Правила применены или проверка частичная | Часть сведений недоступна, проверка отключена или совместимость VPN при обрыве не подтверждена |
+| Пауза или карантин | Пауза временно ослабляет ограничения. Карантин перекрывает сеть в выбранной области защиты до его снятия |
+| Статус недоступен | Проверьте запуск Nullora и выполнен ли вход под учётной записью, которой предоставили доступ |
+| Тестовый режим | Можно посмотреть интерфейс и безопасно проверить настройки без применения правил защиты |
+
+Кнопка «Проверить» на главной ищет активный туннель VPN средствами Windows и показывает результат рядом со статусом защиты. Для проверки службы, правил и связи через туннель откройте вкладку «Проверка» и запустите полную проверку.
+
+Успешная проверка связи подтверждает ответ сайта проверки. Доказательство поведения каждой программы требует отдельного испытания. Оцените [границы защиты](docs/THREAT_MODEL.md) и [известные ограничения](docs/KNOWN_ISSUES.md).
+
+## Настройки и данные
+
+В «Пузырях» можно выбрать свои программы и раскрыть список запущенных процессов. Статус рядом с процессом показывает, удалось ли подтвердить правила для его файла. Если VPN пропал, откройте «Проверку». В результате полной проверки видно, что требует внимания и куда перейти за помощью. Если связь нужна срочно и VPN не восстанавливается, на главной есть «Аварийное отключение» с подтверждением удержанием.
+
+В журнале можно найти событие по тексту или отфильтровать список по VPN, пузырям или защите. Нажмите на запись, чтобы посмотреть, что произошло и как изменился статус. Когда нужна помощь, соберите короткий или полный отчёт из журнала или раздела «Безопасность». Оба отчёта можно прочитать перед копированием. В «Безопасности» также можно сверить версию, подпись и SHA-256 установленного файла.
+
+Проверки связи отправляют HTTPS-запросы к настроенным адресам. Их можно отключить в настройках подключения. Windows и WebView2 управляют собственной диагностикой отдельно. Подробнее в [политике конфиденциальности](PRIVACY.md) и [описании данных](docs/DATA_FLOW.md).
+
+Размер окна можно изменить в настройках внешнего вида или кнопкой в заголовке. В настройках внешнего вида также можно выбрать акцентный цвет и оттенок фона. Основной шрифт Golos Text можно заменить на Onest или шрифт Windows. Для чтения длинных инструкций увеличьте масштаб интерфейса. В мини-окне остаются статус и быстрые действия, а кнопка в заголовке возвращает предыдущий размер. Движение частиц можно уменьшить или выключить через настройки анимации. Свои параметры внешнего вида можно сохранить в отдельный файл и открыть на другом компьютере.
+
+## Обновление и удаление
+
+В разделе «О программе» нажмите «Проверить обновления». Если источник выпусков подключён и есть новая версия, откройте страницу выпуска и скачайте установщик. Перед обновлением сохраните работу. После него проверьте статус Nullora и ваши пузыри. Для удаления откройте «Установленные приложения» в Windows и выберите Nullora. В мастере удаления можно сохранить журнал и настройки или убрать их.
+
+Если интернет недоступен и окна Nullora нет, воспользуйтесь [аварийным снятием правил](docs/RECOVERY.md). Снятие правил возвращает обычное подключение Windows для программ, на которые распространялись ограничения.
+
+## Документы
+
+| Документ | Для чего нужен |
+| --- | --- |
+| [FAQ](docs/FAQ.md) и [поддержка](SUPPORT.md) | Ответы на частые вопросы и подготовка обращения |
+| [Границы защиты](docs/THREAT_MODEL.md) и [испытания](docs/TESTING.md) | Какие проверки нужны, чтобы судить о работе защиты |
+| [Сборка](docs/BUILD.md) и [выпуск](docs/RELEASE.md) | Исходники, зависимости, подписи и контрольные суммы |
+| [Изменения](CHANGELOG.md) и [планы](ROADMAP.md) | Что вошло в версию и что предстоит подтвердить |
+| [Правила участия](CONTRIBUTING.md) и [сообщения об уязвимостях](SECURITY.md) | Как помочь проекту и куда сообщить о проблеме |
+| [GPL](LICENSE), [ограничения](DISCLAIMER.md), [конфиденциальность](PRIVACY.md), [лицензии компонентов](THIRD_PARTY_NOTICES.md) и [название и знак](TRADEMARK.md) | Права пользователя, данные и условия распространения |
+
+Nullora создал **Veyl Github**. Над сетевой защитой и пузырями работает **foreveryoung**, над дизайном, анимацией и логотипом работает **west1k**. [Вклад авторов](AUTHORS.md).
+
+Код Nullora выпускается на условиях `GPL-3.0-or-later`, GNU GPL версии 3 или более поздней. Упоминания Windows, Claude и VPN-клиентов описывают назначение и совместимость независимого проекта. Если вы читаете этот файл из папки после установки, основные документы доступны в окне «Безопасность», а полный комплект руководств входит в архив выпуска.

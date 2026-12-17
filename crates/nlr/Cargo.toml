@@ -1,0 +1,16 @@
+[package]
+name = "nlr"
+description = "Nullora command line: policy check, status of Nullora filters, panic-release (I5)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+nullora-policy = { path = "../nullora-policy" }
+nullora-install = { path = "../nullora-install" }
+nullora-svc = { path = "../nullora-svc" }
+nullora-win = { path = "../nullora-win" }
+serde_json.workspace = true

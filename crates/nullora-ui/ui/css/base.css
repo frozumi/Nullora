@@ -1,0 +1,234 @@
+@font-face {
+  font-family: "Inter";
+  src: url("../fonts/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Golos Text";
+  src: url("../fonts/GolosText.ttf") format("truetype");
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Onest";
+  src: url("../fonts/Onest.ttf") format("truetype");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Manrope";
+  src: url("../fonts/Manrope.ttf") format("truetype");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+:root {
+  --font-system: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font: "Inter", var(--font-system);
+  --font-display: var(--font);
+
+  --ink: #f4f8ff;
+  --ink-2: rgba(244, 248, 255, 0.72);
+  --ink-3: rgba(244, 248, 255, 0.48);
+  --ink-4: rgba(244, 248, 255, 0.26);
+  --ink-rgb: 244, 248, 255;
+  --paper: #000000;
+  --paper-rgb: 0, 0, 0;
+  --signal: #ff3b3b;
+  --signal-soft: rgba(255, 59, 59, 0.14);
+
+  --tint: rgba(0, 0, 0, 0.84);
+  --plane: rgba(244, 248, 255, 0.035);
+  --plane-2: rgba(244, 248, 255, 0.06);
+  --plane-3: rgba(244, 248, 255, 0.1);
+  --hover: rgba(244, 248, 255, 0.06);
+  --press: rgba(244, 248, 255, 0.1);
+  --line: rgba(244, 248, 255, 0.09);
+  --line-2: rgba(244, 248, 255, 0.17);
+  --edge: rgba(244, 248, 255, 0.08);
+
+  --solid: #f4f8ff;
+  --on-solid: #000000;
+
+  --sym-top: #ffffff;
+  --sym-bottom: #dde3ec;
+  --sym-glint: rgba(0, 0, 0, 0.16);
+
+  --r-s: 6px;
+  --r-m: 10px;
+  --r-l: 16px;
+  --r-xl: 26px;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 14px rgba(0, 0, 0, 0.26);
+  --shadow-2: 0 2px 6px rgba(0, 0, 0, 0.45), 0 24px 60px rgba(0, 0, 0, 0.5);
+
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --spring: linear(0, 0.42 6%, 0.86 14%, 1.06 22%, 1.1 28%, 1.06 36%, 1.01 46%, 0.99 58%, 1 72%, 1);
+  --fast: 140ms;
+  --base: 240ms;
+  --slow: 520ms;
+
+  color-scheme: dark;
+}
+
+:root[data-font="golos"] { --font: "Golos Text", var(--font-system); }
+:root[data-font="onest"] { --font: "Onest", var(--font-system); }
+:root[data-font="manrope"] { --font: "Manrope", var(--font-system); }
+:root[data-font="system"] { --font: var(--font-system); }
+
+:root[data-theme="light"] {
+  --ink: #05070a;
+  --ink-2: rgba(5, 7, 10, 0.72);
+  --ink-3: rgba(5, 7, 10, 0.5);
+  --ink-4: rgba(5, 7, 10, 0.28);
+  --ink-rgb: 5, 7, 10;
+  --paper: #f4f8ff;
+  --paper-rgb: 244, 248, 255;
+  --signal: #d4181c;
+  --signal-soft: rgba(212, 24, 28, 0.1);
+
+  --tint: rgba(244, 248, 255, 0.86);
+  --plane: rgba(5, 7, 10, 0.03);
+  --plane-2: rgba(5, 7, 10, 0.05);
+  --plane-3: rgba(5, 7, 10, 0.08);
+  --hover: rgba(5, 7, 10, 0.05);
+  --press: rgba(5, 7, 10, 0.09);
+  --line: rgba(5, 7, 10, 0.09);
+  --line-2: rgba(5, 7, 10, 0.17);
+  --edge: rgba(255, 255, 255, 0.6);
+
+  --solid: #05070a;
+  --on-solid: #f4f8ff;
+
+  --sym-top: #232831;
+  --sym-bottom: #000000;
+  --sym-glint: rgba(255, 255, 255, 0.34);
+
+  --shadow-1: 0 1px 2px rgba(10, 18, 32, 0.1), 0 4px 14px rgba(10, 18, 32, 0.08);
+  --shadow-2: 0 2px 6px rgba(10, 18, 32, 0.12), 0 24px 60px rgba(10, 18, 32, 0.2);
+
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+:root[data-contrast="high"] {
+  --ink-2: rgba(var(--ink-rgb), 0.92);
+  --ink-3: rgba(var(--ink-rgb), 0.74);
+  --ink-4: rgba(var(--ink-rgb), 0.5);
+  --line: rgba(var(--ink-rgb), 0.3);
+  --line-2: rgba(var(--ink-rgb), 0.55);
+  --plane-2: rgba(var(--ink-rgb), 0.09);
+  --plane-3: rgba(var(--ink-rgb), 0.15);
+}
+
+:root[data-zoom="90"] :is(.app, #toasts, #layer, .onboarding) {
+  zoom: 0.9;
+}
+
+:root[data-zoom="115"] :is(.app, #toasts, #layer, .onboarding) {
+  zoom: 1.15;
+}
+
+:root[data-zoom="130"] :is(.app, #toasts, #layer, .onboarding) {
+  zoom: 1.3;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+}
+
+body {
+  font: 15px/22px var(--font);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  overflow-wrap: anywhere;
+}
+
+:root[data-anim="off"] *,
+:root[data-anim="off"] *::before,
+:root[data-anim="off"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: var(--r-s);
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+}
+
+.selectable {
+  user-select: text;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--line-2);
+  border: 3px solid transparent;
+  border-radius: 10px;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}

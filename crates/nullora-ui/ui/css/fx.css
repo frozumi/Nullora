@@ -1,0 +1,532 @@
+.symbol {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+  color: var(--ink);
+  --ex: 0px;
+  --ey: 0px;
+}
+
+.symbol svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform-origin: 50% 55%;
+}
+
+.symbol[data-tone="alarm"] {
+  color: var(--signal);
+}
+
+.symbol[data-tone="alarm"] .shield {
+  fill: var(--signal);
+}
+
+.symbol[data-tone="ghost"] .solid {
+  opacity: 0.78;
+}
+
+.symbol .f path {
+  stroke-dasharray: 1 3;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 220ms cubic-bezier(0.5, 0, 0.9, 0.4);
+}
+
+.symbol .f.on path {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 520ms var(--ease) calc(160ms + var(--k, 0) * 70ms);
+}
+
+.symbol .f circle,
+.symbol .f rect {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(0);
+  transition: transform 160ms ease-in;
+}
+
+.symbol .f.on circle,
+.symbol .f.on rect {
+  transform: scale(1);
+  transition: transform 640ms var(--spring) calc(140ms + var(--k, 0) * 60ms);
+}
+
+.symbol .eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: translate(var(--ex), var(--ey)) scaleY(var(--sleep, 1));
+}
+
+.symbol .outline {
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+
+.symbol .solid {
+  transition: opacity 240ms ease;
+}
+
+.symbol.is-outline .outline {
+  opacity: 1;
+}
+
+.symbol.is-outline .solid {
+  opacity: 0;
+}
+
+.symbol .draw {
+  opacity: 0;
+}
+
+.symbol .sym-top {
+  stop-color: var(--sym-top);
+}
+
+.symbol .sym-bottom {
+  stop-color: var(--sym-bottom);
+}
+
+.symbol .sym-glint {
+  stop-color: var(--sym-glint);
+}
+
+.stage {
+  position: relative;
+  aspect-ratio: 1;
+  width: 100%;
+}
+
+.stage-3d {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.stage-tip {
+  position: absolute;
+  z-index: 3;
+  transform: translate(-50%, -100%);
+  padding: 3px 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--ink);
+  background: var(--plane-3);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line-2);
+  pointer-events: none;
+  animation: tipIn 140ms var(--ease);
+}
+
+.stage-tip[hidden] {
+  display: none;
+}
+
+@keyframes tipIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -80%);
+  }
+}
+
+.stage-sym {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  filter: drop-shadow(0 10px 22px rgba(var(--paper-rgb), 0.5));
+  cursor: pointer;
+}
+
+.stage-mini .stage-sym {
+  width: 46%;
+  filter: none;
+}
+
+.stage[data-tier="3"] .stage-sym {
+  transform: translateZ(44px);
+  filter: drop-shadow(0 22px 34px rgba(var(--paper-rgb), 0.6));
+}
+
+.stage[data-tier="0"] .stage-sym,
+.stage[data-tier="1"] .stage-sym {
+  filter: none;
+}
+
+:root[data-fx="minimal"] .symbol .f path,
+:root[data-fx="minimal"] .symbol .f circle,
+:root[data-fx="minimal"] .symbol .f rect,
+:root[data-fx="minimal"] .symbol .outline,
+:root[data-fx="minimal"] .symbol .solid {
+  transition-duration: 90ms;
+  transition-delay: 0s;
+  transition-timing-function: ease;
+}
+
+:root[data-fx="static"] *,
+:root[data-fx="static"] *::before,
+:root[data-fx="static"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+:root[data-fx="minimal"] {
+  --fast: 80ms;
+  --base: 110ms;
+  --slow: 160ms;
+}
+
+:root[data-fx="balanced"] {
+  --fast: 120ms;
+  --base: 200ms;
+  --slow: 380ms;
+}
+
+:root[data-fx="static"] {
+  --fast: 0ms;
+  --base: 0ms;
+  --slow: 0ms;
+}
+
+.page {
+  view-transition-name: page;
+}
+
+.app {
+  animation: appIn 760ms var(--spring) backwards;
+}
+
+:root[data-fx="minimal"] .app {
+  animation-duration: 160ms;
+}
+
+@keyframes appIn {
+  from {
+    opacity: 0;
+    transform: scale(0.985) translateY(8px);
+    filter: blur(8px);
+  }
+}
+
+:root[data-fx="max"] .btn.big {
+  transition: translate 180ms var(--ease), background var(--fast) var(--ease), transform var(--fast) var(--ease), box-shadow var(--base) var(--ease);
+}
+
+.draw {
+  stroke-dasharray: 1 3;
+}
+
+.tick .draw,
+.glyph .draw {
+  animation: drawOn 460ms var(--ease) 60ms both;
+}
+
+[aria-checked="false"] .tick .draw {
+  animation: none;
+}
+
+@keyframes drawOn {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-group(page) {
+  animation-duration: 0s;
+}
+
+:root[data-fx="max"][data-dir="fwd"]::view-transition-old(page) {
+  animation: pageOutFwd 260ms cubic-bezier(0.4, 0, 0.7, 0.2) both;
+}
+
+:root[data-fx="max"][data-dir="fwd"]::view-transition-new(page) {
+  animation: pageInFwd 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+:root[data-fx="max"][data-dir="back"]::view-transition-old(page) {
+  animation: pageOutBack 260ms cubic-bezier(0.4, 0, 0.7, 0.2) both;
+}
+
+:root[data-fx="max"][data-dir="back"]::view-transition-new(page) {
+  animation: pageInBack 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+:root[data-fx="balanced"]::view-transition-old(page) {
+  animation: pageFadeOut 120ms ease both;
+}
+
+:root[data-fx="balanced"]::view-transition-new(page) {
+  animation: pageInSoft 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+:root[data-fx="minimal"]::view-transition-old(page),
+:root[data-fx="minimal"]::view-transition-new(page) {
+  animation-duration: 90ms;
+  animation-timing-function: ease;
+}
+
+@keyframes pageOutFwd {
+  to {
+    opacity: 0;
+    transform: translate3d(-36px, 0, 0) scale(0.985);
+    filter: blur(5px);
+  }
+}
+
+@keyframes pageInFwd {
+  from {
+    opacity: 0;
+    transform: translate3d(48px, 0, 0) scale(1.012);
+    filter: blur(6px);
+  }
+}
+
+@keyframes pageOutBack {
+  to {
+    opacity: 0;
+    transform: translate3d(36px, 0, 0) scale(0.985);
+    filter: blur(5px);
+  }
+}
+
+@keyframes pageInBack {
+  from {
+    opacity: 0;
+    transform: translate3d(-48px, 0, 0) scale(1.012);
+    filter: blur(6px);
+  }
+}
+
+@keyframes pageFadeOut {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes pageInSoft {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.enter > * {
+  animation: enterUp 480ms var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+
+:root[data-fx="minimal"] .enter > * {
+  animation: none;
+}
+
+@keyframes enterUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.nav {
+  position: relative;
+}
+
+.nav-pip {
+  position: absolute;
+  left: 4px;
+  top: 0;
+  width: 3px;
+  height: 16px;
+  border-radius: 3px;
+  background: var(--ink);
+  transform: translateY(var(--y, 0px));
+  transition: transform var(--slow) var(--spring), height var(--base) var(--ease);
+  pointer-events: none;
+}
+
+.nav-item[aria-current="page"]::before {
+  display: none;
+}
+
+.btn,
+.nav-item,
+.preset,
+.pick,
+.icon-btn,
+.chip {
+  position: relative;
+  overflow: hidden;
+}
+
+:root[data-fx="max"] .btn:hover:not([disabled]),
+:root[data-fx="balanced"] .btn:hover:not([disabled]) {
+  transform: translateY(-1px);
+}
+
+:root[data-fx="max"] .btn.solid:hover {
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.5) inset, 0 12px 30px rgba(var(--ink-rgb), 0.18);
+}
+
+.btn:active:not([disabled]) {
+  transform: scale(0.97);
+  transition-duration: 60ms;
+}
+
+:root .btn.emergency-hold:is(:hover, :active) {
+  transform: none;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .24), 0 8px 20px rgb(0 0 0 / .28);
+}
+
+.ripple {
+  position: absolute;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.18;
+  pointer-events: none;
+  transform: scale(0);
+  animation: ripple 620ms var(--ease) forwards;
+}
+
+@keyframes ripple {
+  to {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+:root[data-fx="minimal"] .ripple,
+:root[data-fx="static"] .ripple {
+  display: none;
+}
+
+.toast {
+  position: relative;
+  overflow: hidden;
+}
+
+.toast .bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: 100%;
+  background: var(--ink-3);
+  transform-origin: left;
+  animation: toastBar var(--ttl, 5s) linear forwards;
+}
+
+.toast .symbol {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+.toast.leaving {
+  animation: toastOut 180ms ease forwards;
+}
+
+@keyframes toastBar {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes toastOut {
+  to {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+.backdrop.leaving {
+  animation: fadeOut 160ms ease forwards;
+}
+
+.dialog.leaving {
+  animation: dialogOut 160ms ease forwards;
+}
+
+@keyframes fadeOut {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes dialogOut {
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+.flash-change {
+  animation: flashChange 900ms ease;
+}
+
+@keyframes flashChange {
+  from {
+    background: var(--press);
+  }
+}
+
+.skeleton {
+  border-radius: var(--r-s);
+  background: linear-gradient(90deg, var(--plane-2), var(--plane-3), var(--plane-2));
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.fx-live {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 22px;
+  padding: 2px 10px;
+  border-radius: 11px;
+  text-align: center;
+  line-height: 16px;
+  font-size: 12px;
+  color: var(--ink-2);
+  background: var(--plane-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  animation: focusPop 220ms var(--ease);
+}
+
+@keyframes focusPop {
+  from {
+    outline-offset: 7px;
+    outline-color: transparent;
+  }
+}

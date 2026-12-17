@@ -1,0 +1,367 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod discover;
+mod notifications;
+mod recovery;
+mod scan;
+mod updates;
+
+use nullora_svc::api::{self, Request};
+use nullora_win::autostart;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::io::Read;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+use tauri::image::Image;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindowBuilder, WindowEvent};
+
+const TRAY_POLL: Duration = Duration::from_secs(2);
+const TRAY_LABELS_EN: [&str; 6] = [
+    "Open Nullora",
+    "Check VPN",
+    "Pause for 15 minutes",
+    "Resume protection",
+    "Emergency release…",
+    "Exit (keep protection on)",
+];
+const TRAY_LABELS_RU: [&str; 6] = [
+    "Открыть Nullora",
+    "Проверить VPN",
+    "Пауза 15 минут",
+    "Снять паузу",
+    "Аварийное отключение…",
+    "Выйти (защита остаётся)",
+];
+static TRAY_RUSSIAN: AtomicBool = AtomicBool::new(false);
+
+struct TrayMenu([MenuItem<tauri::Wry>; 6]);
+
+macro_rules! face {
+    ($name:literal) => {
+        include_bytes!(concat!(
+            "../../../assets/brand/tray/dark-taskbar/png/nullora-tray-",
+            $name,
+            "-32.png"
+        ))
+    };
+}
+
+fn face_png(face: &str) -> &'static [u8] {
+    match face {
+        "ok" => face!("ok"),
+        "checking" => face!("checking"),
+        "down" => face!("down"),
+        "paused" => face!("paused"),
+        "lockdown" => face!("lockdown"),
+        "breach" => face!("breach"),
+        "off" => face!("off"),
+        _ => face!("warn"),
+    }
+}
+
+fn state_words(state: &str) -> &'static str {
+    let (en, ru) = match state {
+        "OK" => ("Protection is on", "Защита включена"),
+        "DOWN" => ("VPN connection lost", "Соединение с VPN потеряно"),
+        "OFF" => ("VPN is off", "VPN выключен"),
+        "PAUSED" => ("Paused", "Пауза"),
+        "PORTAL" => ("Wi-Fi sign-in", "Вход в Wi-Fi"),
+        "CHECKING" => ("Checking rules", "Проверка правил"),
+        "SETUP" => ("Setup needed", "Нужна настройка"),
+        "STALE" => ("Tunnel changed", "Туннель сменился"),
+        "BREACH" => ("Restoring rules", "Правила восстанавливаются"),
+        "LOCKDOWN" => ("Quarantine", "Карантин"),
+        _ => ("Service unavailable", "Нет связи со службой"),
+    };
+    if TRAY_RUSSIAN.load(Ordering::Relaxed) {
+        ru
+    } else {
+        en
+    }
+}
+
+#[tauri::command]
+fn set_tray_language(language: String, menu: State<'_, TrayMenu>) -> Result<(), String> {
+    let russian = language == "ru";
+    let labels = if russian {
+        TRAY_LABELS_RU
+    } else {
+        TRAY_LABELS_EN
+    };
+    for (item, label) in menu.inner().0.iter().zip(labels) {
+        item.set_text(label).map_err(|error| error.to_string())?;
+    }
+    TRAY_RUSSIAN.store(russian, Ordering::Relaxed);
+    Ok(())
+}
+
+#[tauri::command]
+async fn svc(req: Value) -> Result<Value, String> {
+    let req: Request = serde_json::from_value(req).map_err(|e| format!("bad request: {e}"))?;
+    tauri::async_runtime::spawn_blocking(move || api::call(&req))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(|(pipe, data)| json!({ "pipe": pipe, "data": data }))
+}
+
+#[tauri::command]
+async fn scan_system() -> Value {
+    tauri::async_runtime::spawn_blocking(scan::scan)
+        .await
+        .unwrap_or_else(|_| json!({ "error": "scan failed" }))
+}
+
+#[tauri::command]
+async fn quick_vpn_check() -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(scan::active_tunnels)
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn discover(query: String) -> Vec<Value> {
+    let query: String = query.chars().take(100).collect();
+    tauri::async_runtime::spawn_blocking(move || discover::find(&query))
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn running_apps() -> Vec<Value> {
+    tauri::async_runtime::spawn_blocking(discover::running)
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn inspect_app(path: String) -> Value {
+    tauri::async_runtime::spawn_blocking(move || discover::inspect(&path))
+        .await
+        .unwrap_or_else(|_| json!({ "valid": false }))
+}
+
+#[tauri::command]
+async fn app_icon(path: String) -> Result<tauri::ipc::Response, String> {
+    tauri::async_runtime::spawn_blocking(move || discover::icon_png(&path))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(tauri::ipc::Response::new)
+        .ok_or_else(|| "no icon".to_string())
+}
+
+#[tauri::command]
+fn exit_app(app: AppHandle) {
+    app.exit(0);
+}
+
+#[tauri::command]
+fn run_at_login() -> bool {
+    autostart::enabled()
+}
+
+#[tauri::command]
+fn set_run_at_login(enabled: bool) -> Result<bool, String> {
+    let result = if enabled {
+        std::env::current_exe().and_then(|path| autostart::enable(&path))
+    } else {
+        autostart::disable()
+    };
+    result.map(|_| enabled).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn build_info() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let exe = std::env::current_exe()?;
+        let mut file = std::fs::File::open(&exe)?;
+        let mut sha = Sha256::new();
+        let mut block = [0; 32 * 1024];
+        loop {
+            let size = file.read(&mut block)?;
+            if size == 0 {
+                break;
+            }
+            sha.update(&block[..size]);
+        }
+        let signature = |path: &std::path::Path| {
+            use nullora_win::sysinfo::Signature;
+            match nullora_win::sysinfo::signature(path) {
+                Signature::Valid => "valid",
+                Signature::Unsigned => "unsigned",
+                Signature::Invalid => "invalid",
+            }
+        };
+        let svc = exe.with_file_name("nullora-svc.exe");
+        Ok::<Value, std::io::Error>(json!({
+            "version": env!("CARGO_PKG_VERSION"),
+            "license": env!("CARGO_PKG_LICENSE"),
+            "date": option_env!("NULLORA_BUILD_DATE"),
+            "commit": option_env!("NULLORA_BUILD_COMMIT"),
+            "sourceModified": option_env!("NULLORA_BUILD_DIRTY") == Some("true"),
+            "sha256": sha.finalize().iter().map(|byte| format!("{byte:02x}")).collect::<String>(),
+            "signature": signature(&exe),
+            "serviceSignature": svc.is_file().then(|| signature(&svc)),
+        }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+}
+
+fn show_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        w.show().ok();
+        w.unminimize().ok();
+        w.set_focus().ok();
+    }
+}
+
+fn send(req: Request) {
+    std::thread::spawn(move || {
+        if let Err(e) = api::call(&req) {
+            eprintln!("tray command failed: {e}");
+        }
+    });
+}
+
+fn watch_tray(tray: TrayIcon) {
+    std::thread::spawn(move || {
+        let mut shown = String::new();
+        let mut notify = notifications::watch(tray.app_handle());
+        loop {
+            let reply = api::call(&Request::Status);
+            notify(&reply, TRAY_RUSSIAN.load(Ordering::Relaxed));
+            let (face, tip) = match reply {
+                Ok((pipe, s)) => {
+                    let state = s["state"].as_str().unwrap_or("NOCTRL").to_string();
+                    let dry = if pipe == api::DRY_PIPE {
+                        " (dry-run)"
+                    } else {
+                        ""
+                    };
+                    (
+                        s["face"].as_str().unwrap_or("warn").to_string(),
+                        format!("Nullora — {}{dry}", state_words(&state)),
+                    )
+                }
+                Err(_) => (
+                    "warn".into(),
+                    format!("Nullora — {}", state_words("NOCTRL")),
+                ),
+            };
+            let key = format!("{face}|{tip}");
+            if key != shown {
+                if let Ok(img) = Image::from_bytes(face_png(&face)) {
+                    tray.set_icon(Some(img)).ok();
+                }
+                tray.set_tooltip(Some(&tip)).ok();
+                shown = key;
+            }
+            std::thread::sleep(TRAY_POLL);
+        }
+    });
+}
+
+fn build_tray(app: &AppHandle) -> tauri::Result<TrayIcon> {
+    let [open, check, pause, resume, recovery, quit] = TRAY_LABELS_EN;
+    let open = MenuItem::with_id(app, "open", open, true, None::<&str>)?;
+    let check = MenuItem::with_id(app, "check", check, true, None::<&str>)?;
+    let pause = MenuItem::with_id(app, "pause", pause, true, None::<&str>)?;
+    let resume = MenuItem::with_id(app, "resume", resume, true, None::<&str>)?;
+    let recovery = MenuItem::with_id(app, "recovery", recovery, true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", quit, true, None::<&str>)?;
+    let sep = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(
+        app,
+        &[&open, &check, &pause, &resume, &recovery, &sep, &quit],
+    )?;
+    app.manage(TrayMenu([open, check, pause, resume, recovery, quit]));
+    TrayIconBuilder::with_id("main")
+        .icon(Image::from_bytes(face_png("warn"))?)
+        .tooltip("Nullora")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open" => show_main(app),
+            "check" => send(Request::Check),
+            "pause" => send(Request::Pause { minutes: Some(15) }),
+            "resume" => send(Request::Resume),
+            "recovery" => {
+                show_main(app);
+                app.emit_to("main", "tray-problem", "recovery").ok();
+            }
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main(tray.app_handle());
+            }
+        })
+        .build(app)
+}
+
+fn main() {
+    notifications::set_app_identity();
+    let start_hidden = std::env::args_os()
+        .skip(1)
+        .any(|arg| arg == autostart::HIDDEN_ARG);
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if !args.iter().skip(1).any(|arg| arg == autostart::HIDDEN_ARG) {
+                show_main(app);
+            }
+        }))
+        .invoke_handler(tauri::generate_handler![
+            svc,
+            recovery::emergency_release,
+            recovery::reopen_outage_apps,
+            set_tray_language,
+            notifications::set_tray_notifications,
+            scan_system,
+            quick_vpn_check,
+            discover,
+            running_apps,
+            inspect_app,
+            app_icon,
+            exit_app,
+            run_at_login,
+            set_run_at_login,
+            build_info,
+            updates::check_for_updates,
+            updates::open_update_release
+        ])
+        .setup(move |app| {
+            let tray = build_tray(app.handle())?;
+            watch_tray(tray);
+            let window = app
+                .config()
+                .app
+                .windows
+                .iter()
+                .find(|window| window.label == "main")
+                .ok_or_else(|| std::io::Error::other("Missing main window configuration"))?;
+            WebviewWindowBuilder::from_config(app.handle(), window)?.build()?;
+            if !start_hidden {
+                show_main(app.handle());
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                window.hide().ok();
+            }
+        })
+        .run(tauri::generate_context!())
+        .expect("Nullora window failed to start");
+}

@@ -1,0 +1,178 @@
+export function createPreview() {
+  const params = new URLSearchParams(location.search);
+  const policy = {
+    mode: 'bubble',
+    bubbles: [
+      { id: 'claude', name: 'Claude', enabled: true, preset: 'claude', apps: [{ name: 'Claude', path: 'Claude.exe' }] },
+      { id: 'discord', name: 'Discord', enabled: false, preset: 'discord', apps: [{ name: 'Discord', path: 'Discord.exe' }] },
+    ],
+    bubbleAction: 'freeze',
+    autoQuarantineS: 0,
+    speed: 'fast',
+    ownVds: true,
+    privateAddr: 'all',
+    interpByPath: false,
+    checkTargets: ['https://checkip.amazonaws.com', 'https://api.ipify.org'],
+  };
+  const status = {
+    version: '1.3.1',
+    mode: policy.mode,
+    dryRun: params.get('dry') !== '0',
+    state: params.get('state') || 'OK',
+    face: 'ok',
+    setupReason: params.get('reason'),
+    fails: 0,
+    busy: null,
+    pauseLeftS: null,
+    tunnel: params.get('tunnel') === 'none' ? null : params.get('tunnel') === 'wg' ? { alias: 'wg0', description: 'WireGuard Tunnel', luid: 1, index: 58 } : { alias: 'happ-xray', description: 'Happ Tunnel', luid: 1, index: 58 },
+    happRunning: true,
+    lastCheck: params.get('check') === 'bad' ? { ok: false, ms: 0, agoS: 2, target: '', viaTunnel: false } : { ok: true, ms: 78, agoS: 3, target: 'https://api.ipify.org', viaTunnel: true },
+    rules: { set: params.get('state') === 'SETUP' ? 'off' : 'normal', filters: params.get('state') === 'SETUP' ? 0 : 20, paths: [], coveredApps: { claude: ['Claude.exe'] }, learned: { claude: 4 } },
+    bubble: {
+      coveredProcesses: [100, 101, 102, 103],
+      processes: ['claude.exe', 'claude.exe', 'claude.exe', 'bash.exe', 'python.exe'].map((name, i) => ({
+        pid: 100 + i,
+        name,
+        path: null,
+        frozen: false,
+        bubble: 'claude',
+      })),
+      frozen: 0,
+    },
+    lastLogId: 3,
+  };
+  window.__mock = status;
+  const log = [
+    { id: 1, t: Date.now() - 3600000, level: 'info', code: 'start', text: `Nullora service ${status.version} started` },
+    { id: 2, t: Date.now() - 1200000, level: 'warn', code: 'state', text: 'Ok → Down' },
+    { id: 3, t: Date.now() - 1190000, level: 'info', code: 'state', text: 'Down → Ok' },
+  ];
+  const apply = (state) => {
+    status.state = state;
+    return { pipe: 'preview', data: status };
+  };
+  return {
+    async svc(req) {
+      await new Promise((r) => setTimeout(r, 120));
+      if (status.dead) throw new Error('service is not running');
+      switch (req.cmd) {
+        case 'status':
+          return { pipe: 'preview', data: status };
+        case 'policyGet':
+          return { pipe: 'preview', data: policy };
+        case 'policySet':
+          if (req.policy.bubbleAction === 'kill' && policy.bubbleAction !== 'kill' && !req.confirmClose) {
+            throw new Error('bubble:close-confirmation-required');
+          }
+          if (req.policy.mode === 'whole' && policy.mode !== 'whole' && !req.confirm) {
+            throw new Error('whole PC protection needs confirmation');
+          }
+          Object.assign(policy, req.policy);
+          status.mode = policy.mode;
+          return { pipe: 'preview', data: status };
+        case 'vpnConnectionHints':
+          return {
+            pipe: 'preview',
+            data: [{ programPath: 'C:\\Program Files\\Happ\\xray.exe', address: '203.0.113.8', port: 443, proto: 'tcp' }],
+          };
+        case 'log':
+          return { pipe: 'preview', data: log.filter((e) => e.id > (req.since || 0)) };
+        case 'clearLog':
+          log.length = 0;
+          status.logClearedAt = ++status.lastLogId;
+          return { pipe: 'preview', data: true };
+        case 'pause':
+          status.pauseLeftS = (req.minutes || 0) * 60 || null;
+          return apply('PAUSED');
+        case 'resume':
+        case 'unlock':
+        case 'setupDone':
+        case 'protectNow':
+          status.pauseLeftS = null;
+          status.setupReason = null;
+          status.rules = { ...status.rules, set: 'normal', filters: 20 };
+          return apply('OK');
+        case 'lockdown':
+          return apply('LOCKDOWN');
+        case 'emergencyRelease':
+          if (!req.confirm) throw new Error('emergency:confirmation-required');
+          status.rules = { ...status.rules, set: 'off', filters: 0 };
+          status.setupReason = 'released';
+          status.pauseLeftS = null;
+          status.bubble = { processes: [], frozen: 0 };
+          apply('SETUP');
+          return { pipe: 'preview', data: { dryRun: status.dryRun, closed: status.dryRun ? 0 : 2, closedApps: status.dryRun ? {} : { 'test-app.exe': 2 } } };
+        case 'check':
+          return { pipe: 'preview', data: status.lastCheck };
+        case 'diagnose':
+          await new Promise((r) => setTimeout(r, 900));
+          return {
+            pipe: 'preview',
+            data: {
+              items: [
+                { id: 'service', ok: true, value: status.version, dryRun: true },
+                { id: 'rights', ok: null },
+                { id: 'tunnel', ok: true, value: 'happ-xray' },
+                { id: 'route', ok: true, value: 'https://api.ipify.org' },
+                { id: 'internet', ok: true, value: 81 },
+                { id: 'happ', ok: true },
+                { id: 'rules', ok: true, value: 20, set: 'normal' },
+                { id: 'integrity', ok: null },
+                status.mode === 'whole'
+                  ? { id: 'scope', ok: status.dryRun ? null : true, value: 'whole' }
+                  : { id: 'bubbles', ok: true, value: { bubbles: 1, programs: 1, processes: 5 } },
+                { id: 'state', ok: true, value: 'OK' },
+              ],
+            },
+          };
+        default:
+          return { pipe: 'preview', data: status };
+      }
+    },
+    async scan() {
+      return {
+        windows: { product: 'Windows 11 Pro', version: '24H2', build: 26100 },
+        admin: false,
+        bfe: 'running',
+        service: 'missing',
+        reachable: true,
+        dryRun: true,
+        protection: { state: 'OK', filters: 20, rules: 'normal' },
+        adapters: [
+          { alias: 'Ethernet', description: 'Realtek PCIe GbE', luid: 1, tunnel: false, virtual_switch: false },
+          { alias: 'happ-xray', description: 'Happ Tunnel', luid: 2, tunnel: true, virtual_switch: false },
+          { alias: 'vEthernet (WSL)', description: 'Hyper-V Virtual Ethernet Adapter', luid: 3, tunnel: false, virtual_switch: true },
+        ],
+        vpn: [{ name: 'Happ', exe: 'happ.exe', compat: 'confirmed' }],
+        findings: [
+          { id: 'windowsOk', level: 'good', detail: null },
+          { id: 'bfeOk', level: 'good', detail: null },
+          { id: 'serviceDry', level: 'info', detail: null },
+          { id: 'tunOk', level: 'good', detail: 'happ-xray' },
+          { id: 'virtualSwitch', level: 'info', detail: null },
+        ],
+        processCount: 214,
+      };
+    },
+    async running() {
+      return [
+        { name: 'Discord', path: 'C:\Users\me\AppData\Local\Discord\app-1.0\Discord.exe', exe: 'Discord.exe', instances: 6, children: [], publisher: 'Discord Inc.', kind: 'app' },
+        { name: 'Telegram Desktop', path: 'C:\Users\me\AppData\Roaming\Telegram Desktop\Telegram.exe', exe: 'Telegram.exe', instances: 1, children: [], publisher: 'Telegram FZ-LLC', kind: 'app' },
+        { name: 'Windows Explorer', path: 'C:\Windows\explorer.exe', exe: 'explorer.exe', instances: 1, children: ['cmd.exe'], publisher: 'Microsoft Corporation', kind: 'system' },
+        { hidden: 12 },
+      ];
+    },
+    async inspect(path) {
+      return { valid: true, exists: !/missing/i.test(path), system: /windows/i.test(path), publisher: 'Example Publisher', signature: /telegram/i.test(path) ? 'unsigned' : 'valid' };
+    },
+    async discover(query) {
+      const all = [
+        { name: 'Discord', path: 'C:\\Users\\me\\AppData\\Local\\Discord\\app-1.0\\Discord.exe', exe: 'Discord.exe', source: 'installed' },
+        { name: 'Telegram Desktop', path: 'C:\\Users\\me\\AppData\\Roaming\\Telegram Desktop\\Telegram.exe', exe: 'Telegram.exe', source: 'running' },
+        { name: 'Firefox', path: 'C:\\Program Files\\Mozilla Firefox\\firefox.exe', exe: 'firefox.exe', source: 'installed' },
+      ];
+      const q = query.toLowerCase();
+      return all.filter((a) => !q || a.name.toLowerCase().includes(q));
+    },
+  };
+}

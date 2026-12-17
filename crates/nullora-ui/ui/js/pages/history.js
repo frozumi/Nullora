@@ -1,0 +1,282 @@
+import { normalize } from '../catalog.js';
+import { getLang, t } from '../i18n.js';
+import { icon } from '../icons.js';
+import { copyHistory, on, store } from '../store.js';
+import { copyIcon, debounce, el, esc } from '../ui.js';
+import { legalFooter } from '../main.js';
+import { openReport } from './report.js';
+
+const STATE_NAMES = {
+  Ok: 'OK',
+  Down: 'DOWN',
+  Off: 'OFF',
+  Paused: 'PAUSED',
+  Portal: 'PORTAL',
+  Checking: 'CHECKING',
+  Setup: 'SETUP',
+  Stale: 'STALE',
+  Breach: 'BREACH',
+  Lockdown: 'LOCKDOWN',
+  NoCtrl: 'NOCTRL',
+};
+
+const COMMANDS = [
+  [/^Pause \{ minutes: Some\((\d+)\) \}/, (m) => `Пауза на ${m[1]} мин`],
+  [/^Pause \{ minutes: None \}/, () => 'Пауза до перезагрузки'],
+  [/^Resume/, () => 'Пауза снята вручную'],
+  [/^Lockdown/, () => 'Включён карантин'],
+  [/^Unlock/, () => 'Карантин снят'],
+  [/^Release/, () => 'Правила сняты вручную'],
+  [/^SetupResolved/, () => 'Защита включена после настройки'],
+  [/^ProtectNow/, () => 'Защита включена принудительно'],
+  [/^Portal\b/, () => 'Открыт вход в Wi-Fi'],
+  [/^PortalEnd/, () => 'Вход в Wi-Fi завершён'],
+];
+
+const FILTERS = ['all', 'issues', 'protection', 'vpn', 'apps'];
+const PAGE_SIZE = 50;
+
+function eventLevel(event) {
+  if (event.level === 'alarm') return 'alarm';
+  return ['warn', 'notice'].includes(event.level) ? 'warn' : 'info';
+}
+
+function matchesFilter(event, filter) {
+  switch (filter) {
+    case 'issues': return eventLevel(event) !== 'info';
+    case 'protection': return /^(rules|state|policy|command|canary|emergency|notice)(\.|$)/.test(event.code);
+    case 'vpn': return /^(check|diagnose|tunnel|happ)(\.|$)/.test(event.code);
+    case 'apps': return /^(bubble|paths|learned)(\.|$)/.test(event.code);
+    default: return true;
+  }
+}
+
+const EVENT_LABELS = {
+  'check': 'checkError',
+  'check.manual': 'manualCheck',
+  'diagnose': 'diagnose',
+  'emergency.apps': 'appsOpen',
+  'emergency.release': 'release',
+};
+
+function eventLabel(event) {
+  if (EVENT_LABELS[event.code]) return EVENT_LABELS[event.code];
+  if (event.code === 'tunnel' && event.text.startsWith('tunnel adapter ')) {
+    return event.text.endsWith(' is gone') ? 'tunnelGone' : 'tunnelChanged';
+  }
+  if (event.code === 'paths') return 'tooManyApps';
+  if (event.code === 'learned') return 'appListError';
+  if (event.code === 'rules') {
+    if (/^rules \w+: \d+ filters for \d+ programs/.test(event.text)) {
+      return event.text.startsWith('rules Off:') ? 'rulesOff' : 'rulesUpdated';
+    }
+    if (event.text.startsWith('updating rules')) return 'rulesUpdating';
+    if (eventLevel(event) === 'alarm') return 'rulesError';
+  }
+  if (event.code === 'start') return event.text.includes('DRY-RUN') ? 'testStarted' : 'started';
+  if (event.code === 'stop') return 'stopped';
+  if (event.code === 'policy' && event.text.includes('received')) return 'settings';
+  return null;
+}
+
+function stateChange(text) {
+  const match = text.match(/^(\w+) → (\w+)$/);
+  if (!match) return null;
+  const from = STATE_NAMES[match[1]];
+  const to = STATE_NAMES[match[2]];
+  return from && to ? { from, to } : null;
+}
+
+function eventDetail(event) {
+  if (event.code === 'state') {
+    const change = stateChange(event.text);
+    return {
+      text: t(`history.detail.${change?.to || 'state'}`),
+      transition: change && t('history.detail.transition', {
+        from: t(`state.${change.from}.title`), to: t(`state.${change.to}.title`),
+      }),
+    };
+  }
+  const label = eventLabel(event);
+  if (label === 'rulesOff' || label === 'rulesUpdated') {
+    const key = event.text.includes('(dry-run: nothing applied)') ? 'testRules' : label;
+    return { text: t(`history.detail.${key}`) };
+  }
+  if (label) return { text: t(`history.detail.${label}`) };
+  if (event.text.includes('(dry-run: nothing applied)')) return { text: t('history.detail.testRules') };
+  const froze = event.code === 'bubble.freeze' && event.text.match(/^froze (\d+) of (\d+) programs/);
+  if (froze) return { text: t('history.detail.freezeCount', { count: froze[1], total: froze[2] }) };
+  if (['bubble.freeze', 'bubble.thaw', 'bubble.thaw-failed', 'bubble.kill', 'bubble.kill-failed', 'happ'].includes(event.code)) {
+    return { text: t(`history.detail.${event.code}`) };
+  }
+  if (matchesFilter(event, 'vpn')) return { text: t('history.detail.vpn') };
+  if (matchesFilter(event, 'apps')) return { text: t('history.detail.apps') };
+  if (matchesFilter(event, 'protection')) return { text: t('history.detail.protection') };
+  return { text: t('history.detail.general') };
+}
+
+export function humanize(e) {
+  const dry = / \(dry-run: nothing applied\)/;
+  const test = dry.test(e.text) ? ` (${t('history.event.test')})` : '';
+  const text = e.text.replace(dry, '');
+  const label = eventLabel(e);
+  if (label) return `${t(`history.event.${label}`)}${test}`;
+  if (e.code === 'state') {
+    const change = stateChange(text);
+    if (change) return t(`state.${change.to}.title`);
+  }
+  if (e.code === 'bubble.kill-failed') return t('history.event.bubble.kill-failed');
+  if (getLang() === 'en') return e.text;
+  if (e.code === 'bubble.freeze') {
+    const m = text.match(/froze (\d+) of (\d+)/);
+    if (m) return `Заморожено программ: ${m[1]}${test}`;
+  }
+  if (e.code === 'bubble.thaw') {
+    const m = text.match(/thawed (\d+)/);
+    if (m) return `Разморожено программ: ${m[1]}${test}`;
+  }
+  if (e.code === 'bubble.kill') return `Программы из пузырей закрыты${test}`;
+  if (e.code === 'command') {
+    for (const [re, fn] of COMMANDS) {
+      const m = text.match(re);
+      if (m) return fn(m);
+    }
+  }
+  if (e.code === 'happ') return 'Процесс Happ завершился';
+  if (e.code === 'tunnel') return text.replace('tunnel adapter', 'Туннель').replace('is gone', 'пропал');
+  if (e.code.startsWith('notice.')) return text;
+  return text;
+}
+
+export function mount(root, params = {}) {
+  root.innerHTML = `<div class="page-inner history-page">
+    <header class="page-head"><div><h1>${esc(t('nav.history'))}</h1><p>${esc(t('history.lead'))}</p></div></header>
+    <div class="history-tools">
+      <label class="search">${icon('search')}<input type="search" placeholder="${esc(t('history.search'))}" aria-label="${esc(t('history.search'))}"></label>
+      <div class="chips" role="group" aria-label="${esc(t('history.filter'))}"></div>
+    </div>
+    <div class="history-summary"><p role="status"></p><div class="history-actions">
+      <button class="btn" type="button" data-copy>${copyIcon()}${esc(t('history.copy'))}</button>
+      <button class="btn" type="button" data-report>${icon('file')}${esc(t('report.heading'))}</button>
+    </div></div>
+    <p class="history-offline" hidden>${esc(t('history.offline'))}</p>
+    <div class="timeline"></div>
+    <div class="history-more"><button type="button" class="btn">${esc(t('history.more'))}</button></div>
+    <div class="page-footer"></div></div>`;
+  root.querySelector('.page-footer').append(legalFooter());
+  const input = root.querySelector('[type=search]');
+  const filters = root.querySelector('.history-tools .chips');
+  const count = root.querySelector('.history-summary p');
+  const offline = root.querySelector('.history-offline');
+  const box = root.querySelector('.timeline');
+  const copy = root.querySelector('[data-copy]');
+  const more = root.querySelector('.history-more button');
+  const locale = getLang() === 'en' ? 'en-GB' : 'ru-RU';
+  const clock = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const date = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' });
+  let filter = FILTERS.includes(params.filter) ? params.filter : 'all';
+  let limit = PAGE_SIZE;
+  let visible = [];
+  const expanded = new Set();
+  box.addEventListener('toggle', (e) => {
+    const entry = e.target;
+    if (!entry.matches('.event details') || !box.contains(entry)) return;
+    const id = Number(entry.dataset.eventId);
+    if (entry.open) expanded.add(id);
+    else expanded.delete(id);
+  }, true);
+
+  const render = () => {
+    const words = normalize(input.value).split(/\s+/).filter(Boolean);
+    const events = [];
+    for (const event of store.log.toReversed()) {
+      if (event.code === 'machine' || !matchesFilter(event, filter)) continue;
+      const label = humanize(event);
+      const search = normalize(`${label} ${event.text} ${t(`history.level.${eventLevel(event)}`)}`);
+      if (words.every((word) => search.includes(word))) events.push({ event, label });
+    }
+    visible = events.slice(0, limit);
+    count.textContent = t('history.count', { shown: visible.length, total: events.length });
+    more.hidden = limit >= events.length;
+    copy.disabled = visible.length === 0;
+    offline.hidden = !store.offline;
+    if (!visible.length) {
+      const message = words.length || filter !== 'all' ? 'history.noMatches' : 'history.empty';
+      box.replaceChildren(el(`<div class="empty"><p>${esc(t(message))}</p></div>`));
+      if (message === 'history.noMatches') {
+        const reset = el(`<button class="btn" type="button">${esc(t('history.reset'))}</button>`);
+        reset.addEventListener('click', () => {
+          input.value = '';
+          select('all');
+          input.focus();
+        });
+        box.firstElementChild.append(reset);
+      }
+      return;
+    }
+
+    const activeEntry = box.contains(document.activeElement)
+      ? document.activeElement.closest('.event details')?.dataset.eventId
+      : null;
+    const today = new Date();
+    const yesterday = new Date();
+    yesterday.setDate(today.getDate() - 1);
+    const groups = [];
+    let rows;
+    let day;
+    for (const { event, label } of visible) {
+      const when = new Date(event.t);
+      if (!Number.isFinite(when.getTime())) continue;
+      const dayKey = when.toDateString();
+      if (dayKey !== day) {
+        day = dayKey;
+        const heading = day === today.toDateString() ? t('history.today') :
+          day === yesterday.toDateString() ? t('history.yesterday') : date.format(when);
+        const group = el(`<section class="event-group"><h2 class="day">${esc(heading)}</h2><ul></ul></section>`);
+        groups.push(group);
+        rows = group.querySelector('ul');
+      }
+      const level = eventLevel(event);
+      const detail = eventDetail(event);
+      rows.append(el(`<li class="event ${level}"><details data-event-id="${esc(event.id)}"${expanded.has(event.id) ? ' open' : ''}>
+        <summary class="event-summary">
+          <time datetime="${when.toISOString()}">${esc(clock.format(when))}</time>
+          <span class="what">${esc(label)}</span>
+          <span class="event-level"><span class="dot" aria-hidden="true"></span>${esc(t(`history.level.${level}`))}</span>
+          <span class="event-disclosure" aria-hidden="true">${icon('down')}</span>
+        </summary>
+        <div class="event-detail"><p>${esc(detail.text)}</p>${detail.transition ? `<p>${esc(detail.transition)}</p>` : ''}</div>
+      </details></li>`));
+    }
+    box.replaceChildren(...groups);
+    if (activeEntry) {
+      box.querySelector(`details[data-event-id="${CSS.escape(activeEntry)}"] summary`)?.focus({ preventScroll: true });
+    }
+  };
+  const select = (choice) => {
+    filter = choice;
+    limit = PAGE_SIZE;
+    for (const button of filters.children) button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
+    render();
+  };
+  for (const choice of FILTERS) {
+    const button = el(`<button type="button" class="chip" data-filter="${choice}" aria-pressed="${choice === filter}">${esc(t(`history.${choice}`))}</button>`);
+    button.addEventListener('click', () => select(choice));
+    filters.append(button);
+  }
+  input.addEventListener('input', debounce(() => {
+    limit = PAGE_SIZE;
+    render();
+  }, 100));
+  more.addEventListener('click', () => {
+    limit += PAGE_SIZE;
+    render();
+  });
+  copy.addEventListener('click', () => copyHistory(visible.map(({ event, label }) => ({ ...event, text: label })), copy));
+  root.querySelector('[data-report]').addEventListener('click', openReport);
+  render();
+  return on((what) => {
+    if (what === 'log') render();
+    if (what === 'status') offline.hidden = !store.offline;
+  });
+}

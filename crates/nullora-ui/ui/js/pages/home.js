@@ -1,0 +1,484 @@
+import { ago, duration, programs, t } from '../i18n.js';
+import { emergencyRelease, quickVpnCheck, reopenOutageApps } from '../api.js';
+import { allowsMotion } from '../fx.js';
+import { icon } from '../icons.js';
+import { feed } from '../scene.js';
+import { Stage } from '../stage.js';
+import { command, loadPolicy, on, refresh, savePolicy, store } from '../store.js';
+import { verdict } from '../verdict.js';
+import { dialog, el, esc, menu, toast } from '../ui.js';
+import { startOnboarding } from './onboarding.js';
+import { confirmRecovery } from './recovery.js';
+import { configureWholePc, wholePcCanStart } from './wholepc.js';
+import { changeWindowSize, go } from '../main.js';
+
+const PAUSES = [5, 15, 30, null];
+
+const RECOVERY_ERRORS = {
+  'emergency:apps-running': 'home.recovery.apps',
+  'emergency:policy-unavailable': 'home.recovery.policy',
+  'emergency:cancelled': 'home.recovery.cancelled',
+  'busy:emergency': 'home.recovery.busy',
+};
+
+async function releaseAfterConfirmation() {
+  try {
+    return await emergencyRelease();
+  } catch (error) {
+    if (String(error?.message ?? error) !== 'emergency:apps-running') throw error;
+    const retry = await dialog({
+      title: t('home.recovery.appsTitle'),
+      lead: t('home.recovery.appsHelp'),
+      actions: [
+        { label: t('btn.done'), value: false },
+        { label: t('home.recovery.retryAsAdmin'), value: true, kind: 'solid' },
+      ],
+    });
+    return retry ? emergencyRelease(true) : null;
+  }
+}
+
+function wholePcStatus(status) {
+  if (store.policyPending) return 'home.whole.applying';
+  if (!status || store.forbidden) return 'home.whole.unavailable';
+  if (status.mode !== 'whole') return 'home.whole.configure';
+  if (status.dryRun) return 'home.whole.test';
+  if (status.state === 'PAUSED') return 'home.whole.paused';
+  if (status.lastFailure || status.canary?.leaked) return 'home.whole.unconfirmed';
+  if (status.state === 'LOCKDOWN') return 'home.whole.quarantine';
+  if (status.rules?.filters > 0) return 'home.whole.on';
+  return 'home.whole.off';
+}
+
+async function openWholePc(button) {
+  if (store.policyPending) return;
+  button.disabled = true;
+  try {
+    if (!store.policy && !store.offline) await loadPolicy();
+    if (!button.isConnected) return;
+    if (store.offline || !store.policy) {
+      toast(t(store.forbidden ? 'security.accessText' : 'err.offline'), 'alarm');
+      return;
+    }
+
+    const configure = () => configureWholePc({ start: true, isOpen: () => button.isConnected });
+    if (store.policy.mode !== 'whole') {
+      await configure();
+      return;
+    }
+    const canStart = wholePcCanStart(store.status);
+    const result = await dialog({
+      title: t('set.scopeWhole'),
+      lead: t('set.scopeWarning'),
+      actions: [
+        { label: t('home.recovery.cancel'), value: 'cancel' },
+        { label: t('home.whole.bubbles'), value: 'bubbles' },
+        { label: t('home.whole.edit'), value: 'edit', kind: canStart ? '' : 'solid' },
+        ...(canStart ? [{ label: t('home.whole.enable'), value: 'enable', kind: 'solid' }] : []),
+      ],
+    });
+    if (!button.isConnected || store.offline || !store.policy || store.policyPending) return;
+    if (result === 'edit') await configure();
+    if (result === 'bubbles') await savePolicy({ ...store.policy, mode: 'bubble' });
+    if (result === 'enable' && store.status?.mode === 'whole' && wholePcCanStart(store.status)) {
+      await command({ cmd: 'setupDone' });
+      await refresh();
+    }
+  } finally {
+    button.disabled = false;
+    if (button.isConnected && document.activeElement === document.body) button.focus({ preventScroll: true });
+  }
+}
+
+async function openRecovery(button) {
+  button.disabled = true;
+  try {
+    const confirmed = await confirmRecovery();
+    if (!confirmed) return;
+    button.setAttribute('aria-busy', 'true');
+    button.querySelector('.home-recovery-label').textContent = t('home.recovery.busy');
+    try {
+      const result = await releaseAfterConfirmation();
+      if (!result) return;
+      const message = result?.dryRun ? 'dry' : result?.admin ? 'admin' : 'done';
+      await refresh();
+      if (!button.isConnected) return;
+      const names = Object.entries(result?.closedApps || {});
+      const body = names.length ? el(`<ul class="closed-apps">${names.map(([name, count]) =>
+        `<li><span>${esc(name)}</span><span>${count > 1 ? `×${esc(count)}` : ''}</span></li>`).join('')}</ul>`) :
+        el(`<p class="lead">${esc(t(result?.closed === 0 ? 'home.recovery.summaryEmpty' : 'home.recovery.summaryUnavailable'))}</p>`);
+      const check = await dialog({
+        title: t('home.recovery.summary'),
+        lead: t(`home.recovery.${message}`),
+        body,
+        actions: [
+          { label: t('btn.done'), value: false },
+          { label: t('home.recovery.checkVpn'), value: true, kind: 'solid' },
+        ],
+      });
+      if (check) go('check', { autorun: true, afterRelease: true });
+      return;
+    } catch (error) {
+      const code = String(error?.message ?? error);
+      toast(t(RECOVERY_ERRORS[code] || 'home.recovery.failed'), code === 'emergency:cancelled' ? 'info' : 'alarm');
+    }
+    await refresh();
+  } finally {
+    button.removeAttribute('aria-busy');
+    button.querySelector('.home-recovery-label').textContent = t('home.recovery');
+    button.disabled = false;
+    if (button.isConnected && document.activeElement === document.body) button.focus({ preventScroll: true });
+  }
+}
+
+function titleOf(v) {
+  return t(`v.${v.id}.title`);
+}
+
+function textOf(v, s) {
+  const params = {
+    tunnel: s?.tunnel?.alias || 'VPN',
+    left: duration(s?.pauseLeftS ?? s?.portalLeftS ?? 0),
+  };
+  if (v.whole && ['active', 'compat', 'down', 'lockdown'].includes(v.id)) {
+    if (s?.dryRun) return t('ck.scope.warn');
+    if (!v.evidence.some((row) => row.id === 'rules' && row.state === 'ok')) return t('v.whole.unconfirmed');
+    return t(`v.whole.${v.id}`, params);
+  }
+  if (v.id === 'paused') {
+    if (s?.state === 'PORTAL') return t('v.portal.text', params);
+    return s?.pauseLeftS ? t('v.paused.text', params) : t('v.paused.reboot', params);
+  }
+  if (v.id === 'partial') {
+    const reasons = v.noApps ? ['noApps'] : (v.problems || []).filter((p) => p !== 'service');
+    return [t('v.partial.text'), ...reasons.map((r) => t(`v.partial.${r}`)),
+      ...(v.waitingServers ? [t('home.brief.waitingServers')] : [])].join(' ');
+  }
+  if (v.id === 'error' && !v.failure) return t('v.error.noAdmin');
+  return t(`v.${v.id}.text`, params);
+}
+
+async function showClosedPrograms() {
+  const status = store.offline ? null : store.status;
+  const apps = status?.outageApps || [];
+  if (!apps.length) return;
+  const ready = status.state === 'OK' && status.tunnel && status.rules?.filters > 0;
+  const available = ready ? apps.filter((app) => app.canReopen) : [];
+  const body = el('<ul class="closed-apps outage-apps"></ul>');
+  for (const app of apps) {
+    const index = available.indexOf(app);
+    body.append(el(index < 0
+      ? `<li><span>${esc(app.name)}</span><span>${esc(t('home.outage.unavailable'))}</span></li>`
+      : `<li><label><input type="checkbox" value="${index}"><span>${esc(app.name)}</span></label></li>`));
+  }
+  const selected = () => [...body.querySelectorAll('input:checked')].map((input) => available[Number(input.value)].path);
+  const result = await dialog({
+    title: t('home.outage.title'),
+    lead: t(ready ? 'home.outage.ready' : 'home.outage.wait'),
+    body,
+    actions: [
+      { label: t('btn.done'), value: null },
+      ...(available.length ? [
+        { label: t('home.outage.openSelected'), value: 'selected', validate: () => {
+          if (selected().length) return true;
+          toast(t('home.outage.choose'));
+          return false;
+        } },
+        { label: t('home.outage.openAll'), value: 'all', kind: 'solid' },
+      ] : []),
+    ],
+  });
+  if (!result) return;
+  try {
+    const paths = result === 'all' ? available.map((app) => app.path) : selected();
+    const opened = await reopenOutageApps(paths);
+    if (opened.failed.length) toast(t('home.outage.failedApps', { apps: opened.failed.join(', ') }), 'alarm');
+    else if (opened.opened) toast(t('home.outage.opened', { n: opened.opened }));
+    else toast(t('home.outage.failed'), 'alarm');
+  } catch (error) {
+    const code = String(error?.message ?? error);
+    toast(t(code === 'outage:waiting-for-vpn' ? 'home.outage.wait' : 'home.outage.failed'), 'alarm');
+  } finally {
+    await refresh();
+  }
+}
+
+function actionsFor(v) {
+  const wizard = { id: 'wizard', label: t('act.wizard'), icon: 'spark' };
+  switch (v.id) {
+    case 'active':
+    case 'compat':
+    case 'partial':
+      return [{ id: 'pause', label: t('act.pause'), icon: 'pause', more: true }, { id: 'lockdown', label: t('act.quarantine'), icon: 'lock' }];
+    case 'checking':
+    case 'recovering':
+    case 'down':
+      return [{ id: 'lockdown', label: t('act.quarantine'), icon: 'lock' }];
+    case 'paused':
+      return [{ id: 'resume', label: t('act.resume'), icon: 'play' }];
+    case 'lockdown':
+      return [{ id: 'unlock', label: t('act.unlock'), icon: 'unlock' }];
+    case 'setup':
+      return [{ id: 'setup', label: t('act.setup'), icon: 'shield' }];
+    case 'released':
+      return [{ id: 'setupDone', label: t('act.resume'), icon: 'play' }];
+    case 'error':
+      return [{ id: 'setupDone', label: t('act.retry'), icon: 'check' }];
+    case 'dry':
+      return [wizard];
+    case 'breach':
+      return [];
+    default:
+      return [{ id: 'retry', label: t('act.retry'), icon: 'check' }];
+  }
+}
+
+async function run(id, button) {
+  if (id === 'outage') return showClosedPrograms();
+  if (id === 'retry') return refresh();
+  if (id === 'wizard' || id === 'setup') {
+    if (store.prefs.size === 'mini') changeWindowSize('compact');
+    return startOnboarding();
+  }
+  if (id === 'pause') {
+    return menu(button, PAUSES.map((m) => ({ label: m ? t(`pause.${m}`) : t('pause.reboot'), run: async () => {
+      const ok = await dialog({
+        title: t('act.pause'),
+        lead: t(store.status?.mode === 'whole' ? 'set.scopePause' : 'security.pauseConfirm'),
+        actions: [{ label: t('ob.back'), value: false }, { label: t('act.pause'), value: true, kind: 'solid' }],
+      });
+      if (ok) command({ cmd: 'pause', minutes: m });
+    } })));
+  }
+  if (id === 'lockdown') {
+    const ok = await dialog({
+      title: t('confirm.quarantine'),
+      lead: t(store.status?.mode === 'whole' ? 'set.scopeQuarantine' : 'confirm.quarantineText'),
+      actions: [{ label: t('ob.back'), value: false }, { label: t('act.quarantine'), value: true, kind: 'solid danger' }],
+    });
+    if (ok) command({ cmd: 'lockdown' });
+    return;
+  }
+  return command({ cmd: id });
+}
+
+function proofLabel(r) {
+  switch (r.id) {
+    case 'service':
+      return t(r.state === 'ok' ? 'ev.service.ok' : 'ev.service.dry');
+    case 'tunnel':
+      return r.state === 'ok' ? t('ev.tunnel.ok', { v: r.value }) : t('ev.tunnel.bad');
+    case 'check':
+      if (r.note === 'disabled') return t('ev.check.disabled');
+      if (r.state === 'unknown') return t('ev.check.unknown');
+      if (r.state === 'bad') return t('ev.check.bad');
+      return t(r.state === 'ok' ? 'ev.check.ok' : 'ev.check.old', { ms: r.value.ms });
+    case 'rules':
+      if (r.state === 'ok') return t('ev.rules.ok');
+      return t(r.state === 'warn' ? 'ev.rules.dry' : 'ev.rules.bad');
+    default:
+      return '';
+  }
+}
+
+function proofWhen(r) {
+  if (r.id === 'check' && r.value) return t('ago.fmt', { v: ago(r.value.ago) });
+  if (r.id === 'rules' && r.state === 'ok') return r.value.whole ? t('set.scopeWhole') : programs(r.value.apps);
+  return '';
+}
+
+const GLYPH = { ok: 'ok', bad: 'bad', warn: 'warn', unknown: '' };
+
+function setText(node, text) {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+function showDetails() {
+  const status = store.offline ? null : store.status;
+  const v = verdict({ status, offline: store.offline, policy: store.policy });
+  const body = el(`<div class="proof">${v.evidence.map((row) => `<div class="proof-row ${row.state}">
+    <span class="glyph" aria-hidden="true">${GLYPH[row.state] ? icon(GLYPH[row.state]) : ''}</span>
+    <span class="label">${esc(proofLabel(row))}</span><span class="when">${esc(proofWhen(row))}</span></div>`).join('')}</div>`);
+  if (v.compat && v.compat !== 'confirmed' && status?.tunnel) {
+    body.append(el(`<p class="proof-note">${esc(t(`compat.${v.compat}`, { name: status.tunnel.alias }))}</p>`));
+  }
+  return dialog({
+    title: titleOf(v), lead: store.forbidden ? t('security.accessText') : textOf(v, status), body,
+    actions: [{ label: t('btn.done'), value: true }],
+  });
+}
+
+export function mount(root, params = {}) {
+  root.innerHTML = `<div class="home enter">
+    <div class="home-main">
+      <div class="hero-visual"><div class="hero-stage"></div></div>
+      <p class="hero-caption"><span></span></p>
+      <section class="story">
+        <h1 class="state-title" aria-live="polite"></h1>
+        <p class="state-text"></p>
+        <button type="button" class="btn quiet home-details" aria-haspopup="dialog">${icon('info')}${esc(t('home.details'))}</button>
+        <p class="home-quick-result" role="status" aria-live="polite"></p>
+      </section>
+    </div>
+    <div class="home-dock">
+      <div class="home-actions">
+        <button type="button" class="btn solid home-check" data-phase="idle">
+          <span class="home-check-icon" aria-hidden="true">
+            ${icon('check', 'check-idle')}<span class="check-spinner"></span>
+            ${icon('ok', 'check-found')}${icon('warn', 'check-notice')}
+          </span>
+          <span>${esc(t('home.quick.action'))}</span>
+        </button>
+        <div class="actions-main"></div>
+        <button type="button" class="btn home-bubbles" data-go>${icon('bubble')}<span>${esc(t('home.bubbles'))}</span><span class="home-bubble-count" hidden><span class="count-value"></span><span class="count-outgoing" aria-hidden="true"></span></span></button>
+      </div>
+      <div class="home-shortcuts">
+        <button type="button" class="btn home-shortcut home-whole" aria-haspopup="dialog">
+          ${icon('shield')}<span>${esc(t('set.scopeWhole'))}</span>${icon('chevron')}
+        </button>
+        <button type="button" class="btn home-shortcut home-recovery" aria-haspopup="dialog">
+          ${icon('warn')}<span class="home-recovery-label">${esc(t('home.recovery'))}</span>${icon('chevron')}
+        </button>
+      </div>
+    </div>
+  </div>`;
+  const bubblesButton = root.querySelector('[data-go]');
+  const bubbleCount = bubblesButton.querySelector('.home-bubble-count');
+  const countValue = bubbleCount.firstElementChild;
+  const countOutgoing = bubbleCount.lastElementChild;
+  bubblesButton.addEventListener('click', () => go('bubbles'));
+  root.querySelector('.home-details').addEventListener('click', showDetails);
+  const whole = root.querySelector('.home-whole');
+  whole.addEventListener('click', () => openWholePc(whole));
+  const recovery = root.querySelector('.home-recovery');
+  recovery.addEventListener('click', () => openRecovery(recovery));
+  if (params.recovery) queueMicrotask(() => { if (recovery.isConnected) recovery.click(); });
+  if (params.outage) refresh().then(() => { if (recovery.isConnected) showClosedPrograms(); });
+  if (params.wholePc) queueMicrotask(() => { if (whole.isConnected) whole.click(); });
+  const stageHost = root.querySelector('.hero-stage');
+  stageHost.addEventListener('stage:icon', () => go('bubbles'));
+  const stage = new Stage(stageHost, { variant: 'hero', intro: !store.introPlayed });
+  store.introPlayed = true;
+  const title = root.querySelector('.state-title');
+  const text = root.querySelector('.state-text');
+  const caption = root.querySelector('.hero-caption span');
+  const actions = root.querySelector('.actions-main');
+  const quick = root.querySelector('.home-check');
+  const quickResult = root.querySelector('.home-quick-result');
+  let actionSig = '';
+  let prevAgo = Infinity;
+  let pauseTotal = 0;
+  let lastId = '';
+  let lastCount = 0;
+  let lastTotal = 0;
+  let rollTimer;
+
+  const clearRoll = () => {
+    delete bubbleCount.dataset.roll;
+    countOutgoing.textContent = '';
+  };
+
+  function showBubbleCount(active, total) {
+    if (active === lastCount && total === lastTotal) return;
+    const previous = countValue.textContent;
+    const hadCount = lastTotal > 0;
+    const descending = active < lastCount || (active === lastCount && total < lastTotal);
+    lastCount = active;
+    lastTotal = total;
+    bubbleCount.hidden = !total;
+    countValue.textContent = `${active}/${total}`;
+    clearTimeout(rollTimer);
+    clearRoll();
+    if (!hadCount || !total || !allowsMotion() || !bubbleCount.offsetWidth) return;
+    countOutgoing.textContent = previous;
+    bubbleCount.dataset.roll = descending ? 'back' : 'forward';
+    rollTimer = setTimeout(clearRoll, 320);
+  }
+
+  quick.addEventListener('click', async () => {
+    quick.disabled = true;
+    quick.setAttribute('aria-busy', 'true');
+    quick.dataset.phase = 'pending';
+    quickResult.dataset.tone = 'pending';
+    setText(quickResult, t('home.quick.running'));
+    try {
+      const tunnels = await quickVpnCheck().catch(() => null);
+      if (!quick.isConnected) return;
+      const key = !tunnels ? 'unavailable' : tunnels.length === 0 ? 'missing' : tunnels.length > 1 ? 'multiple' : 'found';
+      const rules = store.offline ? null : store.status?.rules;
+      const note = key === 'found' && rules?.set === 'off' ? 'rulesOff' : key;
+      quickResult.dataset.tone = note === 'found' ? 'ok' : 'notice';
+      quick.dataset.phase = quickResult.dataset.tone;
+      setText(quickResult, t(`home.quick.${note}`));
+      quickResult.title = tunnels?.join(', ') || '';
+      stage.pulse(note === 'found');
+    } finally {
+      quick.disabled = false;
+      quick.removeAttribute('aria-busy');
+    }
+  });
+
+  const update = () => {
+    const s = store.offline ? null : store.status;
+    const v = verdict({ status: s, offline: store.offline, policy: store.policy });
+    const list = store.policy?.bubbles || [];
+    const left = s?.pauseLeftS ?? s?.portalLeftS ?? null;
+    pauseTotal = left == null ? 0 : Math.max(pauseTotal, left);
+    const enabled = list.filter((bubble) => bubble.enabled);
+    feed(stage, enabled);
+    stage.set({ id: v.id, progress: left != null && pauseTotal ? left / pauseTotal : null });
+    const ago0 = s?.lastCheck?.agoS;
+    if (ago0 != null && ago0 < prevAgo && prevAgo !== Infinity) stage.pulse(!!s.lastCheck.ok);
+    prevAgo = ago0 ?? Infinity;
+
+    if (v.id !== lastId) {
+      lastId = v.id;
+      title.classList.remove('swap');
+      void title.offsetWidth;
+      title.classList.add('swap');
+    }
+    setText(title, titleOf(v));
+    const brief = store.forbidden ? 'access'
+      : v.id === 'active' && v.whole ? 'whole'
+        : v.id === 'partial' && v.waitingServers ? 'waitingServers' : v.id;
+    setText(text, t(`home.brief.${brief}`));
+    const seal = t(`cap.${v.id}`);
+    setText(caption, seal.charAt(0).toUpperCase() + seal.slice(1));
+    const wholeStatus = wholePcStatus(s);
+    whole.classList.toggle('is-on', wholeStatus === 'home.whole.on');
+    whole.setAttribute('aria-busy', String(store.policyPending));
+    whole.title = t(wholeStatus);
+    showBubbleCount(enabled.length, list.length);
+    bubblesButton.title = t('home.bubbleCount', { enabled: enabled.length, total: list.length });
+
+    const closedCount = s?.outageApps?.length || 0;
+    const nextActions = `${v.id}|${store.prefs.lang}|${closedCount}`;
+    if (nextActions !== actionSig) {
+      actionSig = nextActions;
+      const items = actionsFor(v);
+      if (closedCount) items.unshift({ id: 'outage', label: t('home.outage.menu'), icon: 'history' });
+      actions.hidden = !items.length;
+      if (items.length) {
+        const [item] = items;
+        const combined = items.length > 1;
+        const label = combined ? t('home.actions') : item.label;
+        const trailing = closedCount && combined ? '<span class="home-outage-dot" aria-hidden="true"></span>' : combined || item.more ? icon('down') : '';
+        const button = el(`<button type="button" class="btn">${icon(combined ? 'more' : item.icon)}${esc(label)}${trailing}</button>`);
+        if (closedCount && combined) button.title = t('home.outage.menu');
+        button.addEventListener('click', () => combined
+          ? menu(button, items.map((action) => ({ label: action.label, icon: action.icon, run: () => run(action.id, button) })))
+          : run(item.id, button));
+        actions.replaceChildren(button);
+      } else actions.replaceChildren();
+    }
+  };
+  update();
+  const off = on((what) => {
+    if (['status', 'policy', 'prefs'].includes(what)) update();
+  });
+  return () => {
+    off();
+    clearTimeout(rollTimer);
+    stage.destroy();
+  };
+}

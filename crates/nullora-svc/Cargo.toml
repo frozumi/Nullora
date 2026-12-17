@@ -1,0 +1,17 @@
+[package]
+name = "nullora-svc"
+description = "Nullora service runtime: executes state machine effects, owns service timers (I4) and check scheduling"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+nullora-core = { path = "../nullora-core" }
+nullora-policy = { path = "../nullora-policy" }
+nullora-wfp = { path = "../nullora-wfp" }
+nullora-win = { path = "../nullora-win" }
+serde.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,111 @@
+# Политика конфиденциальности Nullora
+
+Редакция от 17 декабря 2026 г. для Nullora 1.3.1.
+
+В «Безопасности» можно посмотреть адрес последней проверки и управлять локальным журналом. Для выбора адресов и отключения запросов откройте «Настройки», затем «Подключение». Сведения о том, что может увидеть получатель запроса, приведены ниже.
+
+## Какие данные получает проект
+
+У Nullora нет учётных записей, собственной телеметрии, аналитики или автоматической загрузки обновлений. Приложение не отправляет автору конфигурацию, список программ или журнал. Если вы сами пишете в поддержку или отправляете отчёт об ошибке, получатели получают содержимое вашего обращения. Их роль и порядок обработки зависят от того, какие данные переданы, кто их получил и для какой цели. Для ЕС определение контролёра содержится в статье 4(7) GDPR. [Официальный текст GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj).
+
+## Что происходит в сети
+
+Кнопка «Проверить обновления» обращается к GitHub, если для сборки указан источник выпусков. GitHub получает данные обычного HTTPS-запроса, включая видимый ему IP-адрес и время запроса. Для проверки не передаются настройки, список программ или история. Приложение показывает доступную версию, а скачивание вы запускаете сами. [Конфиденциальность на GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+
+Для проверки доступности Nullora может отправить HTTPS-запрос к адресу из настройки подключения. В комплект входят адреса Cloudflare, AWS и ipify. Можно оставить их, указать свои HTTPS-адреса или отключить проверку. На стороне выбранного сервиса могут быть видны IP-адрес, с которого пришёл запрос, время, путь запроса и название клиента проверки. Nullora не читает содержимое ответа и не отправляет cookies или учётные данные. Автоматические HTTP-перенаправления выключены.
+
+Встроенные публичные адреса в обычном фоновом режиме проверяются с интервалом от 30 секунд. Ручная проверка, запуск и изменения сетевого состояния могут вызвать дополнительные проверки. Интервал зависит от настроек. Указанные вами сайты могут отличаться по правилам обработки запросов. [Cloudflare](https://www.cloudflare.com/privacypolicy/) · [AWS](https://aws.amazon.com/privacy/) · [ipify](https://www.ipify.org/).
+
+Для имени адреса используется настройка DNS Windows. DNS может обработать настроенный для компьютера или VPN резолвер. Перед HTTPS-пробой Nullora проверяет выбранный системой маршрут для полученных адресов. Маршрут и DNS могут измениться. Проверка не доказывает, что весь DNS-трафик компьютера проходит через VPN.
+
+Чтобы остановить проверки Nullora, откройте «Настройки», затем «Подключение» и выключите «Внешние проверки связи». Приложение продолжит показывать локальные сведения и применение правил. Результат проверки доступности через VPN будет отсутствовать. Тестовый режим тоже может обращаться к указанным адресам, пока проверки включены.
+
+## Диагностика Microsoft
+
+Окно приложения и установщик используют Microsoft Edge WebView2 Runtime. WebView2 и Windows могут самостоятельно обращаться к службам Microsoft для диагностики, обновления среды и проверки репутации. SmartScreen может оценивать скачанный установщик, включая сведения о файле и его цифровой подписи. Управление дополнительной диагностикой находится в настройках конфиденциальности Windows. Microsoft описывает необходимые диагностические данные отдельно. [WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/data-privacy) · [SmartScreen](https://learn.microsoft.com/en-us/windows/security/operating-system-security/virus-and-threat-protection/microsoft-defender-smartscreen) · [Заявление Microsoft о конфиденциальности](https://www.microsoft.com/en-us/privacy/privacystatement).
+
+## Локальные сведения и удаление
+
+| Сведения | Для чего используются | Как управлять |
+| --- | --- | --- |
+| Выбранные программы, их пути и настройки подключения | Работа защиты и повторное открытие настроек | Изменить в приложении или удалить при удалении Nullora |
+| История событий, время, имена программ или адаптеров и сведения об ошибках | Разбор состояния защиты | Просмотреть или очистить в разделе «Безопасность» |
+| Язык, тема, масштаб и другие настройки окна | Сохранение оформления для вашего профиля Windows | Сбросить в настройках приложения |
+| Данные тестового запуска | Отдельная проверка приложения | Хранятся отдельно в профиле пользователя |
+
+Установщик даёт управлять службой учётной записи, которой предоставили доступ при установке, и администраторам с нужными правами. Папка службы с настройками и журналом доступна этой учётной записи для чтения, системным службам и администраторам для обслуживания. История в окне содержит до 500 текущих событий. Файлы журнала ротируются по размеру и занимают примерно по 4 МБ на файл. Обычное удаление сохраняет настройки защиты и журнал. Чтобы убрать их, отметьте «Удалить настройки защиты и журнал» в мастере удаления.
+
+Чтобы убрать данные окна и мастера из своего профиля Windows, закройте Nullora и мастер удаления. Откройте `%LOCALAPPDATA%` в Проводнике и удалите папки `org.nullora.desktop` и `org.nullora.setup`, если они есть. Экспортированные копии удаляются там, где вы их сохранили.
+
+Экспортированная конфигурация может содержать пути выбранных приложений. Если вы хотите перенести её на другой компьютер, храните файл в удобном вам месте и перед импортом сверяйте список программ. Для обращения в поддержку начните с обезличенного описания. [Что приложить к обращению](SUPPORT.md).
+
+## Обращения и отправка журналов
+
+Короткий и полный отчёты собираются на вашем компьютере. Оба используют общие описания событий без IP-адресов, путей и названий программ. Вы можете просмотреть их и решить, стоит ли копировать текст. Если вместо отчёта прикладываете полный журнал, проверьте его содержимое отдельно.
+
+Перед отправкой просмотрите файлы. Уберите имена пользователей, полные пути, названия частных сетей, IP-адреса, токены и ссылки с ключами. Для обычного вопроса начните с версии программы и описания наблюдаемого результата. Журнал и снимки прикладываются добровольно и не отправляются из интерфейса автоматически. Публичный Issues виден другим участникам. Сообщения о возможной уязвимости отправляйте приватно через канал из [SECURITY.md](SECURITY.md). Платформа обращения обрабатывает данные по своим правилам. [Заявление GitHub о конфиденциальности](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+
+За обработку обращений со стороны Nullora отвечает сопровождающий проекта Veyl Github. Связаться с ним по вопросам конфиденциальности можно через [приватный контакт поддержки](SUPPORT.md#приватный-контакт). Команда использует сообщения и добровольно переданные материалы для ответа, диагностики ошибок и проверки уязвимостей.
+
+Доступ к приватному обращению есть у сопровождающих, которые разбирают его, и у оператора выбранной площадки. Текст и вложения в публичных Issues могут видеть все посетители репозитория. GitHub обрабатывает данные на своей площадке по собственной политике. Перед публикацией исправления команда по возможности использует обезличенный пример.
+
+Команда хранит свои рабочие копии до завершения разбора и ответа. При закрытии обращения удаляет данные, которые больше не нужны. Сведения, необходимые для согласованного раскрытия, выполнения требований закона или защиты прав, сохраняются на время соответствующей процедуры. У GitHub свои сроки и средства удаления. Чтобы запросить доступ к данным, исправление или удаление, свяжитесь с командой приватно и укажите номер или дату обращения. Команда разберёт запрос в пределах материалов, которыми управляет.
+
+Если на обработку обращений распространяется GDPR, команда опирается на законный интерес в ответах пользователям и исправлении ошибок и уязвимостей при соблюдении условий статьи 6(1)(f). В предусмотренных GDPR случаях вы можете запросить доступ, исправление, удаление, ограничение или перенос данных, возразить против обработки и обратиться в надзорный орган. Если в отдельном случае обработка основана на согласии, его можно отозвать. [GDPR, статьи 6, 13 и 15–22](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng/)
+
+---
+
+# Nullora privacy policy
+
+Revision dated December 17, 2026, for Nullora 1.3.1.
+
+Open Safety to see the last check address and manage local history. For probe addresses or to disable the requests, open Settings and choose Connection. The sections below explain what a receiving service can see.
+
+## Data received by the project
+
+Nullora has no accounts, its own telemetry or analytics, or automatic update downloads. It does not send its author your configuration, program list or event history. If you choose to contact support or submit a report, the recipients receive the content of that message. Their roles and handling depend on which data was given to whom and for what purpose. GDPR article 4(7) defines the term controller in the EU. [Official GDPR text](https://eur-lex.europa.eu/eli/reg/2016/679/oj).
+
+## Network activity
+
+Check for updates contacts GitHub when the build has a configured release source. GitHub receives ordinary HTTPS request information, such as the visible source IP and request time. The check does not send settings, program lists or history. Nullora shows the available version and you start any download yourself. [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+
+Nullora can send an HTTPS request to a configured address to check connectivity. It includes addresses operated by Cloudflare, AWS and ipify. You can keep them, enter your own HTTPS addresses or turn the checks off. The receiving service may see the source IP of the request, its time, its requested path and the check client's name. Nullora does not read the response body or send cookies or credentials. Automatic HTTP redirects are disabled.
+
+The included public addresses are normally checked at intervals of at least 30 seconds in the background. Manual checks, startup and network changes may trigger additional checks. Timing depends on your settings. Other addresses you configure have their own data handling terms. [Cloudflare](https://www.cloudflare.com/privacypolicy/) · [AWS](https://aws.amazon.com/privacy/) · [ipify](https://www.ipify.org/).
+
+Windows resolves the check address under its DNS configuration. This may involve a resolver configured for your computer or VPN. Before the HTTPS probe, Nullora checks the system's selected route to the resolved addresses. DNS and routes can change. A check does not prove that all DNS traffic on the computer uses the VPN.
+
+To stop Nullora's probes, select Settings, Connection, then turn off External connectivity checks. The application continues showing local information and the state of applied rules. Reachability through the VPN will be unverified. Test mode can also contact configured addresses while checks are enabled.
+
+## Microsoft diagnostics
+
+The application window and setup use the Microsoft Edge WebView2 Runtime. WebView2 and Windows may independently contact Microsoft services for diagnostics, runtime updates and reputation checks. SmartScreen may assess a downloaded installer, including information about the file and its signature. Optional diagnostics are controlled in Windows privacy settings. Microsoft documents required diagnostics separately. [WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/data-privacy) · [SmartScreen](https://learn.microsoft.com/en-us/windows/security/operating-system-security/virus-and-threat-protection/microsoft-defender-smartscreen) · [Microsoft Privacy Statement](https://www.microsoft.com/en-us/privacy/privacystatement).
+
+## Local information and deletion
+
+| Information | Purpose | Controls |
+| --- | --- | --- |
+| Selected apps, their paths and connection settings | Applying protection and opening settings again | Change them in the app or delete them during uninstall |
+| Event history, timestamps, app or adapter names and error information | Understanding protection status | View or clear history under Safety |
+| Language, theme, zoom and other window settings | Saving appearance in your Windows profile | Reset them in the app settings |
+| Test mode data | Running a separate evaluation | Stored separately in your user profile |
+
+The Windows account granted access during installation and suitably elevated administrators can control the service. That account can read the service's local settings and history. Windows system services and administrators have maintenance access. The window retains up to 500 recent events. Log files are rotated by size at approximately 4 MB per file. Ordinary removal keeps protection settings and history. Select Remove protection settings and history in the removal wizard to erase them.
+
+To clear data left by the window and wizard from your Windows profile, close Nullora and its removal wizard. Open `%LOCALAPPDATA%` in File Explorer and delete `org.nullora.desktop` and `org.nullora.setup` if present. Delete exported copies from the locations where you saved them.
+
+An exported configuration can include paths to selected apps. Keep it where you choose and review the app list before importing it on another computer. For support, start with a redacted description. [What to include in a report](SUPPORT.md).
+
+## Support and voluntary sharing
+
+Nullora creates both reports on your computer. Each uses general event descriptions without IP addresses, file paths or program names. Preview the text and decide whether to copy it. If you attach raw history, review its contents separately.
+
+Review files before sharing them. Remove usernames, full paths, private network names, IP addresses, tokens and links containing access keys. For ordinary questions, start with the Nullora version and a description of what happened. Sharing logs and screenshots is optional, and the interface does not send them automatically. Public Issues can be read by others. Send suspected vulnerabilities privately through the route in [SECURITY.md](SECURITY.md). The platform hosting your message follows its own terms. [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+
+Veyl Github, the project maintainer, is responsible for how Nullora handles support requests. For privacy questions, [request a private contact](SUPPORT.md#private-contact). The team uses messages and voluntarily shared materials to reply to you, diagnose bugs and review vulnerabilities.
+
+The maintainers handling a private report and the hosting provider can access it. Anyone visiting the repository may see public Issues and their attachments. GitHub applies its own privacy policy to data held on its platform. Where possible, the team uses a redacted example when publishing a fix.
+
+The team keeps working copies while reviewing and answering a report. When the request closes, it deletes material it no longer needs. Information needed for coordinated disclosure, a legal obligation or the protection of rights is kept for the duration of that process. GitHub has its own retention and deletion options. For access, correction or deletion, contact the team privately with the issue number or date. The team handles requests for material it controls.
+
+Where the GDPR applies to support requests, the team relies on its legitimate interest in responding to users and resolving bugs and vulnerabilities, subject to the conditions of Article 6(1)(f). Subject to the GDPR's conditions, you may request access, correction, erasure, restriction or portability, object to processing and complain to a supervisory authority. Where processing relies on consent in a particular case, you can withdraw it. [GDPR Articles 6, 13 and 15–22](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng/)

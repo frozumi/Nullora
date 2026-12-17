@@ -1,0 +1,662 @@
+import { runsAtLogin, setRunAtLogin, setWindowSize, svc } from '../api.js';
+import { fx, MODES } from '../fx.js';
+import { t } from '../i18n.js';
+import { icon } from '../icons.js';
+import { copyHistory, customColor, loadPolicy, on, resetPrefs, savePolicy, setPref, setPrefs, store } from '../store.js';
+import { dialog, el, esc, switchEl, toast } from '../ui.js';
+import { applyColors, applyPrefs, changeWindowSize, go, legalFooter, SIZES } from '../main.js';
+import { fxPicker } from './fxpicker.js';
+import { startOnboarding } from './onboarding.js';
+import { configureWholePc } from './wholepc.js';
+
+const LEVELS = { basic: 0, plus: 1, dev: 2 };
+const SECTIONS = ['general', 'appearance', 'motion', 'access', 'apps', 'connection', 'security', 'service', 'notify', 'privacy', 'logging', 'diag', 'emergency', 'backup', 'reset'];
+
+const APPEARANCE_FORMAT = 'nullora-appearance';
+const APPEARANCE_VERSION = 1;
+const PROFILE_FORMAT = 'nullora-profile';
+const PROFILE_VERSION = 1;
+const FONTS = ['inter', 'golos', 'onest', 'manrope', 'system'];
+
+function appearanceFrom(prefs) {
+  return {
+    theme: ['system', 'dark', 'light'].includes(prefs.theme) ? prefs.theme : 'system',
+    font: FONTS.includes(prefs.font) ? prefs.font : 'inter',
+    accent: customColor(prefs.accent),
+    windowTint: customColor(prefs.windowTint),
+    zoom: [90, 100, 115, 130].includes(prefs.zoom) ? prefs.zoom : 100,
+    contrast: prefs.contrast === true,
+    fxMode: MODES.includes(prefs.fxMode) ? prefs.fxMode : 'adaptive',
+  };
+}
+
+function downloadJson(name, data) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+function appearanceFromFile(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(t('set.lookImportError'));
+  const settings = { font: store.prefs.font, ...value };
+  const safe = appearanceFrom(settings);
+  if (Object.entries(safe).some(([key, field]) => settings[key] !== field)) throw new Error(t('set.lookImportError'));
+  return safe;
+}
+
+function applyAppearance(prefs) {
+  setPrefs(prefs);
+  fx.setMode(prefs.fxMode);
+  applyPrefs();
+}
+
+function appearanceTransfer() {
+  const controls = el(`<div class="appearance-transfer">
+    <button class="btn" type="button" data-look="export">${esc(t('set.lookExport'))}</button>
+    <button class="btn" type="button" data-look="import">${esc(t('set.lookImport'))}</button>
+    <input type="file" accept=".json,application/json" hidden>
+  </div>`);
+  const fileInput = controls.querySelector('input');
+  controls.querySelector('[data-look=export]').addEventListener('click', () => {
+    const data = { format: APPEARANCE_FORMAT, version: APPEARANCE_VERSION, appearance: appearanceFrom(store.prefs) };
+    downloadJson('Nullora-appearance.json', data);
+  });
+  controls.querySelector('[data-look=import]').addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files[0];
+    fileInput.value = '';
+    if (!file) return;
+    try {
+      if (file.size > 16384) throw new Error('size');
+      const { format, version, appearance } = JSON.parse(await file.text());
+      if (format !== APPEARANCE_FORMAT || version !== APPEARANCE_VERSION || !appearance) throw new Error('format');
+      const safe = appearanceFromFile(appearance);
+      if (!controls.isConnected) return;
+      const confirmed = await dialog({
+        title: t('set.lookImport'),
+        lead: t('set.lookImportConfirm'),
+        actions: [
+          { label: t('home.recovery.cancel'), value: false },
+          { label: t('set.lookImport'), value: true, kind: 'solid' },
+        ],
+      });
+      if (!confirmed) return;
+      applyAppearance(safe);
+      toast(t('set.lookImported'), 'ok');
+    } catch {
+      toast(t('set.lookImportError'), 'warn');
+    }
+  });
+  return controls;
+}
+
+async function exportProfile() {
+  const policy = store.policy;
+  const bubbles = policy?.bubbles || [];
+  const body = el(`<div class="profile-choices">
+    <label><input type="checkbox" name="bubbles" ${bubbles.length ? 'checked' : 'disabled'}>
+      <span>${esc(t('set.profileBubbles'))}</span></label>
+    <fieldset class="profile-bubbles" aria-label="${esc(t('set.profileBubbles'))}">
+      ${bubbles.map((bubble, index) => `<label><input type="checkbox" value="${index}" checked><span>${esc(bubble.name)}</span></label>`).join('')}
+    </fieldset>
+    <label><input type="checkbox" name="settings" ${policy ? '' : 'disabled'}><span>${esc(t('set.profileSettings'))}</span></label>
+    <label><input type="checkbox" name="appearance"><span>${esc(t('set.profileAppearance'))}</span></label>
+  </div>`);
+  const master = body.querySelector('[name=bubbles]');
+  const fieldset = body.querySelector('fieldset');
+  const chosenBubbles = () => master.checked ? [...fieldset.querySelectorAll('input:checked')].map((input) => bubbles[Number(input.value)]) : [];
+  fieldset.hidden = !bubbles.length;
+  master.addEventListener('change', () => { fieldset.disabled = !master.checked; });
+  const settings = body.querySelector('[name=settings]');
+  const appearance = body.querySelector('[name=appearance]');
+  const accepted = await dialog({
+    title: t('set.profileExport'),
+    lead: t('set.profileExportLead'),
+    body,
+    actions: [
+      { label: t('home.recovery.cancel'), value: false },
+      { label: t('set.profileSave'), value: true, kind: 'solid', validate: () => {
+        if (chosenBubbles().length || settings.checked || appearance.checked) return true;
+        toast(t('set.profileEmpty'));
+        return false;
+      } },
+    ],
+  });
+  if (!accepted) return;
+  const data = { format: PROFILE_FORMAT, version: PROFILE_VERSION };
+  const chosen = chosenBubbles();
+  if (chosen.length) data.bubbles = chosen;
+  if (settings.checked) {
+    const protection = { ...policy };
+    delete protection.bubbles;
+    data.protection = protection;
+    const { lang, level, closeToTray, notify } = store.prefs;
+    data.interface = { lang, level, closeToTray, notify };
+  }
+  if (appearance.checked) data.appearance = appearanceFrom(store.prefs);
+  downloadJson('Nullora-profile.json', data);
+}
+
+async function importProfile(data) {
+  if (data.version !== PROFILE_VERSION) throw new Error(t('set.profileInvalid'));
+  const look = Object.hasOwn(data, 'appearance') ? appearanceFromFile(data.appearance) : null;
+  const hasBubbles = Object.hasOwn(data, 'bubbles');
+  const hasSettings = Object.hasOwn(data, 'protection');
+  const prefs = data.interface;
+  if (Object.hasOwn(data, 'interface')
+    && (!prefs || !['ru', 'en'].includes(prefs.lang) || !Object.hasOwn(LEVELS, prefs.level)
+      || typeof prefs.closeToTray !== 'boolean' || typeof prefs.notify !== 'boolean')) {
+    throw new Error(t('set.profileInvalid'));
+  }
+  if (hasBubbles || hasSettings) {
+    const current = store.policy;
+    if (!current) throw new Error(t('err.offline'));
+    if (hasBubbles && (!Array.isArray(data.bubbles) || data.bubbles.some((bubble) => !bubble || typeof bubble.id !== 'string'))) {
+      throw new Error(t('set.profileInvalid'));
+    }
+    if (hasSettings && (!data.protection || Array.isArray(data.protection) || typeof data.protection !== 'object')) {
+      throw new Error(t('set.profileInvalid'));
+    }
+    const merged = new Map(current.bubbles.map((bubble) => [bubble.id, bubble]));
+    for (const bubble of data.bubbles || []) merged.set(bubble.id, bubble);
+    const next = { ...current, ...data.protection, bubbles: [...merged.values()] };
+    if (!(await savePolicy(next))) return;
+  } else if (!look && !prefs) {
+    throw new Error(t('set.profileInvalid'));
+  }
+  if (prefs) {
+    const { lang, level, closeToTray, notify } = prefs;
+    setPrefs({ lang, level, closeToTray, notify });
+    if (!look) applyPrefs();
+  }
+  if (look) {
+    applyAppearance(look);
+    toast(t('set.lookImported'), 'ok');
+  }
+}
+const ICONS = { general: 'settings', appearance: 'type', motion: 'spark', access: 'info', apps: 'bubble', connection: 'globe', security: 'lock', service: 'shield', notify: 'help', privacy: 'unlock', logging: 'history', diag: 'check', emergency: 'warn', backup: 'copy', reset: 'trash' };
+const PRESET_KEYS = {
+  connection: ['speed', 'ownVds', 'checkTargets', 'privateAddr', 'ipv6'],
+  security: ['bubbleAction', 'autoQuarantineS', 'interpByPath'],
+};
+
+function control(kind, spec) {
+  if (kind === 'seg') {
+    const box = el('<div class="seg" role="group"></div>');
+    for (const [value, label] of spec.options) {
+      const b = el(`<button aria-pressed="${String(value) === String(spec.value)}">${esc(label)}</button>`);
+      b.addEventListener('click', () => {
+        if (!spec.waitForSave) box.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        spec.on(value);
+      });
+      box.append(b);
+    }
+    return box;
+  }
+  if (kind === 'toggle') {
+    const b = el(switchEl(spec.value, spec.label));
+    b.addEventListener('click', () => {
+      const next = b.getAttribute('aria-checked') !== 'true';
+      b.setAttribute('aria-checked', String(next));
+      spec.on(next);
+    });
+    return b;
+  }
+  if (kind === 'select') {
+    const s = el(`<select aria-label="${esc(spec.label)}"></select>`);
+    for (const [value, label] of spec.options) s.append(new Option(label, value, false, String(value) === String(spec.value)));
+    s.addEventListener('change', () => spec.on(s.value));
+    return s;
+  }
+  const b = el(`<button class="btn ${spec.kind || ''}">${spec.icon ? icon(spec.icon) : ''}${esc(spec.label)}</button>`);
+  b.addEventListener('click', spec.on);
+  return b;
+}
+
+const copy = (text) => navigator.clipboard.writeText(text).then(() => toast(t('set.copied'), 'ok'));
+async function report() {
+  const status = store.offline ? null : store.status;
+  return JSON.stringify({
+    version: status?.version ?? null,
+    testMode: status?.dryRun ?? null,
+    protection: status?.state ?? null,
+    tunnelDetected: Boolean(status?.tunnel),
+    checksEnabled: status?.checksEnabled ?? null,
+    rulesApplied: Boolean(status?.rules?.filters),
+    checkPassed: status?.lastCheck?.ok ?? null,
+  }, null, 2);
+}
+
+const SEARCH_DEBOUNCE_MS = 140;
+
+function colorControl(key, label, baseColor) {
+  const value = customColor(store.prefs[key]);
+  const box = el(`<div class="color-control">
+    <button class="btn color-edit" type="button" aria-haspopup="dialog">
+      <span class="color-sample" aria-hidden="true"></span>${esc(t('set.colorEdit'))}
+    </button>
+    <button class="btn quiet">${esc(t('set.colorDefault'))}</button>
+  </div>`);
+  const [edit, reset] = box.querySelectorAll('button');
+  const fallback = getComputedStyle(document.documentElement).getPropertyValue(baseColor).trim();
+  edit.querySelector('.color-sample').style.background = value || fallback;
+  reset.disabled = !value;
+  const set = (color) => {
+    setPref(key, color);
+    applyPrefs({ rerender: false });
+  };
+  edit.addEventListener('click', async () => {
+    const body = el(`<div class="palette-editor">
+      <label>${esc(label)} <input type="color"></label>
+      <div class="palette-preview">
+        <strong>${esc(t('set.colorPreview'))}</strong>
+        <span>${esc(t('set.colorPreviewText'))}</span>
+        <span class="palette-preview-action">${esc(t('set.colorPreviewButton'))}</span>
+      </div>
+    </div>`);
+    const input = body.querySelector('input');
+    input.value = value || fallback;
+    const preview = body.querySelector('.palette-preview');
+    const update = () => applyColors({ ...store.prefs, [key]: input.value }, preview);
+    input.addEventListener('input', update);
+    update();
+    const accepted = await dialog({
+      title: label,
+      body,
+      actions: [
+        { label: t('home.recovery.cancel'), value: false },
+        { label: t('set.save'), value: true, kind: 'solid' },
+      ],
+    });
+    if (accepted) set(input.value);
+  });
+  reset.addEventListener('click', () => set(''));
+  return box;
+}
+
+export function mount(root, { section } = {}) {
+  let query = '';
+  let picker = null;
+  let pickerLang = '';
+  let disposed = false;
+  let searchTimer = 0;
+  root.innerHTML = `<div class="page-inner settings">
+    <header class="page-head"><div><h1>${esc(t('nav.settings'))}</h1></div>
+      <div class="actions"><div class="search set-search">${icon('search')}<input type="search" placeholder="${esc(t('set.search'))}" aria-label="${esc(t('set.search'))}"></div></div></header>
+    <div class="set-layout">
+      <nav class="set-nav" aria-label="${esc(t('nav.settings'))}"></nav>
+      <div class="set-scroll" tabindex="0" aria-label="${esc(t('nav.settings'))}">
+        <div class="set-body"></div><div class="page-footer"></div>
+      </div>
+    </div></div>`;
+  root.querySelector('.page-footer').append(legalFooter());
+  const nav = root.querySelector('.set-nav');
+  const body = root.querySelector('.set-body');
+  const scroller = root.querySelector('.set-scroll');
+  const input = root.querySelector('input');
+  const startup = el(`<button type="button" class="btn" id="run-at-login" disabled>${esc(t('set.startupEnable'))}</button>`);
+  let startupEnabled = false;
+  const setStartupButton = (enabled) => {
+    startupEnabled = enabled;
+    startup.textContent = t(enabled ? 'set.startupDisable' : 'set.startupEnable');
+    startup.disabled = false;
+  };
+  runsAtLogin().then(setStartupButton).catch(() => { startup.title = t('set.startupError'); });
+  startup.addEventListener('click', async () => {
+    startup.disabled = true;
+    try {
+      setStartupButton(await setRunAtLogin(!startupEnabled));
+    } catch {
+      if (!disposed) toast(t('set.startupError'), 'warn');
+    } finally {
+      startup.disabled = false;
+    }
+  });
+  let activeSection = null;
+  let scrollFrame = 0;
+
+  function markSection(id) {
+    if (activeSection === id && nav.querySelector('[aria-current="location"]')) return;
+    activeSection = id;
+    for (const item of nav.querySelectorAll('.set-nav-item')) {
+      if (item.dataset.id === id) item.setAttribute('aria-current', 'location');
+      else item.removeAttribute('aria-current');
+    }
+    const active = nav.querySelector('[aria-current="location"]');
+    if (!active) return;
+    const menu = nav.getBoundingClientRect();
+    const entry = active.getBoundingClientRect();
+    if (entry.left < menu.left) nav.scrollLeft += entry.left - menu.left;
+    if (entry.right > menu.right) nav.scrollLeft += entry.right - menu.right;
+    if (entry.top < menu.top) nav.scrollTop += entry.top - menu.top;
+    if (entry.bottom > menu.bottom) nav.scrollTop += entry.bottom - menu.bottom;
+  }
+
+  function syncSection() {
+    const sections = [...body.querySelectorAll('.group')];
+    if (!sections.length) return markSection(null);
+    const top = scroller.getBoundingClientRect().top + 24;
+    const bottom = scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 3;
+    const shown = bottom ? sections.at(-1) : sections.findLast((item) => item.getBoundingClientRect().top <= top) || sections[0];
+    markSection(shown.id.slice(4));
+  }
+
+  function sectionOffset(target) {
+    return (target.getBoundingClientRect().top - scroller.getBoundingClientRect().top) / (scroller.currentCSSZoom || 1);
+  }
+
+  function jump(id) {
+    const target = body.querySelector(`#set-${id}`);
+    if (!target) return;
+    scroller.scrollTop += sectionOffset(target) - 4;
+    markSection(id);
+  }
+
+  scroller.addEventListener('scroll', () => {
+    if (scrollFrame) return;
+    scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; syncSection(); });
+  }, { passive: true });
+
+  const level = () => LEVELS[store.prefs.level] ?? 0;
+  const row = (title, desc, ctl, { lvl = 0, keys = '', danger = false } = {}) => {
+    const r = el(`<div class="row ${danger ? 'danger' : ''}" data-lvl="${lvl}" data-keys="${esc(`${title} ${desc} ${keys}`.toLowerCase())}"><div class="text"><div class="title">${esc(title)}</div>${desc ? `<div class="desc">${esc(desc)}</div>` : ''}</div></div>`);
+    if (ctl) r.append(ctl);
+    return r;
+  };
+  const setPolicy = (patch) =>
+    store.policy &&
+    savePolicy({ ...store.policy, ...patch }).then((saved) => {
+      if (!saved) build_();
+      return saved;
+    });
+  const pol = () => store.policy || {};
+
+  async function changeScope(mode) {
+    if (store.policyPending || !store.policy) return;
+    if (mode === 'whole') {
+      await configureWholePc({ isOpen: () => !disposed });
+    } else if (pol().mode === 'whole') {
+      await setPolicy({ mode });
+    }
+    build_();
+  }
+
+  async function resetPolicyKeys(keys) {
+    try {
+      const defaults = (await svc({ cmd: 'policyDefault' })).data;
+      const patch = Object.fromEntries(keys.map((k) => [k, defaults[k]]));
+      await savePolicy({ ...store.policy, ...patch });
+    } catch {
+      toast(t('err.offline'), 'alarm');
+    }
+  }
+
+  const resetBtn = (id, run) => {
+    const b = el(`<button class="btn quiet">${icon('spin')}${esc(t('set.resetSection'))}</button>`);
+    b.addEventListener('click', async () => {
+      const ok = await dialog({ title: t('set.resetTitle'), lead: t(`set.reset.${id}`), actions: [{ label: t('ob.back'), value: false }, { label: t('set.resetDo'), value: true, kind: 'solid' }] });
+      if (ok) run();
+    });
+    return b;
+  };
+
+  async function release() {
+    const warning = el(`<div class="release-warning">
+      <strong>${esc(t('set.releaseRiskTitle'))}</strong>
+      <p>${esc(t('set.releaseRisk'))}</p>
+    </div>`);
+    const ok = await dialog({
+      title: t('set.releaseTitle'),
+      lead: t('set.releaseText'),
+      body: warning,
+      actions: [
+        { label: t('set.releaseCancel'), value: false },
+        { label: t('set.releaseDo'), value: true, kind: 'solid' },
+      ],
+    });
+    if (!ok) return;
+    try {
+      await svc({ cmd: 'release' });
+      toast(t('set.released'), 'ok');
+    } catch (e) {
+      toast(String(e), 'alarm');
+    }
+  }
+
+  const releaseRow = () => row(t('set.releaseRow'), t('set.releaseRowDesc'), control('btn', {
+    label: t('set.releaseDo'), kind: 'danger', on: release,
+  }), { danger: true, keys: 'emergency recovery release remove rules снять правила аварийное восстановление' });
+
+  function build() {
+    const p = store.prefs;
+    const s = store.status;
+    const out = {};
+    out.general = [
+      row(t('set.lang'), '', control('seg', { options: [['en', 'English'], ['ru', 'Русский']], value: p.lang, on: (v) => { setPref('lang', v); applyPrefs(); } }), { keys: 'language язык' }),
+      row(t('set.level'), t('set.levelDesc'), control('seg', { options: [['basic', t('set.level.basic')], ['plus', t('set.level.plus')], ['dev', t('set.level.dev')]], value: p.level, on: (v) => { setPref('level', v); applyPrefs(); } }), { keys: 'advanced расширенные' }),
+      row(t('set.closeTray'), t('set.closeTrayDesc'), control('toggle', { value: p.closeToTray !== false, label: t('set.closeTray'), on: (v) => setPref('closeToTray', v) }), { keys: 'tray трей закрыть' }),
+      row(t('set.startup'), t('set.startupDesc'), startup, { keys: 'autostart startup автозапуск' }),
+      row(t('set.wizard'), t('set.wizardDesc'), control('btn', { label: t('act.wizard'), icon: 'spark', on: () => startOnboarding({ rerun: true }) }), { keys: 'wizard мастер первоначальная' }),
+    ];
+    out.appearance = [
+      row(t('set.theme'), t('set.themeDesc'), control('seg', { options: [['system', t('set.theme.system')], ['dark', t('set.theme.dark')], ['light', t('set.theme.light')]], value: p.theme, on: (v) => { setPref('theme', v); applyPrefs({ rerender: false }); } }), { keys: 'theme dark light тема' }),
+      row(t('set.accent'), t('set.accentDesc'), colorControl('accent', t('set.accent'), '--ink'), { keys: 'accent custom color цвет акцент' }),
+      row(t('set.tint'), t('set.tintDesc'), colorControl('windowTint', t('set.tint'), '--paper'), { keys: 'background custom color фон цвет' }),
+      row(t('set.font'), '', control('seg', { options: [['inter', 'Inter'], ['golos', 'Golos Text'], ['onest', 'Onest'], ['manrope', 'Manrope'], ['system', t('set.font.system')]], value: p.font, on: (v) => { setPref('font', v); applyPrefs({ rerender: false }); } }), { keys: 'font шрифт' }),
+      row(t('set.lookTransfer'), t('set.lookTransferDesc'), appearanceTransfer(), { keys: 'export import theme цвет json оформление' }),
+      row(t('set.size'), '', control('seg', { options: [['mini', t('set.size.mini')], ['compact', t('set.size.compact')], ['normal', t('set.size.normal')], ['large', t('set.size.large')]], value: p.size, on: changeWindowSize }), { keys: 'window size размер окна' }),
+      row(t('set.zoom'), t('set.zoomDesc'), control('seg', { options: [['90', '90%'], ['100', '100%'], ['115', '115%'], ['130', '130%']], value: String(p.zoom || 100), on: (v) => { setPref('zoom', Number(v)); applyPrefs({ rerender: false }); } }), { keys: 'zoom text size масштаб' }),
+    ];
+    out.motion = [];
+    out.access = [
+      row(t('set.contrast'), t('set.contrastDesc'), control('toggle', { value: !!p.contrast, label: t('set.contrast'), on: (v) => { setPref('contrast', v); applyPrefs({ rerender: false }); } }), { keys: 'contrast контраст' }),
+      row(t('set.reduce'), t('set.reduceDesc'), control('btn', { label: t('set.reduceDo'), on: () => { setPref('fxMode', 'static'); fx.setMode('static'); applyPrefs({ rerender: false }); build_(); } }), { keys: 'reduce motion движение анимации' }),
+      row(t('set.keys'), t('set.keysDesc'), null, { keys: 'keyboard клавиатура hotkeys' }),
+    ];
+    out.apps = [
+      row(t('set.appsRow'), t('set.appsRowDesc', { n: (pol().bubbles || []).filter((b) => b.enabled).length }), control('btn', { label: t('set.appsOpen'), icon: 'bubble', on: () => go('bubbles') }), { keys: 'bubbles пузыри программы' }),
+      row(t('set.interp'), t('set.interpDesc'), pol().bubbles ? control('toggle', { value: !!pol().interpByPath, label: t('set.interp'), on: (v) => setPolicy({ interpByPath: v }) }) : null, { lvl: 1, keys: 'python node interpreters' }),
+    ];
+    const whole = (s?.mode || pol().mode) === 'whole';
+    const scope = control('seg', {
+      options: [['bubble', t('set.scopeApps')], ['whole', t('set.scopeWhole')]],
+      value: whole ? 'whole' : 'bubble', on: changeScope,
+    });
+    if (store.policyPending) scope.querySelectorAll('button').forEach((button) => { button.disabled = true; });
+    out.connection = pol().speed
+      ? [
+          row(t('set.scope'), t(store.policyPending ? 'set.scopeApplying' : whole ? 'set.scopeWholeHint' : 'set.scopeAppsHint'), scope, { keys: 'whole pc kill switch scope vpn весь компьютер блокировка' }),
+          row(t('set.speed'), t('set.speedDesc'), control('select', { options: ['instant', 'fast', 'balance', 'eco'].map((v) => [v, t(`set.speed.${v}`)]), value: pol().speed, label: t('set.speed'), on: (v) => setPolicy({ speed: v }) }), { keys: 'speed check interval' }),
+          row(t('set.lan'), t(whole ? 'set.lanWhole' : 'set.lanDesc'), whole ? null : control('toggle', { value: pol().privateAddr === 'all', label: t('set.lan'), on: (v) => setPolicy({ privateAddr: v ? 'all' : 'none' }) }), { keys: 'lan network printer' }),
+          row(t('set.ipv6'), t(whole ? 'set.ipv6Whole' : 'set.ipv6Desc'), whole ? null : control('seg', { options: [['disable', t('set.ipv6.disable')], ['block', t('set.ipv6.block')]], value: pol().ipv6, on: (v) => setPolicy({ ipv6: v }) }), { lvl: 1, keys: 'ipv6' }),
+          row(t('security.netOption'), t('security.netOptionText'), control('toggle', {
+            value: Boolean(pol().checkTargets?.length), label: t('security.netOption'),
+            on: async (on) => {
+              const defaults = on ? await svc({ cmd: 'policyDefault' }).catch(() => null) : null;
+              if (!on || defaults?.data?.checkTargets) await setPolicy({ checkTargets: defaults?.data?.checkTargets || [] });
+              build_();
+            },
+          }), { keys: 'network checks privacy проверки запросы' }),
+          row(t('set.ownVds'), t('set.ownVdsDesc'), control('toggle', { value: !!pol().ownVds, label: t('set.ownVds'), on: (v) => setPolicy({ ownVds: v }) }), { lvl: 1, keys: 'vds server' }),
+          row(t('set.targets'), t('set.targetsDesc'), (() => {
+            const box = el('<div class="targets"></div>');
+            const area = el('<textarea class="field" rows="3" spellcheck="false"></textarea>');
+            area.value = (pol().checkTargets || []).join('\n');
+            const save = el(`<button class="btn">${esc(t('set.save'))}</button>`);
+            save.addEventListener('click', () => setPolicy({ checkTargets: area.value.split(/\s+/).filter(Boolean).slice(0, 5) }));
+            box.append(area, save);
+            return box;
+          })(), { lvl: 2, keys: 'targets urls check' }),
+          row('', '', resetBtn('connection', () => resetPolicyKeys(PRESET_KEYS.connection))),
+        ]
+      : [row(t('set.offlinePolicy'), t('set.offlinePolicyDesc'), null)];
+    out.security = pol().bubbleAction
+      ? [
+          row(t('set.action'), t('set.actionDesc'), control('seg', { options: [['freeze', t('set.action.freeze')], ['kill', t('set.action.kill')]], value: pol().bubbleAction === 'kill' ? 'kill' : 'freeze', waitForSave: true, on: (v) => { if (v !== pol().bubbleAction) setPolicy({ bubbleAction: v }); } }), { keys: 'freeze kill drop' }),
+          row(t('set.autoq'), t('set.autoqDesc'), control('select', { options: [[0, t('set.autoq.off')], [10, t('set.autoq.sec', { n: 10 })], [30, t('set.autoq.sec', { n: 30 })], [60, t('set.autoq.sec', { n: 60 })], [180, t('set.autoq.sec', { n: 180 })]], value: pol().autoQuarantineS, label: t('set.autoq'), on: (v) => setPolicy({ autoQuarantineS: Number(v) }) }), { keys: 'quarantine карантин' }),
+          row(t('set.confirmWeak'), t('set.confirmWeakDesc'), null, { keys: 'weaken confirmation' }),
+          row('', '', resetBtn('security', () => resetPolicyKeys(PRESET_KEYS.security))),
+        ]
+      : [];
+    out.service = [
+      row(t('set.svcState'), s ? t('set.svcStateOk', { v: s.version, mode: s.dryRun ? t('set.svcDry') : t('set.svcLive') }) : t('set.svcStateOff'), null, { keys: 'service служба' }),
+      releaseRow(),
+    ];
+    out.notify = [row(t('set.notify'), t('set.notifyDesc'), control('toggle', { value: p.notify !== false, label: t('set.notify'), on: (v) => setPref('notify', v) }), { keys: 'toast notifications уведомления' })];
+    out.privacy = [
+      row(t('set.privNone'), t('set.privNoneDesc'), null, { keys: 'privacy telemetry' }),
+      row(t('set.privWhere'), t('set.privWhereDesc'), null, { lvl: 1, keys: 'data folder' }),
+      row(t('set.privClear'), t('set.privClearDesc'), control('btn', { label: t('set.privClearDo'), kind: 'danger', on: async () => {
+        const ok = await dialog({ title: t('set.resetTitle'), lead: t('set.reset.window'), actions: [{ label: t('ob.back'), value: false }, { label: t('set.resetDo'), value: true, kind: 'solid' }] });
+        if (ok) {
+          localStorage.clear();
+          resetPrefs();
+          applyPrefs();
+        }
+      } }), { keys: 'clear data' }),
+    ];
+    out.logging = [
+      row(t('set.logCopy'), t('set.logCopyDesc', { n: store.log.length }), control('btn', { label: t('set.copy'), icon: 'copy', on: () => copyHistory(store.log) }), { keys: 'log журнал' }),
+      row(t('set.logWhere'), t('set.logWhereDesc'), null, { lvl: 1, keys: 'log file path' }),
+    ];
+    out.diag = [
+      row(t('set.diagRun'), t('set.diagRunDesc'), control('btn', { label: t('act.checkAll'), icon: 'check', on: () => go('check', { autorun: true }) }), { keys: 'check diagnostics проверка' }),
+      row(t('set.diagReport'), t('set.diagReportDesc'), control('btn', { label: t('set.copy'), icon: 'copy', on: async () => copy(await report()) }), { lvl: 1, keys: 'report отчёт' }),
+    ];
+    const way = (n, cmd) => row(t(`ob.rec.w${n}`), t(`ob.rec.w${n}d`), cmd ? control('btn', { label: t('set.copy'), icon: 'copy', on: () => copy(cmd) }) : null, { keys: 'emergency recovery аварийное восстановление panic' });
+    out.emergency = [releaseRow(), way(2, 'nlr panic-release --confirm'), way(3), way(4)];
+    out.backup = [
+      row(t('set.profileExport'), t('set.profileExportDesc'), control('btn', { label: t('set.profileExport'), icon: 'copy', on: exportProfile }), { keys: 'profile export backup профиль экспорт' }),
+      row(t('set.export'), t('set.exportDesc'), control('btn', { label: t('set.copy'), icon: 'copy', on: () => store.policy && copy(JSON.stringify(store.policy, null, 2)) }), { keys: 'export json backup' }),
+      row(t('set.import'), t('set.importDesc'), control('btn', { label: t('set.importDo'), on: importPolicy }), { lvl: 1, keys: 'import json' }),
+    ];
+    out.reset = [
+      row(t('set.resetLook'), t('set.reset.look'), control('btn', { label: t('set.resetDo'), on: async () => { resetPrefs(); applyPrefs(); } }), { keys: 'reset appearance' }),
+      row(t('set.resetPolicy'), t('set.reset.policy'), control('btn', { label: t('set.resetDo'), kind: 'danger', on: async () => {
+        const ok = await dialog({ title: t('set.resetTitle'), lead: t('set.reset.policy'), actions: [{ label: t('ob.back'), value: false }, { label: t('set.resetDo'), value: true, kind: 'solid danger' }] });
+        if (!ok) return;
+        try {
+          const defaults = (await svc({ cmd: 'policyDefault' })).data;
+          await savePolicy(defaults);
+        } catch {
+          toast(t('err.offline'), 'alarm');
+        }
+      } }), { lvl: 1, keys: 'reset policy defaults' }),
+    ];
+    return out;
+  }
+
+  async function importPolicy() {
+    const area = el('<textarea class="field" rows="10" spellcheck="false" style="width:100%;height:auto;padding:10px;margin-top:12px;user-select:text"></textarea>');
+    const ok = await dialog({ title: t('set.import'), lead: t('set.importHint'), body: area, wide: true, actions: [{ label: t('ob.back'), value: false }, { label: t('set.importDo'), value: true, kind: 'solid' }] });
+    if (!ok) return;
+    try {
+      if (area.value.length > 256 * 1024) throw new Error('too large');
+      const data = JSON.parse(area.value);
+      if (data?.format === PROFILE_FORMAT) await importProfile(data);
+      else await savePolicy(data);
+    } catch (e) {
+      toast(t('set.importBad', { why: String(e.message || e).slice(0, 120) }), 'alarm');
+    }
+  }
+
+  function ensurePicker() {
+    if (picker && pickerLang === store.prefs.lang) return picker;
+    picker?.destroy();
+    pickerLang = store.prefs.lang;
+    picker = fxPicker({
+      value: store.prefs.fxMode,
+      onPick: (mode) => {
+        setPref('fxMode', mode);
+        fx.setMode(mode);
+        applyPrefs({ rerender: false });
+      },
+    });
+    return picker;
+  }
+
+  function build_() {
+    if (disposed) return;
+    const focusKey = body.contains(document.activeElement) ? document.activeElement.closest('.row')?.dataset.keys : null;
+    const anchor = body.querySelector(`#set-${activeSection}`);
+    const anchorOffset = anchor ? sectionOffset(anchor) : 0;
+    const sections = build();
+    const q = query.trim().toLowerCase();
+    const frag = [];
+    const hidden = { n: 0 };
+    const shortcuts = [];
+    for (const id of SECTIONS) {
+      const sec = el(`<section class="group" id="set-${id}"><h2>${esc(t(`set.s.${id}`))}</h2>${t(`set.h.${id}`) !== `set.h.${id}` ? `<p class="hint">${esc(t(`set.h.${id}`))}</p>` : ''}<div class="rows"></div></section>`);
+      const rows = sec.querySelector('.rows');
+      if (id === 'motion' && (!q || `${t('set.s.motion')} ${t('set.h.motion')}`.toLowerCase().includes(q))) {
+        const slot = el('<div class="row fxrow"></div>');
+        slot.append(ensurePicker().el);
+        rows.append(slot);
+      }
+      for (const r of sections[id] || []) {
+        const lvl = Number(r.dataset.lvl);
+        if (lvl > level()) {
+          hidden.n += 1;
+          continue;
+        }
+        if (q && !r.dataset.keys.includes(q)) continue;
+        rows.append(r);
+      }
+      if (rows.children.length) {
+        frag.push(sec);
+        const label = t(`set.s.${id}`);
+        const b = el(`<button class="set-nav-item" type="button" data-id="${id}">${icon(ICONS[id])}<span>${esc(label)}</span></button>`);
+        b.addEventListener('click', () => jump(id));
+        shortcuts.push(b);
+      }
+    }
+    if (!frag.length) frag.push(el(`<div class="empty">${esc(t('set.nothing'))}</div>`));
+    if (hidden.n && !q) {
+      const more = el(`<div class="set-more"><button class="btn quiet">${icon('down')}${esc(t('set.showAdvanced', { n: hidden.n }))}</button></div>`);
+      more.querySelector('button').addEventListener('click', () => {
+        setPref('level', 'plus');
+        applyPrefs({ rerender: false });
+        build_();
+      });
+      frag.push(more);
+    }
+    body.replaceChildren(...frag);
+    nav.replaceChildren(...shortcuts);
+    const restored = anchor && body.querySelector(`#${anchor.id}`);
+    if (restored) scroller.scrollTop += sectionOffset(restored) - anchorOffset;
+    syncSection();
+    if (!focusKey) return;
+    const again = [...body.querySelectorAll('.row')].find((r) => r.dataset.keys === focusKey);
+    again?.querySelector('button, select, input, [role="switch"]')?.focus({ preventScroll: true });
+  }
+
+  input.addEventListener('input', () => {
+    query = input.value;
+    scroller.scrollTop = 0;
+    activeSection = null;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(build_, SEARCH_DEBOUNCE_MS);
+  });
+  build_();
+  if (SECTIONS.includes(section)) requestAnimationFrame(() => jump(section));
+  loadPolicy();
+  const signature = () => JSON.stringify([store.policy, { ...store.prefs, fxMode: 0 }]);
+  let last = signature();
+  const off = on((what) => {
+    if (what !== 'policy' && what !== 'prefs') return;
+    const now = signature();
+    if (now === last) return;
+    last = now;
+    build_();
+  });
+  return () => {
+    disposed = true;
+    clearTimeout(searchTimer);
+    cancelAnimationFrame(scrollFrame);
+    off();
+    picker?.destroy();
+  };
+}

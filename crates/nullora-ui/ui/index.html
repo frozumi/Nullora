@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nullora</title>
+  <link rel="icon" href="assets/brand/appicon/nullora-appicon.ico">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/shell.css">
+  <link rel="stylesheet" href="css/controls.css">
+  <link rel="stylesheet" href="css/home.css">
+  <link rel="stylesheet" href="css/pages.css">
+  <link rel="stylesheet" href="css/reader.css">
+  <link rel="stylesheet" href="css/fx.css">
+  <link rel="stylesheet" href="css/motion.css">
+  <link rel="stylesheet" href="css/flow.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="titlebar" id="titlebar"></header>
+    <nav class="nav" id="nav"></nav>
+    <canvas class="ambient-particles" id="field" aria-hidden="true"></canvas>
+    <main class="page" id="page" tabindex="-1"></main>
+  </div>
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+  <div id="layer"></div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

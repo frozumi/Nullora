@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nullora Setup</title>
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/controls.css">
+  <link rel="stylesheet" href="css/fx.css">
+  <link rel="stylesheet" href="css/motion.css">
+  <link rel="stylesheet" href="css/reader.css">
+  <link rel="stylesheet" href="setup.css">
+  <script type="module" src="setup.js"></script>
+</head>
+<body>
+  <main class="setup">
+    <canvas class="ambient-particles" id="setup-background" aria-hidden="true"></canvas>
+    <aside class="brand" aria-label="Nullora">
+      <span class="brand-mark" id="brand-motion" aria-hidden="true"></span>
+      <span class="brand-name">Nullora</span>
+      <span id="version"></span>
+    </aside>
+    <section class="pane" aria-labelledby="heading">
+      <div class="top">
+        <div class="step">
+          <div class="step-track" id="step-track" aria-hidden="true"></div>
+          <p id="step-label"></p>
+        </div>
+        <div class="setup-preferences">
+          <select id="setup-theme" aria-label="Theme">
+            <option value="system" selected>Use Windows theme</option>
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+          </select>
+          <select id="language" aria-label="Language">
+            <option value="en" lang="en" selected>English</option>
+            <option value="ru" lang="ru">Русский</option>
+          </select>
+        </div>
+      </div>
+      <div class="content">
+        <h1 id="heading" tabindex="-1"></h1>
+        <p id="description"></p>
+        <div class="legal-links" id="legal-links" hidden>
+          <button class="btn quiet" type="button" data-document="license"></button>
+          <button class="btn quiet" type="button" data-document="privacy"></button>
+        </div>
+        <label id="agreement" class="choice agreement" hidden>
+          <input id="accepted" class="tick-box" type="checkbox">
+          <span id="agreement-label"></span>
+        </label>
+        <div class="setup-details" id="details" hidden>
+          <dl class="summary">
+            <dt id="location-label"></dt>
+            <dd id="location"></dd>
+            <dt id="version-summary-label" hidden></dt>
+            <dd id="version-summary" hidden></dd>
+            <dt id="choice-summary-label" hidden></dt>
+            <dd id="choice-summary" hidden></dd>
+            <dt id="startup-summary-label" hidden></dt>
+            <dd id="startup-summary" hidden></dd>
+            <dt id="motion-summary-label" hidden></dt>
+            <dd id="motion-summary" hidden></dd>
+          </dl>
+          <label class="setup-motion-choice" id="motion-configuration" hidden>
+            <span id="motion-label">Animations</span>
+            <select id="setup-motion" aria-labelledby="motion-label">
+              <option value="adaptive" selected>Automatic</option>
+              <option value="max">Maximum</option>
+              <option value="balanced">Balanced</option>
+              <option value="minimal">Minimal</option>
+              <option value="static">Off</option>
+            </select>
+          </label>
+          <label class="choice" id="configuration">
+            <input id="choice" class="tick-box" type="checkbox">
+            <span id="choice-label"></span>
+          </label>
+          <label class="choice" id="startup-configuration" hidden>
+            <input id="startup" class="tick-box" type="checkbox" aria-describedby="startup-detail">
+            <span id="startup-label"></span>
+          </label>
+          <p id="startup-detail" class="choice-detail" hidden></p>
+          <p id="update-keeps-settings" class="choice-detail" hidden></p>
+        </div>
+        <p id="runtime" class="note" hidden></p>
+        <p id="startup-warning" class="note" role="status" hidden></p>
+        <div class="install-status" id="working" hidden>
+          <div class="install-track" aria-hidden="true"><span></span></div>
+          <p id="status" role="status"></p>
+        </div>
+        <p id="error" class="error" role="alert" hidden></p>
+      </div>
+      <footer>
+        <button id="cancel" class="btn quiet" type="button"></button>
+        <button id="back" class="btn quiet" type="button" hidden></button>
+        <button id="action" class="btn solid" type="button" disabled></button>
+      </footer>
+    </section>
+  </main>
+  <dialog id="document-dialog" aria-labelledby="document-heading">
+    <header><h2 id="document-heading"></h2></header>
+    <div class="reader" id="document-content" tabindex="0"></div>
+    <form method="dialog">
+      <button class="btn solid" id="document-close" type="submit" autofocus></button>
+    </form>
+  </dialog>
+</body>
+</html>
