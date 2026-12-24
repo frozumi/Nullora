@@ -1,5 +1,17 @@
 # Изменения
 
+## 1.12.0 - локальный кандидат
+
+### Организатор пузырей
+- Многострочное копирование и перемещение уже настроенных приложений между пузырями. Поиск, выбор видимых строк, существующее или новое назначение и отдельный предпросмотр одной атомарной операции. Отмена ничего не меняет.
+- Исходные строки, точные пути и одноимённые EXE различаются, выбор строится по конкретному порядковому номеру. Совпадающий настроенный селектор назначения пропускается, исходная строка остаётся. Удаление одной строки больше не удаляет все её дубликаты.
+- Новый пузырь по умолчанию выключен и без собственной привязки; включение выбирается явно. Пустой исходный пузырь сохраняется вместе с настройками. Предпросмотр показывает состояние, привязки и возможное пересечение, не обещая фактический охват.
+
+### Привязка подключения
+- В карточке всегда видна настроенная привязка. Текущий параметр отделён от локальных наблюдений TCP известных VPN-клиентов; запрос только по «Обновить», без нового сетевого зонда. Ошибка, пустой, неполный и устаревший результат различаются.
+- Автоматический режим выбирается явно. При выборе наблюдаемого подключения точная запись сверяется перед сохранением и после требуемого подтверждения; известный конфликт и зарезервированный транспорт блокируют новую привязку. Выключенный пузырь и режим «Весь ПК» дают только просмотр.
+- Привязка задаёт условие для одного обнаруженного системного туннеля. Nullora не переключает сервер VPN и не создаёт независимый маршрут для каждого приложения. Действующие проверки ослабления правил сохранены.
+
 ## 1.11.0 - локальный кандидат
 
 ### Typography Lab
@@ -209,6 +221,16 @@
 ---
 
 # Changes
+
+## 1.12.0 - local candidate
+
+### Bubble Organizer
+- Staged multi-row copy/move of already configured applications, local search and selection, existing or new destination and one reviewed atomic policy change. Exact source ordinal and original selector remain separate, matching destination selectors keep the source, and single-row trash no longer removes identical sibling rows.
+- New destination disabled and Auto by default; explicit enablement, source retained if empty, clear configured scope/binding/overlap review without claiming runtime coverage.
+
+### Connection binding
+- Configured Auto/pinned state always visible; configured value separate from bounded existing local TCP observations retrieved on explicit Refresh. Empty/error/partial/stale results distinct, selected exact observation rechecked before a guarded save and any requested confirmed retry.
+- Disabled groups and Whole PC make binding read-only; known conflicts and globally reserved VPN transport selectors handled conservatively. Auto does not clear other groups' pins. The binding is a condition on the detected system tunnel, not independent per-app routing. Existing authoritative policy confirmation remains.
 
 ## 1.11.0 - local candidate
 

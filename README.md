@@ -16,10 +16,10 @@
 <p align="center">
   <a href="https://github.com/frozumi/Nullora/releases/latest"><img src="https://img.shields.io/badge/Get%20Nullora-Windows%20x64-292929?style=for-the-badge&amp;labelColor=111111&amp;logo=github&amp;logoColor=white" alt="Get Nullora for Windows x64 on the official latest release page"></a>
   <a href="https://github.com/frozumi/Nullora/releases/latest"><img src="https://img.shields.io/github/v/release/frozumi/Nullora?style=for-the-badge&amp;label=Stable&amp;labelColor=3b3b3b&amp;color=111111" alt="Latest published stable release"></a>
-  <a href="https://github.com/frozumi/Nullora/releases/tag/v1.11.0-rc.1"><img src="https://img.shields.io/badge/Preview-v1.11.0%20RC-535353?style=for-the-badge&amp;labelColor=111111" alt="Download the public 1.11.0 release candidate"></a>
+  <a href="https://github.com/frozumi/Nullora/releases/tag/v1.12.0-rc.1"><img src="https://img.shields.io/badge/Preview-v1.12.0%20RC-535353?style=for-the-badge&amp;labelColor=111111" alt="Download the public 1.12.0 release candidate"></a>
 </p>
 
-<p align="center"><sub><strong>Source: 1.11.0</strong> · <a href="https://github.com/frozumi/Nullora/releases/tag/v1.11.0-rc.1">1.11.0 preview</a> · stable releases are a separate channel.</sub></p>
+<p align="center"><sub><strong>Source: 1.12.0</strong> · <a href="https://github.com/frozumi/Nullora/releases/tag/v1.12.0-rc.1">1.12.0 preview</a> · stable releases are a separate channel.</sub></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-333333?style=flat-square&amp;labelColor=555555" alt="Platform: Windows 10 and 11 x64">
@@ -59,9 +59,13 @@
 > [!IMPORTANT]
 > Nullora is **not a VPN**. It configures network rules through Windows Filtering Platform; the tunnel, encryption and external IP come from your VPN. A displayed status is not proof against leaks. Check your own configuration and the [version-specific test results](security/TEST_RESULTS.md) before relying on protection.
 
+### In the 1.12 preview: Bubble Organizer
+
+Move or copy selected apps between bubbles in one reviewed change. The preview shows what stays, what moves and which duplicates it will skip before anything is saved. In a bubble’s connection settings, the saved Auto or pinned choice stays separate from recently observed connections. [Open the workflow guide](docs/BUBBLE_ORGANIZER.md).
+
 ## Published releases
 
-Use the [latest stable release page](https://github.com/frozumi/Nullora/releases/latest) and select the Windows x64 setup from its assets. The release page contains the release notes and the downloadable files for that version. For the current 1.11.0 source snapshot, the [public preview](https://github.com/frozumi/Nullora/releases/tag/v1.11.0-rc.1) is available separately. The stable channel may be older.
+Use the [latest stable release page](https://github.com/frozumi/Nullora/releases/latest) and select the Windows x64 setup from its assets. The release page contains the release notes and the downloadable files for that version. For the current 1.12.0 source snapshot, the [public preview](https://github.com/frozumi/Nullora/releases/tag/v1.12.0-rc.1) is available separately. The stable channel may be older.
 
 Before running setup, obtain its `SHA256SUMS.txt` from the same official release, compare the SHA-256 and read `BUILD-INFO.json` for the file's signature status. Published builds are unsigned on Windows; SmartScreen may show a warning or block execution. A matching checksum does not establish safety. Do not bypass Windows security protections or organizational policies. [Detailed verification guide](docs/RELEASE.md).
 
@@ -122,7 +126,7 @@ Use Journal to search events or filter them by VPN, apps or protection. Expand a
 
 Connectivity checks send HTTPS requests to configured addresses. Turn them off in connection settings. Windows and WebView2 have their own diagnostics settings. Read the [privacy policy](PRIVACY.md) and the [data overview](docs/DATA_FLOW.md).
 
-Change the window size in Appearance settings or from the title bar. In Appearance you can also pick an accent color and background tint. Choose Golos Text, Onest or the Windows font. Increase the interface scale if you need more room to read instructions. The mini window keeps status and quick actions visible. Its title bar restores the previous size. Use animation settings to reduce or turn off particle motion. Save your appearance to a separate file to use it on another computer.
+Change the window size in Appearance settings or from the title bar. In Appearance you can also pick an accent color and background tint. The stable version offers Golos Text, Onest and the Windows font. In the preview, [Typography Lab](docs/FONTS.md) lets you compare 12 font families, choose fonts for different parts of the interface and download five optional families. Increase the interface scale if you need more room to read instructions. The mini window keeps status and quick actions visible. Its title bar restores the previous size. Use animation settings to reduce or turn off particle motion. Save your appearance to a separate file to use it on another computer.
 
 ## Updating and removal
 
@@ -153,7 +157,9 @@ Nullora code is available under `GPL-3.0-or-later`, GNU GPL version 3 or later. 
 
 ## Nullora на русском
 
-**Исходный код main: 1.11.0.** [Скачать предварительный выпуск 1.11.0-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.11.0-rc.1). Стабильный канал указан отдельно.
+**Исходный код main: 1.12.0.** [Скачать предварительный выпуск 1.12.0-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.12.0-rc.1). Стабильный канал указан отдельно.
+
+**Новое в 1.12: Организатор пузырей.** Теперь можно одним действием скопировать или перенести выбранные приложения. Перед сохранением видно, что переместится, что останется и какие дубликаты будут пропущены. В настройках подключения сохранённая привязка показана отдельно от недавно замеченных соединений. [Как это работает](docs/BUBBLE_ORGANIZER.md).
 
 Nullora ограничивает сетевой доступ в Windows. Можно добавить выбранные программы в пузыри или включить защиту всего ПК. Когда связь меняется, в окне видно найденный туннель, последнюю проверку и состояние защиты. За VPN-подключение, шифрование и внешний IP-адрес отвечает ваш VPN-клиент.
 
@@ -224,7 +230,7 @@ Nullora ограничивает сетевой доступ в Windows. Мож�
 
 Проверки связи отправляют HTTPS-запросы к настроенным адресам. Их можно отключить в настройках подключения. Windows и WebView2 управляют собственной диагностикой отдельно. Подробнее в [политике конфиденциальности](PRIVACY.md) и [описании данных](docs/DATA_FLOW.md).
 
-Размер окна можно изменить в настройках внешнего вида или кнопкой в заголовке. В настройках внешнего вида также можно выбрать акцентный цвет и оттенок фона. Основной шрифт Golos Text можно заменить на Onest или шрифт Windows. Для чтения длинных инструкций увеличьте масштаб интерфейса. В мини-окне остаются статус и быстрые действия, а кнопка в заголовке возвращает предыдущий размер. Движение частиц можно уменьшить или выключить через настройки анимации. Свои параметры внешнего вида можно сохранить в отдельный файл и открыть на другом компьютере.
+Размер окна можно изменить в настройках внешнего вида или кнопкой в заголовке. В настройках внешнего вида также можно выбрать акцентный цвет и оттенок фона. В стабильной версии доступны Golos Text, Onest и шрифт Windows. В предварительной версии [лаборатория шрифтов](docs/FONTS.md) позволяет сравнить 12 семейств, выбрать отдельные шрифты для разных частей интерфейса и скачать пять дополнительных семейств. Для чтения длинных инструкций увеличьте масштаб интерфейса. В мини-окне остаются статус и быстрые действия, а кнопка в заголовке возвращает предыдущий размер. Движение частиц можно уменьшить или выключить через настройки анимации. Свои параметры внешнего вида можно сохранить в отдельный файл и открыть на другом компьютере.
 
 ## Обновление и удаление
 

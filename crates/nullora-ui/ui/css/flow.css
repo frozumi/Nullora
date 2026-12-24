@@ -1733,3 +1733,468 @@
   .typography-fields > label:first-child { grid-column: auto; }
   .typography-fields .field { min-height: 32px; height: 32px; padding-block: 3px; }
 }
+
+/* Bubble organizer and binding editor: one scrollable dialog body and stable
+   footer. Keep row geometry independent of SVG intrinsic size and font choice. */
+.dialog:has(.organizer-draft, .organizer-review, .bubble-binding, .binding-review) {
+  background: color-mix(in srgb, var(--paper) 89%, var(--ink) 11%);
+}
+.dialog:has(.organizer-draft, .organizer-review, .bubble-binding, .binding-review) .dialog-body {
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.dialog:has(.organizer-draft, .organizer-review, .bubble-binding, .binding-review) .dialog-actions {
+  max-height: none;
+  overflow: visible;
+  border-top: 1px solid var(--line);
+}
+.organizer-draft,
+.organizer-review,
+.bubble-binding,
+.binding-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 12px;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+:is(.organizer-draft, .organizer-review, .bubble-binding, .binding-review) :is(p, dl, dd, ul, ol, fieldset) { margin: 0; }
+:is(.organizer-draft, .organizer-review, .bubble-binding, .binding-review) :is(fieldset, label, .field, select, input, button, details, summary) { min-width: 0; max-width: 100%; }
+:is(.organizer-draft, .organizer-review, .bubble-binding, .binding-review) :is(button,input,select,summary):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+:is(.organizer-draft, .organizer-review, .bubble-binding, .binding-review) [hidden] { display: none; }
+:is(.organizer-draft, .organizer-review, .bubble-binding, .binding-review) :is(h3, legend) {
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.35;
+  font-weight: 650;
+}
+:is(.organizer-draft, .organizer-review, .bubble-binding, .binding-review) .field { width: 100%; }
+.organizer-context,
+.organizer-destination,
+.binding-snapshot {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+:is(.organizer-context, .binding-snapshot) strong { overflow-wrap: anywhere; }
+.organizer-operation,
+.organizer-counts,
+.binding-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  min-width: 0;
+}
+.organizer-operation,
+.binding-choices { padding: 0; border: 0; }
+.organizer-operation > label,
+.binding-choices > label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 9px;
+  min-height: 34px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  cursor: pointer;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.organizer-operation > label:has(input:checked),
+.binding-choices > label:has(input:checked) {
+  background: var(--plane-3);
+  border-color: var(--ink-4);
+}
+.organizer-operation input[type=radio],
+.binding-choices input[type=radio],
+.organizer-row input[type=checkbox] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--solid);
+}
+.organizer-context,
+.organizer-counts > *,
+.binding-snapshot {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--plane);
+}
+.organizer-selection { font-weight: 600; }
+.organizer-rows,
+.organizer-outcomes,
+.binding-candidates {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  list-style: none;
+  max-height: none;
+  overflow: visible;
+}
+.organizer-row,
+.binding-candidate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--plane);
+}
+.organizer-row:has(input:checked),
+.binding-candidate:has(input:checked) { border-color: var(--ink-4); background: var(--plane-3); }
+.organizer-row > label {
+  display: grid;
+  grid-template-columns: auto 32px minmax(0,1fr);
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  min-height: 34px;
+}
+.organizer-row .bubble-app-avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  color: var(--ink);
+}
+.organizer-row :is(.bubble-app-avatar-art,.bubble-app-avatar-generic) { width: 26px; height: 26px; object-fit: contain; }
+.organizer-row-body,
+.organizer-row-meta,
+.organizer-statuses,
+.binding-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 3px 6px;
+}
+.organizer-row-body { display: grid; align-items: start; }
+.organizer-row-meta,
+.organizer-scope,
+.organizer-outcome-label,
+.binding-candidate-meta,
+.binding-observation {
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.organizer-row-body :is(strong, .name) { overflow-wrap: anywhere; }
+.organizer-scope,
+.organizer-chip,
+.binding-chip {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  width: fit-content;
+  gap: 4px;
+  border: 1px solid var(--line-2);
+  padding: 2px 6px;
+  border-radius: var(--r-s);
+  color: var(--ink-2);
+  line-height: 1.35;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.organizer-local-details,
+.binding-details {
+  display: block;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+:is(.organizer-local-details, .binding-details) summary {
+  min-height: 26px;
+  padding-block: 4px;
+  width: fit-content;
+  max-width: 100%;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+:is(.organizer-local-details, .binding-details) :is(code,.path),
+.organizer-row .path {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  user-select: text;
+  display: block;
+}
+.organizer-counts > * { min-width: 0; display: grid; align-content: start; gap: 4px; }
+.organizer-counts p { color: var(--ink-2); }
+.organizer-counts strong { color: var(--ink); overflow-wrap: anywhere; }
+.organizer-outcomes > * { padding-block: 5px; border-bottom: 1px solid var(--line); min-width: 0; }
+.organizer-notice,
+.organizer-stale,
+.binding-notice,
+.binding-stale {
+  border-inline-start: 2px solid var(--ink-4);
+  padding-inline-start: 8px;
+  color: var(--ink-2);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.bubble-card .bubble-vpn {
+  display: flex;
+  min-width: 0;
+  width: 100%;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  text-align: start;
+  padding: 5px 8px;
+  min-height: 32px;
+  overflow-wrap: anywhere;
+}
+.bubble-card .bubble-vpn > svg { flex: none; width: 16px; height: 16px; }
+.bubble-card .bubble-vpn > span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+@media (max-width: 500px) {
+  .dialog:has(.organizer-draft, .organizer-review, .bubble-binding, .binding-review) h2 {
+    font-size: 17px;
+    line-height: 23px;
+  }
+  .dialog:has(.organizer-draft, .organizer-review, .bubble-binding, .binding-review) .lead { font-size: 13px; line-height: 1.4; }
+  :is(.organizer-draft, .organizer-review, .bubble-binding, .binding-review) { margin-top: 8px; gap: 7px; }
+  .organizer-context, .organizer-counts > *, .binding-snapshot { padding: 6px 7px; gap: 4px; }
+  .organizer-row > label { grid-template-columns: auto 26px minmax(0,1fr); gap: 5px; }
+  .organizer-row .bubble-app-avatar { width: 26px; height: 26px; }
+  .organizer-row :is(.bubble-app-avatar-art,.bubble-app-avatar-generic) { width: 23px; height: 23px; }
+  .dialog:has(.organizer-draft,.organizer-review,.bubble-binding,.binding-review) .dialog-actions {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    padding-inline: 12px;
+    gap: 5px;
+  }
+  .dialog:has(.organizer-draft,.organizer-review,.bubble-binding,.binding-review) .dialog-actions:has(> :nth-child(3)) {
+    grid-template-columns: minmax(0,.92fr) minmax(0,.76fr) minmax(0,1.35fr);
+  }
+  .dialog:has(.organizer-draft,.organizer-review,.bubble-binding,.binding-review) .dialog-actions .btn {
+    min-height: 34px;
+    padding-inline: 4px;
+    line-height: 1.2;
+    font-size: 13px;
+  }
+  .dialog:has(.organizer-draft,.organizer-review,.bubble-binding,.binding-review) .dialog-actions .btn > span { white-space: nowrap; }
+}
+
+/* The binding editor uses one current record followed by an explicit choice;
+   observed candidates never share a default radio with a persisted pin. */
+.binding-snapshot {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  align-items: start;
+  gap: 7px;
+}
+.binding-snapshot > * { min-width: 0; overflow-wrap: anywhere; }
+.binding-snapshot .binding-details { grid-column: 1 / -1; }
+.binding-snapshot :is(dt, .label) { color: var(--ink-2); font-size: 12px; line-height: 1.4; }
+.binding-snapshot :is(dd, [data-binding-config], [data-binding-observed]) { color: var(--ink); margin: 0; font-weight: 600; }
+.binding-choices { grid-template-columns: minmax(0,1fr); }
+.binding-choices > label { min-height: 36px; }
+.binding-choices > label :is(input,span),
+.binding-candidates > label :is(input,span) { min-width: 0; }
+.binding-refresh { justify-self: start; }
+.binding-scan-status {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.binding-candidates > label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 8px;
+  background: var(--plane);
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.binding-candidates > label:has(input:checked) { border-color: var(--ink-4); background: var(--plane-3); }
+.binding-candidates input[type=radio] { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--solid); }
+.binding-selected,
+.binding-readonly {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 5px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  background: var(--plane);
+  border-radius: var(--r-m);
+}
+.binding-selected :is(dt,.label) { color: var(--ink-2); font-size: 12px; }
+.binding-selected :is(dd,code,.path) {
+  min-width: 0;
+  margin: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  user-select: text;
+  color: var(--ink);
+}
+.binding-note { color: var(--ink-2); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.binding-chip { flex: 0 1 auto; }
+@media (max-width: 500px) {
+  .binding-snapshot { gap: 5px; }
+  .binding-snapshot :is(dd, [data-binding-config], [data-binding-observed]) { font-size: 13px; line-height: 1.35; }
+  .binding-selected,.binding-readonly { padding: 6px 7px; }
+  .bubble-card .bubble-vpn { gap: 5px; padding-inline: 5px; }
+}
+.organizer-operation legend { padding: 0 0 5px; }
+.organizer-destination > label,
+.organizer-new > label:not(.organizer-enable) {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.organizer-destination select {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-s);
+  background: var(--plane-3);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.organizer-destination select option { background: var(--paper); color: var(--ink); }
+.organizer-destination [data-organizer-target-details] { display: grid; min-width: 0; gap: 5px; }
+.organizer-destination [data-organizer-target-details]:empty { display: none; }
+.organizer-new { display: grid; gap: 7px; min-width: 0; padding-block: 4px; }
+.organizer-new[hidden] { display: none; }
+.organizer-enable { display: flex; align-items: center; gap: 6px; min-height: 28px; cursor: pointer; }
+.organizer-enable input { width: 16px; height: 16px; flex: none; accent-color: var(--solid); }
+.organizer-selection-actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.organizer-selection-actions .btn { font-size: 13px; padding: 5px 7px; min-height: 32px; text-align: start; white-space: normal; }
+.organizer-outcome-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0,1fr) minmax(0,.7fr);
+  align-items: start;
+  gap: 7px;
+  min-width: 0;
+}
+.organizer-outcome-row .organizer-outcome-label { color: var(--ink); line-height: 1.4; font-weight: 500; }
+.organizer-review .organizer-counts > div > p {
+  font-weight: 650;
+  font-size: 20px;
+  line-height: 1.35;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.dialog:has(.organizer-review) .organizer-counts .organizer-chip { font-size: 12px; }
+.bubble-card .bubble-vpn > .binding-chip { flex: none; width: auto; }
+.bubble-card .bubble-vpn > .binding-observation { flex: 1; text-align: start; }
+@media (max-width: 500px) {
+  .organizer-context { grid-template-columns: minmax(0,1fr); }
+  .organizer-context .learn-note { font-size: 11.5px; margin: 0; }
+  .organizer-context strong { font-size: 13px; line-height: 1.3; }
+  .organizer-operation > label { min-height: 32px; padding: 5px 6px; font-size: 13px; gap: 5px; }
+  .organizer-operation legend { font-size: 12px; padding-bottom: 4px; }
+  .organizer-draft .search input { height: 36px; font-size: 13px; }
+  .organizer-selection-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .organizer-selection-actions .btn { padding-inline: 5px; font-size: 12px; min-height: 30px; text-align: center; }
+  .organizer-outcome-row { grid-template-columns: 26px minmax(0,1fr); gap: 4px 6px; }
+  .organizer-outcome-row .organizer-outcome-label { grid-column: 2; }
+  .organizer-review .organizer-counts > div > p { font-size: 17px; }
+  .bubble-card .bubble-vpn > .binding-observation { font-size: 12px; }
+}
+.binding-candidates label:has(input:disabled), .binding-choices label:has(input:disabled) {
+  cursor: default;
+  color: var(--ink-3);
+}
+.organizer-row > label:has(input:disabled), .organizer-operation > label:has(input:disabled) {
+  cursor: default;
+  color: var(--ink-3);
+}
+.organizer-config,.organizer-picker {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  min-width: 0;
+  align-content: start;
+  gap: 9px;
+}
+@media (min-width: 741px) {
+  .organizer-draft { grid-template-columns: minmax(0,.86fr) minmax(0,1.14fr); align-items: start; gap: 16px; }
+  .organizer-draft > :not(.organizer-config,.organizer-picker) { grid-column: 1 / -1; }
+  .organizer-config { padding-inline-end: 14px; border-inline-end: 1px solid var(--line); }
+  .organizer-picker .organizer-row-body { gap: 4px; }
+}
+@media (max-width: 500px) {
+  .organizer-config,.organizer-picker { gap: 6px; }
+}
+@media (max-width: 500px) {
+  .organizer-context { grid-template-columns: auto minmax(0,1fr); align-items: baseline; gap: 3px 6px; }
+  .organizer-context > .organizer-statuses { grid-column: 1 / -1; }
+}
+.binding-configured,
+.binding-observation:where(.binding-snapshot > *),
+.binding-choice-copy,
+.binding-hints,
+.binding-details-content {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  min-width: 0;
+  align-content: start;
+  gap: 5px;
+}
+.binding-snapshot > :is(.binding-note,.binding-details) { grid-column: 1 / -1; }
+.binding-snapshot .binding-observation { color: var(--ink); font-size: 13px; }
+.binding-snapshot .binding-observation h3,
+.binding-snapshot .binding-configured h3 { font-size: 12.5px; line-height: 1.35; color: var(--ink-2); }
+.binding-snapshot .binding-observation p,
+.binding-snapshot .binding-configured strong { font-size: 14px; line-height: 1.35; color: var(--ink); }
+.binding-choices legend { padding: 0 0 5px; }
+.binding-choices .binding-choice-copy strong { font-weight: 600; }
+.binding-choice-copy { flex: 1; }
+.binding-hints .binding-refresh { width: fit-content; max-width: 100%; }
+.binding-details-content { gap: 3px; padding-block: 4px; }
+.binding-detail-label { color: var(--ink-2); font-size: 12px; line-height: 1.35; }
+.binding-local-value {
+  color: var(--ink);
+  user-select: text;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.bubble-binding [data-binding-note]:empty { display: none; }
+@media (max-width: 500px) {
+  .binding-snapshot .binding-observation p,.binding-snapshot .binding-configured strong { font-size: 13px; }
+  .binding-choices legend,.binding-hints > h3 { font-size: 13px; }
+  .binding-snapshot > .binding-note,.binding-choice-copy > .binding-note { font-size: 12px; line-height: 1.4; }
+}
+@media (max-width: 500px) {
+  .dialog:has(.bubble-binding) .dialog-actions:has(> button:only-child) { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 500px) {
+  .organizer-operation { grid-template-columns: minmax(0,1.09fr) minmax(0,.91fr); }
+  .organizer-operation > label { font-size: 12px; line-height: 1.35; padding: 4px; gap: 4px; white-space: nowrap; }
+  .organizer-operation input[type=radio] { width: 14px; height: 14px; }
+  .organizer-review .organizer-counts > div > strong { font-size: 12px; line-height: 1.3; }
+  .organizer-review .organizer-counts > div > p { grid-row: 2; line-height: 1.2; }
+  .organizer-review .organizer-counts > div > .organizer-statuses { grid-row: 3; }
+  /* The two named columns already give the same explanatory context; at
+     minimum height don't repeat the noncritical introductory lead. */
+  .dialog:has(.bubble-binding) .dialog-body > .lead { display: none; }
+  .binding-snapshot .binding-observation p { font-size: 12px; line-height: 1.35; }
+}
