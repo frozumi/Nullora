@@ -1,0 +1,3 @@
+# Preserve verified upstream bytes on fresh checkouts.
+crates/nullora-ui/ui/app-icons/*.svg -text
+crates/nullora-ui/ui/app-icons/LICENSE.txt -text

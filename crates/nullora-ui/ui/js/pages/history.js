@@ -1,10 +1,11 @@
 import { normalize } from '../catalog.js';
 import { getLang, t } from '../i18n.js';
 import { groupJournal, inPeriod } from '../journal-filters.js';
+import { buildIncidents } from '../incident-timeline.js';
 import { icon } from '../icons.js';
 import { copyHistory, on, store } from '../store.js';
-import { copyIcon, debounce, el, esc } from '../ui.js';
-import { legalFooter } from '../main.js';
+import { copyIcon, debounce, dialog, el, esc } from '../ui.js';
+import { go, legalFooter } from '../main.js';
 import { openReport } from './report.js';
 
 const STATE_NAMES = {
@@ -151,9 +152,60 @@ export function humanize(e) {
   return text;
 }
 
+// Incident view never groups a filtered event list: doing so could erase the
+// recorded start or end. Filters select whole immutable episode snapshots.
+function incidentEventLabel(event) {
+  let label;
+  if (event.kind==='transition') label=t('incident.transition',{from:event.from,to:event.to});
+  else if (event.kind==='boundary') label=t(`incident.boundary.${event.reason}`);
+  else if (event.kind==='rulesUpdated') label=t('incident.event.rulesUpdated',{set:t(`incident.rules.${event.set}`),filters:event.filters,programs:event.programs});
+  else label=t(`incident.event.${event.kind}`,event);
+  return event.dry===true ? t('incident.testEvent',{text:label}) : label;
+}
+function incidentMatches(incident,filter) {
+  if (filter==='all' || filter==='issues' || filter==='protection') return true;
+  const vpn=['checkFailed','checkRequested','diagnoseRequested','tunnelGone','tunnelChanged','happExited'];
+  const apps=['freeze','thaw','thawFailed','close','closeFailed'];
+  return incident.events.some(event=>(filter==='vpn'?vpn:apps).includes(event.kind));
+}
+const timeText=(value,format)=>value===null ? t('incident.unknown') : format.format(new Date(value));
+const intervalText=(value,locale)=>value===null ? t('incident.unknown') : t('ago.s',{n:new Intl.NumberFormat(locale,{maximumFractionDigits:3}).format(value/1000)});
+
+async function showIncident(incident,root,format,locale) {
+  // Clicking freezes the selected incident. Polling, filtering or clearing the
+  // journal can rebuild cards, but cannot alter this dialog or its report.
+  const snapshot=structuredClone(incident);
+  const time=value=>timeText(value,format);
+  const notes=[!snapshot.startRecorded?'incident.missingStart':'',!snapshot.endRecorded?'incident.unknownEnd':'',
+    snapshot.endReason && snapshot.endReason!=='ok'?'incident.boundaryNote':'',snapshot.clockUncertain?'incident.clockUnknown':''].filter(Boolean);
+  const endLabel=snapshot.endReason && snapshot.endReason!=='ok' && snapshot.endRecorded ? 'incident.interruptedAt' : 'incident.end';
+  const body=el(`<div class="incident-detail" data-incident-id="${esc(snapshot.key)}" data-incident-status="${esc(snapshot.status)}">
+    <dl class="incident-facts">
+      <div><dt>${esc(t('incident.start'))}</dt><dd data-fact="start">${esc(time(snapshot.startAt))}</dd></div>
+      <div><dt>${esc(t(endLabel))}</dt><dd data-fact="end">${esc(time(snapshot.endAt))}</dd></div>
+      <div><dt>${esc(t('incident.duration'))}</dt><dd data-fact="duration">${esc(intervalText(snapshot.durationMs,locale))}</dd></div>
+    </dl>
+    ${notes.map(key=>`<p class="hint">${esc(t(key))}</p>`).join('')}
+    <h3>${esc(t('incident.timeline'))}</h3>
+    <ol class="incident-chronology">${snapshot.events.map(event=>`<li class="incident-entry" data-kind="${esc(event.kind)}">
+      ${event.t===null?`<span class="incident-time">${esc(t('incident.unknown'))}</span>`:`<time datetime="${new Date(event.t).toISOString()}">${esc(time(event.t))}</time>`}
+      <span>${esc(incidentEventLabel(event))}</span></li>`).join('')}</ol>
+    </div>`);
+  const choice=await dialog({title:t(`incident.kind.${snapshot.kind}`),lead:t(`incident.status.${snapshot.status}`),body,wide:true,
+    actions:[{label:t('btn.done'),value:'done',initialFocus:true},{label:t('incident.openCheck'),value:'check'},{label:t('incident.openReport'),value:'report',kind:'solid'}]});
+  if (choice==='check') { go('check');return; }
+  if (choice==='report') await openReport({incident:snapshot});
+  if (root.dataset.page==='history') {
+    const card=[...root.querySelectorAll('.incident-card')].find(item=>item.dataset.incidentId===snapshot.key);
+    (card?.querySelector('.incident-open') || root.querySelector('[data-history-mode="incidents"]'))?.focus({preventScroll:true});
+  }
+}
+
 export function mount(root, params = {}) {
   root.innerHTML = `<div class="page-inner history-page">
-    <header class="page-head"><div><h1>${esc(t('nav.history'))}</h1><p>${esc(t('history.lead'))}</p></div></header>
+    <header class="page-head"><div><h1>${esc(t('nav.history'))}</h1></div></header>
+    <div class="chips history-mode" role="group" aria-label="${esc(t('incident.modeLabel'))}">${['events','incidents'].map(mode=>`<button type="button" class="chip" data-history-mode="${mode}" aria-pressed="false">${esc(t(`incident.mode.${mode}`))}</button>`).join('')}</div>
+    <p class="history-lead">${esc(t('history.lead'))}</p>
     <div class="history-tools">
       <label class="search">${icon('search')}<input type="search" placeholder="${esc(t('history.search'))}" aria-label="${esc(t('history.search'))}"></label>
       <div class="history-filter-row">
@@ -175,6 +227,8 @@ export function mount(root, params = {}) {
     <div class="page-footer"></div></div>`;
   root.querySelector('.page-footer').append(legalFooter());
   const input = root.querySelector('[type=search]');
+  const modeButtons = [...root.querySelectorAll('[data-history-mode]')];
+  const lead = root.querySelector('.history-lead');
   const filters = root.querySelector('.history-tools .chips');
   const periodSelect = root.querySelector('.history-period');
   const count = root.querySelector('.history-summary p');
@@ -185,6 +239,8 @@ export function mount(root, params = {}) {
   const locale = getLang() === 'en' ? 'en-GB' : 'ru-RU';
   const clock = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const date = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' });
+  const incidentDate = new Intl.DateTimeFormat(locale,{dateStyle:'short',timeStyle:'medium'});
+  let mode=params.mode==='incidents'?'incidents':'events';
   let filter = FILTERS.includes(params.filter) ? params.filter : 'all';
   periodSelect.value = PERIODS.includes(params.period) ? params.period : 'all';
   let limit = PAGE_SIZE;
@@ -198,12 +254,59 @@ export function mount(root, params = {}) {
     else expanded.delete(id);
   }, true);
 
+  function resetFilters() {
+    input.value='';periodSelect.value='all';select('all');input.focus();
+  }
+  function renderIncidents(words,now) {
+    const incidents=buildIncidents(store.log,{clearedAt:store.status?.logClearedAt}).toReversed().filter(incident=>{
+      if (!incidentMatches(incident,filter)) return false;
+      if (periodSelect.value!=='all' && !incident.events.some(event=>inPeriod(event.t,periodSelect.value,now))) return false;
+      const search=normalize([t(`incident.kind.${incident.kind}`),t(`incident.status.${incident.status}`),...incident.events.map(incidentEventLabel)].join(' '));
+      return words.every(word=>search.includes(word));
+    });
+    const page=incidents.slice(0,limit);
+    visible=[];
+    count.textContent=t('incident.count',{shown:page.length,total:incidents.length});
+    more.hidden=limit>=incidents.length;
+    const active=box.contains(document.activeElement) ? document.activeElement.closest('.incident-card')?.dataset.incidentId : null;
+    if (!page.length) {
+      const filtered=words.length || filter!=='all' || periodSelect.value!=='all';
+      const empty=el(`<div class="empty"><p>${esc(t(filtered?'incident.noMatches':'incident.empty'))}</p></div>`);
+      if (filtered) { const reset=el(`<button class="btn" type="button">${esc(t('history.reset'))}</button>`);reset.addEventListener('click',resetFilters);empty.append(reset); }
+      box.replaceChildren(empty);
+      if (active) root.querySelector('[data-history-mode=incidents]')?.focus({preventScroll:true});
+      return;
+    }
+    box.replaceChildren(...page.map(incident=>{
+      const period=t('incident.observed',{first:timeText(incident.rangeStartAt,incidentDate),last:timeText(incident.rangeEndAt,incidentDate)});
+      const duration=intervalText(incident.durationMs,locale);
+      const node=el(`<article class="incident-card" data-incident-id="${esc(incident.key)}" data-incident-kind="${esc(incident.kind)}" data-incident-status="${esc(incident.status)}">
+        <button class="incident-open" type="button" aria-haspopup="dialog">
+          <span class="incident-heading">${esc(t(`incident.kind.${incident.kind}`))}${icon('chevron')}</span>
+          <span class="incident-period">${esc(period)}</span>
+          <span class="incident-meta"><span class="incident-status">${esc(t(`incident.status.${incident.status}`))}</span><span>${esc(t('incident.duration'))}: ${esc(duration)}</span></span>
+        </button></article>`);
+      node.querySelector('.incident-open').addEventListener('click',()=>showIncident(incident,root,incidentDate,locale));
+      return node;
+    }));
+    if (active) {
+      const restored=[...box.children].find(item=>item.dataset.incidentId===active)?.querySelector('.incident-open');
+      (restored || root.querySelector('[data-history-mode=incidents]'))?.focus({preventScroll:true});
+    }
+  }
   const render = () => {
     const words = normalize(input.value).split(/\s+/).filter(Boolean);
     const now = Date.now();
+    const incidentsMode=mode==='incidents';
+    box.classList.toggle('incident-list',incidentsMode);
+    lead.textContent=t(incidentsMode?'incident.lead':'history.lead');
+    copy.hidden=incidentsMode;
+    offline.hidden=!store.offline;
+    for (const button of modeButtons) button.setAttribute('aria-pressed',String(button.dataset.historyMode===mode));
+    if (incidentsMode) {copy.disabled=true;renderIncidents(words,now);return;}
     const events = [];
     for (const event of store.log.toReversed()) {
-      if (event.code === 'machine' || !matchesFilter(event, filter) ||
+      if (!event || typeof event.code!=='string' || typeof event.text!=='string' || event.code === 'machine' || !matchesFilter(event, filter) ||
           !inPeriod(event.t, periodSelect.value, now)) continue;
       const label = humanize(event);
       const search = normalize(`${label} ${event.text} ${t(`history.level.${eventLevel(event)}`)}`);
@@ -301,6 +404,7 @@ export function mount(root, params = {}) {
     button.addEventListener('click', () => select(choice));
     filters.append(button);
   }
+  for (const button of modeButtons) button.addEventListener('click',()=>{mode=button.dataset.historyMode;limit=PAGE_SIZE;render();});
   input.addEventListener('input', debounce(() => {
     limit = PAGE_SIZE;
     render();
@@ -313,7 +417,7 @@ export function mount(root, params = {}) {
     limit += PAGE_SIZE;
     render();
   });
-  copy.addEventListener('click', () => copyHistory(visible.map(({ event }) => event), copy));
+  copy.addEventListener('click', () => {if(mode==='events') copyHistory(visible.map(({ event }) => event), copy);});
   root.querySelector('[data-report]').addEventListener('click', openReport);
   render();
   return on((what) => {

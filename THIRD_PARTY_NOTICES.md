@@ -1,6 +1,6 @@
 # Сторонние компоненты
 
-Редакция от 22 декабря 2026 г. Применяется к Nullora 1.7.0.
+Редакция от 22 декабря 2026 г. Применяется к Nullora 1.8.0.
 
 Лицензия проекта относится к коду Nullora. Лицензии сторонних компонентов продолжают действовать для соответствующих материалов. К каждому комплекту сборки относятся три файла рядом с загрузкой.
 
@@ -11,6 +11,8 @@
 | `Nullora-<версия>-source.zip` | Исходники Nullora, инструкции сборки и материалы зависимостей для соответствующей сборки Windows |
 
 В Nullora входят Inter, Golos Text, Onest и Manrope под лицензией SIL Open Font License 1.1. Тексты лицензий находятся в архиве `LICENSES.zip`. [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1) · [Golos Text](https://github.com/google/fonts/tree/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/golostext) · [Onest](https://github.com/google/fonts/tree/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/onest) · [Manrope](https://github.com/google/fonts/tree/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/manrope).
+
+SVG-иконки Discord, Google Chrome, Telegram, Visual Studio Code и Firefox взяты из коллекции [SVG Logos, фиксированная ревизия](https://github.com/gilbarbara/logos/tree/875d71c5a8e4aa90a33f8b3ea15b8945de9cc183) с посвящением CC0 1.0; исходный текст лицензии включён вместе с файлами. Товарные знаки принадлежат их владельцам. Иконки обозначают приложения в списке, не подтверждают подлинность исполняемых файлов и не означают партнёрство или одобрение Nullora. Логотип Firefox является товарным знаком Mozilla.org в США и других странах. [Происхождение файлов и контрольные суммы](docs/APP_ICONS.md).
 
 ## Как найти лицензию конкретного компонента
 
@@ -24,7 +26,7 @@
 
 # Third-party components
 
-Revision dated December 22, 2026. Applies to Nullora 1.7.0.
+Revision dated December 22, 2026. Applies to Nullora 1.8.0.
 
 The project license applies to Nullora code. Third-party licenses continue to apply to their respective materials. Three files accompany each build.
 
@@ -35,6 +37,8 @@ The project license applies to Nullora code. Third-party licenses continue to ap
 | `Nullora-<version>-source.zip` | Nullora source, build instructions and dependency materials for the corresponding Windows build |
 
 Nullora includes Inter, Golos Text, Onest and Manrope under the SIL Open Font License 1.1. The `LICENSES.zip` archive contains the license texts. [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1) · [Golos Text](https://github.com/google/fonts/tree/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/golostext) · [Onest](https://github.com/google/fonts/tree/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/onest) · [Manrope](https://github.com/google/fonts/tree/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/manrope).
+
+SVG app marks for Discord, Google Chrome, Telegram, Visual Studio Code and Firefox are bundled from [the pinned SVG Logos collection](https://github.com/gilbarbara/logos/tree/875d71c5a8e4aa90a33f8b3ea15b8945de9cc183) under its CC0 1.0 dedication; the original license text accompanies the files. Trademarks remain the property of their respective owners. These icons identify apps in a list; they do not verify executables or imply endorsement or affiliation. The Firefox logo is a trademark of Mozilla.org in the U.S. and other countries. [File provenance and checksums](docs/APP_ICONS.md).
 
 ## Finding a component license
 

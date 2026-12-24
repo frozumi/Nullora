@@ -695,6 +695,44 @@
   border-top: 1px solid var(--line);
 }
 
+.dialog:has(.incident-detail, .support-report) {
+  background: color-mix(in srgb, var(--paper) 89%, var(--ink) 11%);
+}
+
+.dialog:has(.incident-detail, .support-report) .dialog-body {
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.dialog:has(.incident-detail, .support-report) .dialog-actions {
+  max-height: none;
+  overflow: visible;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 500px) {
+  .dialog:has(.incident-detail, .support-report) h2 {
+    font-size: 17px;
+    line-height: 23px;
+  }
+  .dialog:has(.incident-detail, .support-report) .lead {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .dialog:has(.incident-detail, .support-report) .dialog-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-inline: 12px;
+  }
+  .dialog:has(.incident-detail) .dialog-actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .dialog:has(.incident-detail, .support-report) .dialog-actions .btn {
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+}
+
 .profile-import-review,
 .profile-import-source {
   display: grid;

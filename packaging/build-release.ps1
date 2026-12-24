@@ -49,7 +49,7 @@ $previousBuildTag = $env:NULLORA_BUILD_TAG
 $previousBuildDirty = $env:NULLORA_BUILD_DIRTY
 $assetsTool = Join-Path $PSScriptRoot 'release-assets.py'
 $tool = $null
-$docs = 'BUILD.md', 'COMPATIBILITY.md', 'DATA_FLOW.md', 'FAQ.md', 'KNOWN_ISSUES.md', 'RECOVERY.md',
+$docs = 'APP_ICONS.md', 'BUILD.md', 'COMPATIBILITY.md', 'DATA_FLOW.md', 'FAQ.md', 'KNOWN_ISSUES.md', 'RECOVERY.md',
     'RELEASE.md', 'TESTING.md', 'THREAT_MODEL.md'
 $releaseNotes = "RELEASE_NOTES_$version.md"
 if (Test-Path -LiteralPath (Join-Path $root "docs\$releaseNotes")) { $docs += $releaseNotes }
@@ -186,7 +186,7 @@ try {
     }
 
     $items = 'Cargo.toml', 'Cargo.lock', 'deny.toml', 'LICENSE', 'README.md', 'DISCLAIMER.md', 'PRIVACY.md',
-        'THIRD_PARTY_NOTICES.md', 'TRADEMARK.md', 'SECURITY.md', 'CONTRIBUTING.md', '.gitignore',
+        'THIRD_PARTY_NOTICES.md', 'TRADEMARK.md', 'SECURITY.md', 'CONTRIBUTING.md', '.gitignore', '.gitattributes',
         'AUTHORS.md', 'CHANGELOG.md', 'CODE_OF_CONDUCT.md', 'ROADMAP.md', 'SUPPORT.md',
         'assets', 'packaging', '.github'
     foreach ($item in $items) {
