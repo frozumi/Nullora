@@ -46,6 +46,11 @@
 
 **Как вернуться к обычной работе после карантина?** Когда готовы снова давать приложениям сетевой доступ, снимите карантин в окне Nullora и проверьте статус VPN. Если служба недоступна, откройте инструкцию восстановления. [Аварийное восстановление](RECOVERY.md).
 
+**Как перенести несколько приложений в другой пузырь?** В меню пузыря откройте организатор, выберите конкретные строки, копирование или перемещение и проверьте план до сохранения. Это изменение выбранных настроек, не проверка фактического охвата. [Организатор и привязки](BUBBLE_ORGANIZER.md).
+
+**Можно ли выбрать отдельный VPN-сервер для каждого приложения?** Привязка пузыря задаёт условие существующего TCP-соединения VPN-клиента, но Nullora не переключает сервер и не создаёт независимый туннель. Выберите автоматический режим или явно обновите локальные наблюдения. При выключенном пузыре или режиме «Весь ПК» его привязка доступна только для просмотра. [Подробности](BUBBLE_ORGANIZER.md).
+
+
 ---
 
 # Frequently asked questions
@@ -95,3 +100,7 @@ If you already lost internet access, start with recovery. This page covers app s
 **How do I identify the file that is installed?** Safety lists the app version, SHA-256 and digital signature status. Use the files from the same release when comparing them. [Verify a download](RELEASE.md).
 
 **How do I resume after quarantine?** When you're ready to give the selected programs network access again, lift quarantine in Nullora and check your VPN status. If the service is unreachable, use the recovery instructions. [Emergency recovery](RECOVERY.md).
+
+**How do I move multiple selected apps to another bubble?** Open the Organizer from the bubble menu, select exact configured rows, choose Copy or Move, and review the plan before saving. This changes configuration, not verified coverage. [Organizer and bindings](BUBBLE_ORGANIZER.md).
+
+**Can I choose a separate VPN server for each application?** A bubble pin specifies a condition based on an existing VPN-client TCP connection; Nullora does not switch servers or create independent tunnels per app. Choose Auto or explicitly refresh local observations. Binding changes are read-only for a disabled bubble or in Whole PC mode. [Details](BUBBLE_ORGANIZER.md).

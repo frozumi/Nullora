@@ -1,6 +1,6 @@
 # Политика конфиденциальности Nullora
 
-Редакция от 22 декабря 2026 г. для локальной сборки Nullora 1.11.0.
+Редакция от 22 декабря 2026 г. для локальной сборки Nullora 1.12.0.
 
 В «Безопасности» можно посмотреть адрес последней проверки и управлять локальным журналом. Для выбора адресов и отключения запросов откройте «Настройки», затем «Подключение». Сведения о том, что может увидеть получатель запроса, приведены ниже.
 
@@ -61,7 +61,7 @@ Typography Lab загружает дополнительный шрифт тол
 
 # Nullora privacy policy
 
-Revision dated December 22, 2026, for the local Nullora 1.11.0 build.
+Revision dated December 22, 2026, for the local Nullora 1.12.0 build.
 
 Open Safety to see the last check address and manage local history. For probe addresses or to disable the requests, open Settings and choose Connection. The sections below explain what a receiving service can see.
 

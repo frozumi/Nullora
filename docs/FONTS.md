@@ -43,3 +43,7 @@ Changing preferences while a face is loading cannot activate a stale selection. 
 ## Кратко по-русски
 
 В каталоге 12 лицензированных гарнитур и системный вариант. Семь шрифтов встроены; пять загружаются только по явной команде. Декоративные гарнитуры применяются только к обычным заголовкам, а моноширинный шрифт — к техническому тексту. Аварийные функции, статус главной страницы, навигация и критические размеры сохраняют привычную читаемую типографику. При отсутствии или повреждении файла используется безопасный исходный шрифт; установка шрифтов в Windows не производится. Источники, размеры, контрольные суммы, роли и лицензионные сведения записаны в неизменяемом каталоге `crates/nullora-ui/ui/fonts/catalog.json`.
+
+## Source checkout note (Windows)
+
+The catalog pins the exact upstream license bytes, including their original line endings. A fresh checkout of this version or the matching source ZIP preserves them via `.gitattributes`. When upgrading an existing Git checkout from pre-1.11 with automatic CRLF conversion, the four existing OFL notices may retain old working-tree CRLF bytes even though their index blobs are correct. If a license hash check fails, use a fresh checkout/worktree or restore the exact tracked notice bytes after preserving any local changes; do not normalize the licenses, replace their hashes, or disable verification. The published Windows package has independently verified original license bytes.
