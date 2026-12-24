@@ -1,6 +1,6 @@
 use crate::discovery_model::{
-    self as model, Candidate, DiscoveryProvider, DriveKind, Entry, EntryKind, InstalledName,
-    InstalledSnapshot, PathCheck, PathProbe, Presence, ProcessName, SearchResult,
+    self as model, Candidate, DiscoveryError, DiscoveryProvider, DriveKind, Entry, EntryKind,
+    InstalledName, InstalledSnapshot, PathCheck, PathProbe, Presence, ProcessName, SearchResult,
 };
 use nullora_win::{apps, local_path, procs};
 use serde_json::{json, Value};
@@ -27,7 +27,7 @@ fn drive(root: &str) -> DriveKind {
 
 struct Native;
 impl DiscoveryProvider for Native {
-    fn processes(&mut self) -> Result<Vec<ProcessName>, ()> {
+    fn processes(&mut self) -> Result<Vec<ProcessName>, DiscoveryError> {
         procs::processes()
             .map(|list| {
                 list.into_iter()
@@ -37,7 +37,7 @@ impl DiscoveryProvider for Native {
                     })
                     .collect()
             })
-            .map_err(|_| ())
+            .map_err(|_| DiscoveryError)
     }
     fn image_path(&mut self, pid: u32) -> Option<String> {
         procs::image_path(pid)

@@ -201,8 +201,11 @@ pub struct InstalledSnapshot {
     pub incomplete: bool,
     pub truncated: bool,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DiscoveryError;
+
 pub trait DiscoveryProvider {
-    fn processes(&mut self) -> Result<Vec<ProcessName>, ()>;
+    fn processes(&mut self) -> Result<Vec<ProcessName>, DiscoveryError>;
     fn image_path(&mut self, pid: u32) -> Option<String>;
     // Must evaluate predicate on DisplayName before reading its icon/publisher;
     // no filesystem metadata, directory guessing or resource extraction.
@@ -596,10 +599,10 @@ mod tests {
         fail_registry: bool,
     }
     impl DiscoveryProvider for Provider {
-        fn processes(&mut self) -> Result<Vec<ProcessName>, ()> {
+        fn processes(&mut self) -> Result<Vec<ProcessName>, DiscoveryError> {
             self.calls.push("processes".into());
             if self.fail_process {
-                Err(())
+                Err(DiscoveryError)
             } else {
                 Ok(self.procs.clone())
             }

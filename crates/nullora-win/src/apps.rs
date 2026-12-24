@@ -77,7 +77,7 @@ fn string_checked(key: &Key, name: &str) -> Result<Option<String>, u32> {
     if code != 0 {
         return Err(code);
     }
-    if !matches!(kind, 1 | 2) || bytes as usize > buf.len() * 2 || bytes % 2 != 0 {
+    if !matches!(kind, 1 | 2) || bytes as usize > buf.len() * 2 || !bytes.is_multiple_of(2) {
         return Ok(None);
     }
     let text = String::from_utf16_lossy(&buf[..(bytes as usize / 2)]);
