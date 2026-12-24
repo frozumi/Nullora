@@ -1,0 +1,74 @@
+/* Role-specific type. No selectors run for the unchanged disabled default.
+   Heading/reader/mono never replace the global display or critical family. */
+:root[data-typography] :is(#titlebar, #nav, #page[data-page="home"], #page[data-page="safety"],
+  #page[data-page="check"] .verdict, .diagnostic-guide, .toast.alarm, .row.danger,
+  .emergency-hold, .hold-confirm, .dialog:has(.hold-confirm), .dialog[data-motion-critical]) {
+  --font: var(--type-critical);
+  --font-display: var(--type-critical);
+  font-family: var(--type-critical);
+}
+
+/* UI-safe body faces can change ordinary inherited type. Scale/weight applies
+   only to readable prose on scrollable pages; window/nav/Home/emergency and
+   button/modal action sizes remain established and responsive. */
+:root[data-type-body="active"] #page:not([data-page="home"], [data-page="safety"], [data-page="check"]) .page-head p,
+:root[data-type-body="active"] #page:not([data-page="home"], [data-page="safety"], [data-page="check"]) .group > .hint,
+:root[data-type-body="active"] .settings .row:not(.danger) .desc {
+  font-family: var(--type-body);
+  font-size: calc(14px * var(--type-body-scale, 1));
+  line-height: 1.55;
+  font-weight: var(--type-body-weight, 400);
+  overflow-wrap: anywhere;
+}
+
+/* Decorative faces are restricted to ordinary page titles, not security state,
+   buttons, modal title/confirmations or Home. About branding keeps its own face. */
+:root[data-type-heading="active"] :is(#page[data-page="bubbles"], #page[data-page="history"], #page[data-page="help"], #page[data-page="settings"], #page[data-page="about"]) .page-head h1 {
+  font-family: var(--type-heading);
+  font-size: calc(28px * var(--type-heading-scale, 1));
+  font-weight: var(--type-heading-weight, 600);
+  line-height: 1.27;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+:root[data-type-heading="active"] #page[data-page="about"] .about-identity h1 {
+  font-family: var(--type-heading);
+  font-weight: var(--type-heading-weight, 700);
+  font-size: calc(clamp(30px, 5cqw, 50px) * var(--type-heading-scale, 1));
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 560px) {
+  :root[data-type-heading="active"] :is(#page[data-page="bubbles"], #page[data-page="history"], #page[data-page="help"], #page[data-page="settings"], #page[data-page="about"]) .page-head h1 {
+    font-size: calc(24px * var(--type-heading-scale, 1));
+  }
+  :root[data-type-heading="active"] #page[data-page="settings"] .page-head h1 {
+    font-size: calc(20px * var(--type-heading-scale, 1));
+  }
+}
+
+/* Long-form reader is a separate safe family. Typography headings do not leak
+   into legal/help documents; existing reader hierarchy stays proportional. */
+:root[data-typography] .reader,
+:root[data-typography] .reader :is(h1, h2, h3) { font-family: var(--type-reader, var(--type-critical)); }
+:root[data-type-reader="active"] .reader {
+  font-size: calc(15px * var(--type-reader-scale, 1));
+  line-height: 1.56;
+  font-weight: var(--type-reader-weight, 400);
+}
+:root[data-type-reader="active"] .reader h1 { font-size: calc(22px * var(--type-reader-scale, 1)); line-height: 1.3; }
+:root[data-type-reader="active"] .reader h2 { font-size: calc(17px * var(--type-reader-scale, 1)); line-height: 1.4; }
+:root[data-type-reader="active"] .reader h3 { font-size: calc(15px * var(--type-reader-scale, 1)); line-height: 1.4; }
+:root[data-type-reader="active"] .reader table { font-size: calc(14px * var(--type-reader-scale, 1)); }
+
+/* Diagnostic/path type stays confined to technical text. Path row sizes are
+   unchanged; reports and preformatted reading surfaces may scale because they
+   have wrapping/scroll affordances. */
+:root[data-type-mono="active"] :is(.app-row .path, .chooser-row .path, .pick .path, .report-preview, .reader code, .reader pre) {
+  font-family: var(--type-mono);
+  font-weight: var(--type-mono-weight, 400);
+}
+:root[data-type-mono="active"] .support-report textarea.report-preview { font-size: calc(13px * var(--type-mono-scale, 1)); }
+:root[data-type-mono="active"] .reader code { font-size: calc(12.5px * var(--type-mono-scale, 1)); }
+:root[data-type-mono="active"] .reader pre { font-size: calc(14px * var(--type-mono-scale, 1)); }
+:root[data-type-mono="active"] .reader pre code { font-size: inherit; }

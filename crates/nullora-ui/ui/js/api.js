@@ -136,6 +136,60 @@ export async function appIconBytes(_path) {
   return null;
 }
 
+// Optional typography has its own fixed-ID-only native command surface.
+// No fetching or local file paths come from profile preferences or JS input.
+const optionalFontIds = new Set(['ibmplexsans','nunitosans','montserrat','literata','jetbrainsmono']);
+const fontCacheStates = new Set(['ready','missing','corrupt','cacheError','cacheLimit','invalid','busy']);
+const fontDownloadStates = new Set([...fontCacheStates,'unreachable','timeout','httpError',
+  'tooLarge','sizeMismatch','hashMismatch','format']);
+const fontByteFailures = new Set(['missing','corrupt','cacheError','invalid','busy']);
+const fontMaxBytes = 1024*1024;
+const invalidFont = () => ({status:'invalid'});
+function fontStatus(id,reply,allowed){
+  if (reply?.status === 'invalid' && (reply.id === undefined || reply.id === id)) return {id,status:'invalid'};
+  if (reply?.id !== id || !allowed.has(reply.status)) return {id,status:'cacheError'};
+  if (reply.status === 'ready') {
+    if (typeof reply.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(reply.sha256)) return {id,status:'cacheError'};
+    return {id,status:'ready',sha256:reply.sha256};
+  }
+  return {id,status:reply.status};
+}
+export async function fontCacheStatus(id){
+  if (!optionalFontIds.has(id)) return invalidFont();
+  try {
+    const reply = T ? await T.core.invoke('font_cache_status',{id}) : await (await preview()).fontCacheStatus(id);
+    return fontStatus(id,reply,fontCacheStates);
+  } catch { return {id,status:'cacheError'}; }
+}
+export async function downloadFont(id){
+  if (!optionalFontIds.has(id)) return invalidFont();
+  try {
+    const reply = T ? await T.core.invoke('download_font',{id}) : await (await preview()).downloadFont(id);
+    return fontStatus(id,reply,fontDownloadStates);
+  } catch { return {id,status:'unreachable'}; }
+}
+function boundedFontBytes(value){
+  const view = value instanceof Uint8Array ? value : value instanceof ArrayBuffer ? new Uint8Array(value) : null;
+  if (!view || view.byteLength < 12 || view.byteLength > fontMaxBytes) return null;
+  return new Uint8Array(view);
+}
+export async function fontBytes(id){
+  if (!optionalFontIds.has(id)) return {status:'invalid',bytes:null};
+  try {
+    const response = T ? {status:'ready',bytes:await T.core.invoke('font_bytes',{id})} : await (await preview()).fontBytes(id);
+    if (response?.status !== 'ready') {
+      return {status:fontByteFailures.has(response?.status)?response.status:'cacheError',bytes:null};
+    }
+    const bytes=boundedFontBytes(response.bytes);
+    return bytes ? {status:'ready',bytes} : {status:'corrupt',bytes:null};
+  } catch (error) {
+    // Native errors are short enum values only; never expose opaque IPC
+    // errors, local paths, connection details, or response text.
+    const code=typeof error==='string'?error:error?.message;
+    return {status:fontByteFailures.has(code)?code:'cacheError',bytes:null};
+  }
+}
+
 export function exitApp() {
   if (T) T.core.invoke('exit_app');
 }

@@ -1290,3 +1290,446 @@
   }
   .settings .set-nav { display: none; }
 }
+
+
+/* Typography Lab is an explicit draft editor. Its specimens use their own
+   trusted font stacks; nothing here changes root typography before Apply. */
+.typography-lab {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.typography-lab :is(h3,h4,p) { margin: 0; }
+.typography-lab-lead,
+.typography-role-note,
+.typography-state,
+.typography-sample-note,
+.typography-catalog-status,
+.typography-empty {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.typography-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  gap: 10px;
+  align-items: start;
+  padding: 8px 0;
+  border-block: 1px solid var(--line);
+}
+.typography-enable {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 21px minmax(0,1fr);
+  align-items: start;
+  gap: 8px;
+  cursor: pointer;
+}
+.typography-enable input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--solid);
+}
+.typography-enable > span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.typography-enable strong {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+}
+.typography-toolbar .btn {
+  min-height: 32px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.typography-fields {
+  display: grid;
+  grid-template-columns: minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr);
+  gap: 8px;
+}
+.typography-field {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 4px;
+}
+.typography-field > span {
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.typography-field .field {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 35px;
+  padding: 5px 8px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.typography-state {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  min-height: 22px;
+}
+.typography-lab[data-typography-dirty="true"] .typography-state {
+  font-weight: 600;
+  color: var(--ink);
+}
+.typography-layout {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1.14fr);
+  align-items: start;
+  gap: 14px;
+  min-width: 0;
+}
+.typography-catalog,
+.typography-comparison {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  min-width: 0;
+  gap: 8px;
+}
+.typography-catalog-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 9px;
+}
+.typography-catalog h3,
+.typography-comparison h3 {
+  color: var(--ink);
+  font: 650 16px/1.35 var(--font-display);
+}
+.typography-catalog-head > span {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.typography-filterbar {
+  display: grid;
+  grid-template-columns: minmax(0,1.15fr) minmax(0,1fr);
+  min-width: 0;
+  gap: 7px;
+}
+.typography-font-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr));
+  min-width: 0;
+  align-items: stretch;
+  gap: 7px;
+}
+.typography-font-card {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  align-content: start;
+  min-width: 0;
+  gap: 6px;
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--plane);
+}
+.typography-font-card:has([aria-pressed="true"]) {
+  border-color: var(--ink-3);
+  background: var(--plane-2);
+}
+.typography-font-choice {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 5px;
+  min-width: 0;
+  width: 100%;
+  padding: 8px;
+  border-radius: var(--r-s);
+  border: 0;
+  background: var(--plane-2);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.typography-font-choice:is(:hover,:focus-visible):not(:disabled) {
+  background: var(--plane-3);
+}
+.typography-font-choice:disabled {
+  opacity: 1;
+  cursor: default;
+  color: var(--ink-2);
+}
+.typography-font-choice[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--ink-3);
+}
+.typography-font-name {
+  font: 650 14px/1.35 var(--font);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.typography-font-sample {
+  color: var(--ink);
+  font-size: 20px;
+  line-height: 1.38;
+  min-height: 28px;
+  overflow-wrap: anywhere;
+}
+.typography-font-sample.sample-unavailable {
+  font: 13px/1.4 var(--font);
+  color: var(--ink-2);
+}
+.typography-font-status,
+.typography-font-meta {
+  color: var(--ink-2);
+  font: 12px/1.4 var(--font);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.typography-font-meta {
+  font-size: 11.5px;
+  padding-inline: 3px;
+}
+.typography-font-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.typography-font-actions[hidden] { display: none; }
+.typography-font-actions .btn {
+  min-height: 30px;
+  padding: 4px 7px;
+  font-size: 12px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.typography-catalog-status:empty { display: none; }
+.typography-comparison {
+  position: sticky;
+  top: 0;
+  container-type: inline-size;
+}
+.typography-compare-tabs {
+  display: none;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 5px;
+}
+.typography-compare-tabs .btn {
+  min-height: 34px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.typography-compare-tabs [aria-pressed="true"] {
+  background: var(--solid);
+  color: var(--on-solid);
+}
+.typography-specimens {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  align-items: start;
+  gap: 7px;
+}
+.typography-specimen {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  min-width: 0;
+  gap: 7px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--plane);
+}
+.typography-specimen[data-specimen="draft"] {
+  border-color: var(--ink-4);
+}
+.typography-specimen > h4 {
+  font: 650 13px/1.35 var(--font);
+  color: var(--ink);
+}
+.typography-specimen-surface {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  min-width: 0;
+  gap: 7px;
+  padding: 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-m);
+  background: var(--paper);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.typography-specimen-status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+.typography-specimen-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid var(--ink-3);
+}
+.typography-specimen-heading {
+  font-weight: 650;
+  font-size: 20px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.typography-specimen-body {
+  display: grid;
+  gap: 3px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.typography-specimen-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.typography-specimen-buttons span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 5px 7px;
+  border-radius: var(--r-s);
+  background: var(--plane-3);
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.typography-specimen-buttons span:first-child {
+  background: var(--solid);
+  color: var(--on-solid);
+}
+.typography-specimen-reader {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  line-height: 1.5;
+}
+.typography-specimen code {
+  display: block;
+  line-height: 1.45;
+  color: var(--ink-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.typography-specimen-caption {
+  font: 11.5px/1.4 var(--font);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.typography-preview-jump { display: none; justify-self: start; }
+.typography-license-detail,
+.typography-download-confirm {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.typography-license-detail p,
+.typography-download-confirm p {
+  margin: 0;
+  line-height: 1.45;
+}
+.typography-license-detail code { overflow-wrap: anywhere; }
+.typography-license-text {
+  min-width: 0;
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--plane);
+  font: 12px/1.5 Consolas, monospace;
+}
+.dialog:has(.typography-lab, .typography-license-detail, .typography-download-confirm) .dialog-body {
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+.typography-lab :is(button,input,select):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+@container(max-width: 385px) {
+  .typography-compare-tabs { display: grid; }
+  .typography-specimens { grid-template-columns: minmax(0,1fr); }
+  .typography-comparison[data-preview-side="draft"] [data-specimen="current"],
+  .typography-comparison[data-preview-side="current"] [data-specimen="draft"] {
+    display: none;
+  }
+}
+@media (max-width: 740px) {
+  .typography-layout { grid-template-columns: minmax(0,1fr); }
+  .typography-comparison { position: static; }
+  .typography-preview-jump { display: inline-flex; }
+}
+@media (max-width: 500px) {
+  .typography-lab { gap: 8px; }
+  .typography-toolbar {
+    grid-template-columns: minmax(0,1fr);
+    gap: 6px;
+  }
+  .typography-toolbar > .btn { justify-self: start; }
+  .typography-fields {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 6px;
+  }
+  .typography-fields > label:first-child { grid-column: 1 / -1; }
+  .typography-font-list { grid-template-columns: minmax(0,1fr); }
+  .typography-font-card { padding: 5px; }
+  .typography-font-choice { padding: 7px; }
+  .typography-font-sample { font-size: 18px; }
+  .dialog:has(.typography-lab, .typography-download-confirm) .dialog-actions {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    padding-inline: 12px;
+  }
+}
+@media (forced-colors: active) {
+  .typography-font-card,.typography-specimen,.typography-specimen-surface {
+    border-color: ButtonText;
+  }
+}
+
+.typography-lead-compact { display: none; }
+@media (min-width: 741px) {
+  .typography-fields { grid-template-columns: minmax(0,1.3fr) minmax(0,1.3fr) minmax(0,.8fr) minmax(0,.8fr); }
+  .typography-filterbar { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 740px) {
+  .typography-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .typography-filterbar { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 500px) {
+  .dialog:has(.typography-lab) h2 { font-size: 17px; line-height: 23px; }
+  .typography-lead-wide { display: none; }
+  .typography-lead-compact { display: inline; }
+  .typography-lab { gap: 6px; }
+  .typography-toolbar { grid-template-columns: minmax(0,1fr) auto; align-items: center; padding-block: 4px; }
+  .typography-toolbar > .btn { justify-self: end; padding-inline: 5px; font-size: 12px; }
+  .typography-enable { gap: 5px; align-items: center; }
+  .typography-enable > span > span { display: none; }
+  .typography-enable strong { font-size: 13px; }
+  .typography-fields > label:first-child { grid-column: auto; }
+  .typography-fields .field { min-height: 32px; height: 32px; padding-block: 3px; }
+}

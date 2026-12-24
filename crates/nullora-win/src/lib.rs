@@ -5,6 +5,10 @@ pub mod autostart;
 #[cfg(windows)]
 pub mod console;
 #[cfg(windows)]
+pub mod font_disk;
+#[cfg(windows)]
+pub mod font_http;
+#[cfg(windows)]
 pub mod http;
 #[cfg(windows)]
 pub mod icon;

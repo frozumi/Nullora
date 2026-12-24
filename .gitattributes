@@ -1,3 +1,7 @@
 # Preserve verified upstream bytes on fresh checkouts.
 crates/nullora-ui/ui/app-icons/*.svg -text
 crates/nullora-ui/ui/app-icons/LICENSE.txt -text
+crates/nullora-ui/ui/fonts/*.ttf -text
+crates/nullora-ui/ui/fonts/*.woff2 -text
+# Preserve upstream line endings and whitespace in hash-pinned license notices.
+crates/nullora-ui/ui/fonts/*-OFL.txt -text whitespace=-blank-at-eol,-blank-at-eof,cr-at-eol
