@@ -87,6 +87,24 @@ class ArchiveTests(unittest.TestCase):
 
 
 class FlatHelpTests(unittest.TestCase):
+    def test_explicit_repository_gallery_stays_offline_and_preserves_surrounding_help(self):
+        src = ("before\n<!-- nullora:web-gallery:home -->\n"
+               '<img src="assets/brand/extra.png">\n'
+               "<!-- /nullora:web-gallery -->\nafter\n")
+        body = release["offline_readme"](src)
+        self.assertIn("before\n", body)
+        self.assertIn("after\n", body)
+        self.assertIn("assets/brand/screenshot-home.png", body)
+        self.assertNotIn("extra.png", body)
+        self.assertNotIn("http", body)
+        for bad in (src.replace("home -->", "unknown -->"),
+                    src.replace("<!-- /nullora:web-gallery -->", ""),
+                    "<!-- /nullora:web-gallery -->"):
+            with self.assertRaises(ValueError):
+                release["offline_readme"](bad)
+        example = "```html\n<!-- nullora:web-gallery:home -->\n```\n"
+        self.assertEqual(release["offline_readme"](example), example)
+
     def test_isolated_help_preserves_labels_anchors_examples_and_remote_links(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

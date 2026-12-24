@@ -207,6 +207,43 @@ HELP_DEST = re.compile(
 REMOTE_BADGE = re.compile(r'<img src="https://img\.shields\.io/[^"<>]+" alt="([^"<>]+)"\s*/?>', re.I)
 
 
+# GitHub can display large responsive galleries; installed help stays local.
+# Explicit markers keep ordinary page links subject to the existing strict check.
+OFFLINE_GALLERY = {
+    "home": "![Nullora overview](assets/brand/screenshot-home.png)\n",
+    "inspector": "[Read the Process Inspector guide](docs/PROCESS_INSPECTOR.md).\n",
+    "ru": "[Инспектор процессов](docs/PROCESS_INSPECTOR.md) · [Организатор пузырей](docs/BUBBLE_ORGANIZER.md).\n",
+}
+
+
+def offline_readme(text):
+    lines, active, fence = [], None, ""
+    for line in text.splitlines(keepends=True):
+        token = line.strip()
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+        if not fence and token.startswith("<!-- nullora:web-gallery:"):
+            match = re.fullmatch(r"<!-- nullora:web-gallery:([a-z]+) -->", token)
+            if active or not match or match[1] not in OFFLINE_GALLERY:
+                raise ValueError("Invalid or nested repository gallery marker")
+            active = match[1]
+            lines.append(OFFLINE_GALLERY[active])
+            continue
+        if not fence and token == "<!-- /nullora:web-gallery -->":
+            if active is None:
+                raise ValueError("Unexpected repository gallery end")
+            active = None
+            continue
+        if active is None:
+            lines.append(line)
+            if marker and not fence:
+                fence = marker[1]
+            elif fence and marker and marker[1].startswith(fence) and not marker[2].strip():
+                fence = ""
+    if active:
+        raise ValueError("Unclosed repository gallery")
+    return "".join(lines)
+
+
 def stage_flat_help(source, app):
     # Source is the curated release staging tree, not the checkout or vendor/.
     pages = sorted(p for directory in (source, source / "docs", source / "security")
@@ -239,7 +276,10 @@ def stage_flat_help(source, app):
             return match["html"] + match["quote"] + dest + match["quote"] if match["html"] else dest
 
         lines, fence = [], ""
-        for line in page.read_text(encoding="utf-8").splitlines(keepends=True):
+        content = page.read_text(encoding="utf-8")
+        if key == "README.md":
+            content = offline_readme(content)
+        for line in content.splitlines(keepends=True):
             marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
             if marker and not fence:
                 fence = marker[1]

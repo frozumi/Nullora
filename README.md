@@ -40,6 +40,7 @@
 
 ---
 
+<!-- nullora:web-gallery:home -->
 <p align="center">
   <a href="assets/brand/screenshot-home.png">
     <picture>
@@ -58,6 +59,7 @@
     <br><sub>Compact mode · the same core controls in a smaller window.</sub>
   </p>
 </details>
+<!-- /nullora:web-gallery -->
 
 ## At a glance
 
@@ -77,6 +79,7 @@
 
 Find out which running processes the service observed for one bubble. Compare the configured list with its observed helpers and shared executables, then compare complete samples or preview a count-only summary before copying. **Refresh cached status** reads existing observations; it does not start a scan or change your network rules. [Process Inspector guide](docs/PROCESS_INSPECTOR.md).
 
+<!-- nullora:web-gallery:inspector -->
 <p align="center">
   <a href="assets/brand/screenshot-inspector.png">
     <picture>
@@ -87,6 +90,7 @@ Find out which running processes the service observed for one bubble. Compare th
   </a>
   <br><sub>Process Inspector · one simulated bubble, with local identifiers collapsed. Path-rule evidence is distinct from traffic routing.</sub>
 </p>
+<!-- /nullora:web-gallery -->
 
 #### Organizing apps across bubbles
 
@@ -190,6 +194,7 @@ Nullora code is available under `GPL-3.0-or-later`, GNU GPL version 3 or later. 
 
 **Новое в 1.13: Инспектор процессов.** Откройте «Пузыри → Посмотреть процессы», чтобы сравнить настройки с наблюдениями службы. Можно отдельно посмотреть дочерние и общие процессы, сравнить два снимка или скопировать сводку без имён, путей и PID. [Руководство](docs/PROCESS_INSPECTOR.md).
 
+<!-- nullora:web-gallery:ru -->
 <details>
   <summary><strong>Скриншоты интерфейса 1.13 на русском</strong></summary>
   <p align="center">
@@ -205,6 +210,7 @@ Nullora code is available under `GPL-3.0-or-later`, GNU GPL version 3 or later. 
     <br><sub>Инспектор процессов · демонстрационные снимки, не результаты реальных сетевых испытаний.</sub>
   </p>
 </details>
+<!-- /nullora:web-gallery -->
 
 **Организатор пузырей.** Теперь можно одним действием скопировать или перенести выбранные приложения. Перед сохранением видно, что переместится, что останется и какие дубликаты будут пропущены. В настройках подключения сохранённая привязка показана отдельно от недавно замеченных соединений. [Как это работает](docs/BUBBLE_ORGANIZER.md).
 
