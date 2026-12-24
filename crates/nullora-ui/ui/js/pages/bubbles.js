@@ -1,4 +1,3 @@
-import { svc } from '../api.js';
 import { GROUPS, PRESETS, slug } from '../catalog.js';
 import { processes, programs, t } from '../i18n.js';
 import { icon } from '../icons.js';
@@ -13,6 +12,9 @@ import { samePolicy } from '../policy-review.js';
 import { animateSwitch, dialog, el, esc, keepFocus, menu, switchEl, toast } from '../ui.js';
 import { openPicker } from './picker.js';
 import { openAppRepair } from './app-repair.js';
+import { openBubbleOrganizer, bubbleActionsReady, organizerReady, organizerModeCurrent } from '../bubble-organizer.js';
+import { bindingSummary } from '../binding-plan.js';
+import { openBubbleBinding } from '../bubble-binding.js';
 import { legalFooter } from '../main.js';
 
 let orbs = [];
@@ -26,7 +28,7 @@ export function presetBubble(preset,taken) {
 
 let saving = false;
 
-function available() { return Boolean(store.policy) && !store.offline && !store.policyPending; }
+function available() { return bubbleActionsReady(); }
 
 async function update(transform) {
   if (!available() || saving) { toast(t(saving || store.policyPending ? 'err.busy' : 'err.offline'), 'warn'); return false; }
@@ -37,48 +39,20 @@ async function update(transform) {
   } finally { saving = false; }
 }
 
-function serverLabel(peer) {
-  const app = peer.programPath.split(/[\\/]/).at(-1);
-  const address = peer.address.includes(':') ? `[${peer.address}]` : peer.address;
-  return `${address}:${peer.port} · ${app}`;
-}
-
-async function chooseServer(bubble) {
-  const body = el(`<div class="vpn-editor">
-    <label class="vpn-program"><span>${esc(t('bubbles.vpnConnection'))}</span>
-      <select><option value="">${esc(t('bubbles.vpnAutomatic'))}</option></select></label>
-    <p class="lead" role="status">${esc(t('bubbles.vpnLooking'))}</p>
-  </div>`);
-  const select = body.querySelector('select');
-  const hint = body.querySelector('[role=status]');
-  const peers = [];
-  const add = (peer) => {
-    if (peers.some((known) => serverLabel(known) === serverLabel(peer) && known.programPath === peer.programPath)) return;
-    select.add(new Option(serverLabel(peer), String(peers.push(peer) - 1)));
-  };
-  if (bubble.vpnServer) {
-    add(bubble.vpnServer);
-    select.value = '0';
-  }
-  svc({ cmd: 'vpnConnectionHints' }).then(({ data }) => {
-    if (!select.isConnected) return;
-    for (const peer of data || []) if (peer.proto === 'tcp') add(peer);
-    hint.textContent = t(peers.length ? 'bubbles.vpnChooseHint' : 'bubbles.vpnNoServers');
-  }).catch(() => {
-    hint.textContent = t('bubbles.vpnScanError');
-  });
-  const confirmed = await dialog({
-    title: t('bubbles.vpnConnection'),
-    lead: t('bubbles.vpnHelp'),
-    body,
-    actions: [
-      { label: t('home.recovery.cancel'), value: false },
-      { label: t('set.save'), value: true, kind: 'solid' },
-    ],
-  });
-  if (!confirmed || !store.policy?.bubbles.some((current) => current.id === bubble.id)) return;
-  const vpnServer = select.value === '' ? undefined : peers[Number(select.value)];
-  await update((bubbles) => bubbles.map((current) => current.id === bubble.id ? { ...current, vpnServer } : current));
+// A rendered row carries its exact ordinal and full baseline. The service
+// may request its existing protection review; never pre-confirm a removal.
+async function removeOrdinal(bubbleId,rowIndex,original,baseline,context) {
+  const valid=()=>context.isActive()&&organizerReady()&&samePolicy(store.policy,baseline);
+  if(!valid()||saving){toast(t(saving?'org.busy':'org.stale'),'warn');return;}
+  const next=structuredClone(baseline),bubble=next.bubbles.find(b=>b.id===bubbleId),row=bubble?.apps?.[rowIndex];
+  if(!row||row.name!==original.name||row.path!==original.path){toast(t('org.stale'),'warn');return;}
+  bubble.apps.splice(rowIndex,1);
+  saving=true;
+  try {
+    const result=await saveProfilePolicy(next,{baseline,isCurrent:()=>context.isActive()&&organizerModeCurrent()});
+    const key=result==='applied'?'org.removed':({busy:'org.busy',stale:'org.stale',offline:'org.offline',pending:'org.pending',unknown:'org.unknown',notApplied:'org.notApplied'})[result]||'org.unknown';
+    toast(t(key),result==='applied'?'ok':'warn');
+  } finally {saving=false;context.restoreCardFocus(bubbleId,'more');}
 }
 
 function commonCoverage(bubble) {
@@ -153,7 +127,7 @@ function processDetails(bubble, running, expanded) {
   return details;
 }
 
-function cardFor(b, expanded, changed, duplicateBasename, repairContext) {
+function cardFor(b, expanded, changed, duplicateBasename, repairContext, baseline) {
   const observed = store.status?.bubble?.processes;
   const procs = Array.isArray(observed) ? observed.filter(p=>p?.bubble===b.id && typeof p.name==='string' && Number.isSafeInteger(p.pid)) : [];
   const learned = store.status?.rules?.learned?.[b.id] || 0;
@@ -168,12 +142,13 @@ function cardFor(b, expanded, changed, duplicateBasename, repairContext) {
     <div class="apps"></div></article>`);
   card.dataset.focusKey = b.id;
   const apps = card.querySelector('.apps');
-  if (b.vpnServer) {
-    const binding = el(`<button class="btn quiet bubble-vpn" type="button">${icon('globe')}<span>${esc(t('bubbles.vpnPinned', { server: serverLabel(b.vpnServer) }))}</span></button>`);
-    binding.dataset.focusKey = 'vpn';
-    binding.addEventListener('click', () => chooseServer(b));
-    apps.append(binding);
-  }
+  const bindingState=bindingSummary(b,store);
+  const configKey=({auto:'binding.config.auto',pinned:'binding.config.pinned',unknown:'binding.config.unknown'})[bindingState.configured]||'binding.config.unknown';
+  const observedKey=({tunnel:'binding.observed.tunnel',reported:'binding.observed.reported',waiting:'binding.observed.waiting',notReported:'binding.observed.notReported',unknown:'binding.observed.unknown',disabled:'binding.observed.disabled',whole:'binding.observed.whole',test:'binding.observed.test'})[bindingState.observed]||'binding.observed.unknown';
+  const binding=el(`<button class="btn quiet bubble-vpn" type="button">${icon('globe')}<span class="binding-chip" data-binding-config="${esc(bindingState.configured)}">${esc(t(configKey))}</span><span class="binding-observation" data-binding-observed="${esc(bindingState.observed)}">${esc(t(observedKey))}</span></button>`);
+  binding.dataset.focusKey='vpn';
+  const inspectBinding=async()=>{await openBubbleBinding(b.id,{isActive:repairContext.isActive});repairContext.restoreCardFocus(b.id,'vpn');};
+  binding.addEventListener('click',inspectBinding);apps.append(binding);
   if (!b.apps.length) apps.append(el(`<p class="learn-note">${esc(t('bubbles.empty'))}</p>`));
   for (const [rowIndex, a] of b.apps.entries()) {
     const [tone, label] = coverage(b, a);
@@ -197,10 +172,9 @@ function cardFor(b, expanded, changed, duplicateBasename, repairContext) {
     });
     row.querySelector('.text').append(checkFile);
     const remove = row.querySelector('[data-app-remove]');
-    remove.dataset.focusKey = 'remove:' + a.path;
-    remove.addEventListener('click', () =>
-      update((bubbles) => bubbles.map((x) => (x.id === b.id ? { ...x, apps: x.apps.filter((y) => y.path !== a.path) } : x))),
-    );
+    remove.dataset.focusKey = 'remove:' + rowIndex + ':' + a.path;
+    remove.disabled=!organizerReady();
+    remove.addEventListener('click', () => removeOrdinal(b.id,rowIndex,{name:a.name,path:a.path},baseline,repairContext));
     apps.append(row);
   }
   if (procs.length) apps.append(processDetails(b, procs, expanded));
@@ -219,11 +193,12 @@ function cardFor(b, expanded, changed, duplicateBasename, repairContext) {
   card.querySelector('[data-act="more"]').addEventListener('click', (e) =>
     menu(e.currentTarget, [
       { label: t('bubbles.rename'), icon: 'type', run: () => rename(b) },
-      { label: t('bubbles.vpnConnection'), icon: 'globe', run: () => chooseServer(b) },
+      ...(organizerReady()?[{ label: t('org.title'), icon: 'copy', run: () => openBubbleOrganizer(b.id,{isActive:repairContext.isActive,baseline,restoreFocus:id=>repairContext.restoreCardFocus(id,'more')}) }]:[]),
+      { label: t('bubbles.vpnConnection'), icon: 'globe', run: inspectBinding },
       { label: t('bubbles.delete'), icon: 'trash', run: () => update((bubbles) => bubbles.filter((x) => x.id !== b.id)) },
     ]),
   );
-  if (!available()) card.querySelectorAll('button').forEach((button) => { button.disabled = true; });
+  if (!available()) card.querySelectorAll('button:not(.bubble-vpn)').forEach((button) => { button.disabled = true; });
   const orb = new Stage(card.querySelector('.orb'), { variant: 'mini' });
   orbs.push(orb);
   const global = verdict(store);
@@ -302,6 +277,13 @@ export function mount(root, params = {}) {
   const expanded = new Set();
   const repairContext = {
     isActive: () => !disposed && root.dataset.page === 'bubbles',
+    restoreCardFocus(bubbleId,key) {
+      if(disposed||root.dataset.page!=='bubbles')return;
+      const active=document.activeElement;
+      if(active&&active!==document.body&&active!==root)return;
+      const card=[...root.querySelectorAll('.bubble-card')].find(c=>c.dataset.focusKey===bubbleId);
+      [...(card?.querySelectorAll('[data-focus-key]')||[])].find(el=>el.dataset.focusKey===key&&!el.disabled)?.focus({preventScroll:true});
+    },
     restoreFocus(bubbleId, rowIndex, path, originalPath) {
       if (disposed || root.dataset.page !== 'bubbles') return;
       const active = document.activeElement;
@@ -359,7 +341,11 @@ export function mount(root, params = {}) {
     const rules = status?.rules;
     const coverageState = [store.offline, store.forbidden, store.policyFresh, store.policyPending, Boolean(store.policy), store.policy?.mode, status?.busy, status?.dryRun, status?.mode, status?.canary?.leaked, Boolean(status?.lastFailure), rules?.set, rules?.filters, rules?.verified, rules?.coveredApps, rules?.reservedApps, status?.bubbleServers, exactCoverageContext(store)];
     const running = Array.isArray(status?.bubble?.processes) ? status.bubble.processes.map(p=>[p?.bubble,p?.pid,p?.name,p?.path]) : null;
-    const next = JSON.stringify([list, running, status?.bubble?.coveredProcesses, rules?.learned, status?.state, coverageState]);
+    // Full stored policy matters for frozen row/menu baselines, even when
+    // an unrelated field changed. The safe binding summary captures a real
+    // observation transition without treating endpoint metadata as proof.
+    const bindingStates=list.map(b=>bindingSummary(b,store));
+    const next = JSON.stringify([store.policy, running, status?.bubble?.coveredProcesses, rules?.learned, status?.state, coverageState,bindingStates]);
     if (next === sig) return;
     sig = next;
     root.querySelector('[data-act="create"]').disabled = !available();
@@ -369,9 +355,10 @@ export function mount(root, params = {}) {
     const focusedMark = marked && document.activeElement===marked;
     const priorFocusKey = focusedMark && marked.dataset.focusKey;
     const duplicateBasename = duplicateAppBasenames(list);
+    const baseline=store.policy?structuredClone(store.policy):null;
     keepFocus(box, () => box.replaceChildren(...list.map((bubble) => {
       const previous = enabled.get(bubble.id);
-      return cardFor(bubble, expanded, previous !== undefined && previous !== bubble.enabled, duplicateBasename, repairContext);
+      return cardFor(bubble, expanded, previous !== undefined && previous !== bubble.enabled, duplicateBasename, repairContext, baseline);
     })));
     highlight(box);
     if(hasRendered) {

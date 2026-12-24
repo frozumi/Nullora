@@ -1,6 +1,6 @@
 # Название и знак Nullora
 
-Редакция от 22 декабря 2026 г. для Nullora 1.11.0.
+Редакция от 22 декабря 2026 г. для Nullora 1.12.0.
 
 Логотип Nullora, созданный west1k, объединяет очертание щита и призрака. Он обозначает оригинальное приложение в окне и в системной области Windows. [Авторы проекта](AUTHORS.md).
 
@@ -18,7 +18,7 @@
 
 # Use of the Nullora name and mark
 
-Revision dated December 22, 2026, for Nullora 1.11.0.
+Revision dated December 22, 2026, for Nullora 1.12.0.
 
 The Nullora logo, created by west1k, combines a shield silhouette with a ghost. It identifies the original app in its window and in the Windows system tray. [Project credits](AUTHORS.md).
 

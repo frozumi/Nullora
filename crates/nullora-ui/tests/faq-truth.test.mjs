@@ -32,3 +32,11 @@ test('visible journal labels, including dynamic keys, have real text in both lan
   assert.match(ru['home.outage.ready'], /подтверждена защита/i);
   assert.match(en['home.outage.ready'], /protection is confirmed/i);
 });
+test('organizer and connection help distinguish configured rows and actual route', () => {
+  assert.match(faq('en', 'move multiple selected apps'), /configuration, not verified coverage/i);
+  assert.match(faq('en', 'move multiple selected apps'), /cancel makes no changes/i);
+  assert.match(faq('en', 'separate VPN server'), /does not switch servers or create independent tunnels/i);
+  assert.match(faq('en', 'separate VPN server'), /read-only for a disabled bubble or in Whole PC mode/i);
+  assert.match(faq('ru', 'несколько приложений'), /не проверка фактического охвата/i);
+  assert.match(faq('ru', 'отдельный VPN-сервер'), /не переключает сервер и не создаёт независимый туннель/i);
+});
