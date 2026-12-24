@@ -275,6 +275,91 @@ def bundled_app_icons(root, notices, components, graph):
         graph.append({"ref": ref, "dependsOn": []})
 
 
+
+def font_inventory(root, notices, components, graph):
+    """Use the same pinned catalog as the UI/native loader; never fetch here.
+
+    Optional downloadables are declared separately as optional components with
+    expected hashes; their binaries must not be included in the shipped tree.
+    Their unmodified OFL texts accompany the bundled catalog.
+    """
+    fonts = root / "crates/nullora-ui/ui/fonts"
+    catalog = json.loads((fonts / "catalog.json").read_text(encoding="utf-8"))
+    if catalog.get("version") != 1 or not re.fullmatch(r"[0-9a-f]{40}", catalog.get("sourceCommit", "")):
+        raise ValueError("Invalid font catalog version or source revision")
+    entries = catalog.get("fonts")
+    if not isinstance(entries, list) or not entries:
+        raise ValueError("Missing font catalog entries")
+    seen_ids, seen_files, expected_binaries, expected_licenses = set(), set(), set(), set()
+    provenance = notices / "font-catalog"
+    provenance.mkdir()
+    shutil.copyfile(fonts / "catalog.json", provenance / "catalog.json")
+    shutil.copyfile(root / "docs/FONTS.md", provenance / "FONTS.md")
+    for entry in entries:
+        slug, mode, family = entry["id"], entry["mode"], entry["family"]
+        if not re.fullmatch(r"[a-z][a-z0-9-]{0,40}", slug) or slug in seen_ids or not family:
+            raise ValueError("Invalid or duplicated font catalog ID")
+        seen_ids.add(slug)
+        if mode == "system":
+            if entry["size"] != 0 or entry["filename"] is not None or entry["sha256"] is not None or entry["licenseFilename"] is not None:
+                raise ValueError("System font must not be a distributed file")
+            continue
+        if mode not in {"bundled", "optional"}:
+            raise ValueError("Invalid font delivery mode")
+        filename, license_name = entry["filename"], entry["licenseFilename"]
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.(?:ttf|woff2)", filename) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.txt", license_name):
+            raise ValueError("Unsafe font catalog filename")
+        if filename.casefold() in seen_files or license_name.casefold() in seen_files:
+            raise ValueError("Duplicated font catalog file")
+        seen_files.update((filename.casefold(), license_name.casefold()))
+        sha, size, license_sha, license_size = entry["sha256"], entry["size"], entry["licenseSha256"], entry["licenseSize"]
+        if (not re.fullmatch(r"[0-9a-f]{64}", sha) or not re.fullmatch(r"[0-9a-f]{64}", license_sha)
+                or type(size) is not int or not 1 <= size <= 1024 * 1024
+                or type(license_size) is not int or not 1 <= license_size <= 64 * 1024):
+            raise ValueError("Invalid font size or expected hash")
+        source_url = entry["sourceUrl"]
+        parsed = urllib.parse.urlsplit(source_url)
+        if parsed.scheme != "https" or parsed.hostname not in {"github.com", "raw.githubusercontent.com"} or parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.port is not None:
+            raise ValueError("Invalid font provenance URL")
+        if mode == "optional":
+            raw = urllib.parse.urlsplit(entry["url"])
+            if (raw.scheme != "https" or raw.netloc != "raw.githubusercontent.com" or raw.query or raw.fragment
+                    or not raw.path.startswith(f"/google/fonts/{catalog['sourceCommit']}/ofl/")
+                    or not raw.path.endswith(".ttf") or entry["version"] != catalog["sourceCommit"]):
+                raise ValueError("Optional font is not pinned to the approved source")
+            if (fonts / filename).exists():
+                raise ValueError("Optional font binary must not be bundled")
+        else:
+            asset = fonts / filename
+            if not asset.is_file() or asset.stat().st_size != size or digest(asset) != sha:
+                raise ValueError(f"Bundled font bytes do not match catalog: {slug}")
+            expected_binaries.add(filename)
+        license_file = fonts / license_name
+        if not license_file.is_file() or license_file.stat().st_size != license_size or digest(license_file) != license_sha:
+            raise ValueError(f"Font license bytes do not match catalog: {slug}")
+        expected_licenses.add(license_name)
+        directory = notices / slug
+        directory.mkdir()
+        shutil.copyfile(license_file, directory / "OFL.txt")
+        ref = f"font:{slug}@{entry['version']}"
+        components.append({
+            "type": "file", "name": family, "version": entry["version"], "bom-ref": ref,
+            "scope": "required" if mode == "bundled" else "optional",
+            "licenses": [{"expression": "OFL-1.1"}],
+            "hashes": [{"alg": "SHA-256", "content": sha}],
+            "properties": [{"name": "nullora:delivery", "value": "bundled" if mode == "bundled" else "explicit optional download; not bundled"},
+                           {"name": "nullora:bytes", "value": str(size)},
+                           {"name": "nullora:license-sha256", "value": license_sha}],
+            "externalReferences": [{"type": "distribution", "url": source_url}],
+        })
+        graph[0]["dependsOn"].append(ref)
+        graph.append({"ref": ref, "dependsOn": []})
+    if {p.name for p in fonts.iterdir() if p.suffix.lower() in {".ttf", ".woff2", ".otf", ".woff"}} != expected_binaries:
+        raise ValueError("Unexpected bundled font file")
+    if {p.name for p in fonts.iterdir() if p.suffix.lower() == ".txt"} != expected_licenses:
+        raise ValueError("Unexpected font license file")
+
+
 def prepare(root, stage, source, app, version, signed):
     metadata = json.loads(command(
         "cargo", "metadata", "--locked", "--format-version", "1",
@@ -318,28 +403,7 @@ def prepare(root, stage, source, app, version, signed):
             component["externalReferences"] = [{"type": "vcs", "url": source_url}]
         components.append(component)
 
-    fonts = root / "crates/nullora-ui/ui/fonts"
-    font_revision = "99c71a05dd6b9e1224bd42d3ecef52ad91f72f65"
-    google_fonts = f"https://github.com/google/fonts/tree/{font_revision}/ofl"
-    font_releases = (
-        ("Golos Text", "golostext", "GolosText.ttf", "GolosText-OFL.txt", font_revision, f"{google_fonts}/golostext"),
-        ("Onest", "onest", "Onest.ttf", "Onest-OFL.txt", font_revision, f"{google_fonts}/onest"),
-        ("Manrope", "manrope", "Manrope.ttf", "Manrope-OFL.txt", font_revision, f"{google_fonts}/manrope"),
-        ("Inter", "inter", "InterVariable.woff2", "Inter-OFL.txt", "4.1", "https://github.com/rsms/inter/releases/tag/v4.1"),
-    )
-    for name, slug, filename, notice, version_ref, source_url in font_releases:
-        directory = notices / slug
-        directory.mkdir()
-        shutil.copyfile(fonts / notice, directory / "OFL.txt")
-        components.append({
-            "type": "file", "name": name, "version": version_ref,
-            "bom-ref": f"font:{slug}@{version_ref}",
-            "licenses": [{"expression": "OFL-1.1"}],
-            "hashes": [{"alg": "SHA-256", "content": digest(fonts / filename)}],
-            "externalReferences": [{"type": "distribution", "url": source_url}],
-        })
-        graph[0]["dependsOn"].append(components[-1]["bom-ref"])
-        graph.append({"ref": components[-1]["bom-ref"], "dependsOn": []})
+    font_inventory(root, notices, components, graph)
 
     bundled_app_icons(root, notices, components, graph)
 
@@ -351,7 +415,7 @@ def prepare(root, stage, source, app, version, signed):
                 "purl": root_ref, "licenses": [{"expression": package_info["license"]}],
             },
             "properties": [{"name": "nullora:target", "value": TARGET},
-                           {"name": "nullora:inventory", "value": "Resolved normal/build Cargo paths from packaged crates, plus bundled fonts and app SVGs. Not a binary linkage trace."}],
+                           {"name": "nullora:inventory", "value": "Resolved normal/build Cargo paths from packaged crates, plus bundled fonts, explicitly optional pinned font downloads, and app SVGs. Optional font bytes are not bundled. Not a binary linkage trace."}],
         },
         "components": components,
         "dependencies": graph,
@@ -434,6 +498,52 @@ def check_archive_members(bundle):
         raise ValueError("Archive content failed the CRC check")
 
 
+
+def verify_font_evidence(source, licenses, sbom):
+    """Independently verify the delivered font bytes and optional inventory."""
+    prefix = "crates/nullora-ui/ui/fonts/"
+    def member(bundle, name, limit):
+        info = bundle.getinfo(name)
+        if info.file_size > limit:
+            raise ValueError(f"Oversize font evidence: {name}")
+        return bundle.read(info)
+    try:
+        raw = member(source, prefix + "catalog.json", 64 * 1024)
+        if raw != member(licenses, "font-catalog/catalog.json", 64 * 1024) or member(source, "docs/FONTS.md", 128 * 1024) != member(licenses, "font-catalog/FONTS.md", 128 * 1024):
+            raise ValueError("Font catalog provenance mismatch")
+        catalog = json.loads(raw)
+        entries = [e for e in catalog["fonts"] if e["mode"] != "system"]
+        actual = [c for c in sbom["components"] if c["bom-ref"].startswith("font:")]
+        if len(entries) != len(actual) or len({c["bom-ref"] for c in actual}) != len(actual):
+            raise ValueError("Font inventory count mismatch")
+        refs = {c["bom-ref"]: c for c in actual}
+        allowed_members = set()
+        for entry in entries:
+            ref = f"font:{entry['id']}@{entry['version']}"
+            component = refs.pop(ref)
+            if (component["name"] != entry["family"] or component["scope"] != ("required" if entry["mode"] == "bundled" else "optional")
+                    or component["hashes"] != [{"alg": "SHA-256", "content": entry["sha256"]}]
+                    or component["licenses"] != [{"expression": "OFL-1.1"}]):
+                raise ValueError("Font SBOM entry mismatch")
+            license_bytes = member(source, prefix + entry["licenseFilename"], 64 * 1024)
+            if (len(license_bytes) != entry["licenseSize"] or hashlib.sha256(license_bytes).hexdigest() != entry["licenseSha256"]
+                    or license_bytes != member(licenses, f"{entry['id']}/OFL.txt", 64 * 1024)):
+                raise ValueError("Font license mismatch")
+            name = prefix + entry["filename"]
+            if entry["mode"] == "bundled":
+                allowed_members.add(name)
+                data = member(source, name, 1024 * 1024)
+                if len(data) != entry["size"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
+                    raise ValueError("Bundled font content mismatch")
+            elif entry["mode"] != "optional" or name in source.namelist():
+                raise ValueError("Optional font incorrectly bundled")
+        actual_members = {n for n in source.namelist() if n.startswith(prefix) and Path(n).suffix.lower() in {".ttf", ".woff2", ".otf", ".woff"}}
+        if actual_members != allowed_members or refs:
+            raise ValueError("Unexpected source font members")
+    except (KeyError, TypeError, json.JSONDecodeError) as error:
+        raise ValueError("Missing or invalid font evidence") from error
+
+
 def verify_release(stage, version):
     files = release_files(version)
     manifest = json.loads((stage / "RELEASE-MANIFEST.json").read_text(encoding="utf-8"))
@@ -493,6 +603,9 @@ def verify_release(stage, version):
         if hashlib.sha256(app.read("NulloraSetup.exe")).hexdigest() != digest(stage / files[0]):
             raise ValueError("The installer inside the app archive differs from the release installer")
     with zipfile.ZipFile(stage / files[2]) as source:
+        if tuple(map(int, version.split("."))) >= (1, 11, 0) or "crates/nullora-ui/ui/fonts/catalog.json" in source.namelist():
+            with zipfile.ZipFile(stage / files[3]) as licenses:
+                verify_font_evidence(source, licenses, sbom)
         lock_bytes = source.read("Cargo.lock")
         if hashlib.sha256(lock_bytes).hexdigest() != build["dependencyLockSHA256"]:
             raise ValueError("Packaged source lockfile does not match build metadata")

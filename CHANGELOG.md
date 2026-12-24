@@ -1,5 +1,13 @@
 # Изменения
 
+## 1.11.0 - локальный кандидат
+
+### Typography Lab
+- Каталог из 12 реальных открытых семейств шрифтов и системного варианта. Семь семейств встроены (включая Source Sans 3, Rubik и Exo 2), пять доступны для отдельной явной загрузки: IBM Plex Sans, Nunito Sans, Montserrat, Literata и JetBrains Mono.
+- Живой образец кириллицы и латиницы, сравнение текущего и будущего стиля, поиск, фильтр, независимые роли интерфейса, заголовков, чтения и технического текста, поддерживаемые веса и масштаб. Без изменения интерфейса до подтверждения: «Применить», отмена и возврат к исходному шрифту.
+- Дополнительный файл загружается только по отдельному подтверждению, из заранее определённого HTTPS-источника. Размер, SHA-256 и формат проверяются до использования и при повторном применении. Файлы остаются в локальном кэше приложения, не устанавливаются в Windows. Ошибка, недоступность или повреждение не включают неизвестный шрифт.
+- Декоративные шрифты не влияют на критические элементы и на правила защиты. Обычный шрифт и Motion Lab сохраняются. Лицензии, происхождение и идентификаторы файлов включены в каталог и выпуск.
+
 ## 1.10.0 - локальный кандидат
 
 ### Motion Lab
@@ -201,6 +209,14 @@
 ---
 
 # Changes
+
+## 1.11.0 - local candidate
+
+### Typography Lab
+- Twelve verified open-license families plus a generic system option: seven bundled (including new Source Sans 3, Rubik and Exo 2) and five optional explicit downloads: IBM Plex Sans, Nunito Sans, Montserrat, Literata and JetBrains Mono.
+- Actual Latin/Cyrillic specimens, before/after comparison, search and filter, four independent roles, supported variable weights and bounded scale. Drafts do not change app typography; explicit Apply, Cancel and Reset.
+- Fixed pinned HTTPS sources, separate user confirmation, exact size/SHA-256 and format validation, local cache verification before activation; no Windows font installation or automatic download. Unavailable or corrupt fonts use honest fallback.
+- Legacy critical text, protection settings and Motion Lab remain independent. Font licenses and expected file hashes accompany the release, with bundled/optional files clearly distinguished.
 
 ## 1.10.0 - local candidate
 

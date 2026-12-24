@@ -1,6 +1,7 @@
 import { historyText } from './report-text.js';
 import { holdDuration } from './hold.js';
 import { defaultMotionLab, isMotionLabConfig, normalizeMotionLab } from './motion-policy.js';
+import { defaultTypography, normalizeTypography, normalizeLegacyFont, sameTypographyConfig, prepareTypographyActivation, validateTypographyActivation } from './typography-policy.js';
 import { svc } from './api.js';
 import { policyReview, samePolicy } from './policy-review.js';
 import { classifySelector, selectorRelation } from './selector-plan.js';
@@ -10,15 +11,22 @@ import { copyText, dialog, toast } from './ui.js';
 
 const PREFS_KEY = 'nullora.prefs';
 const DEFAULT_PREFS = { lang: 'en', theme: 'system', font: 'inter', level: 'basic', fxMode: 'adaptive', size: 'compact', onboarded: false, scrollMemory: true };
-const defaultPrefs = () => ({ ...DEFAULT_PREFS, motionLab: defaultMotionLab() });
+const defaultPrefs = () => ({ ...DEFAULT_PREFS, motionLab: defaultMotionLab(), typography: defaultTypography() });
 const validFxMode = mode => ['adaptive','max','balanced','minimal','static'].includes(mode);
 function sealPrefs(value) {
   const lab=normalizeMotionLab(value.motionLab);
   for(const family of Object.values(lab.families)) Object.freeze(family);
   Object.freeze(lab.families);
   Object.freeze(lab);
-  // The committed Lab preference is read-only; editors use mutable drafts.
-  return Object.defineProperty({...value},'motionLab',{value:lab,enumerable:true,writable:false,configurable:false});
+  const typography=normalizeTypography(value.typography);
+  for(const role of Object.values(typography.roles)) Object.freeze(role);
+  Object.freeze(typography.roles);
+  Object.freeze(typography);
+  // Committed Lab preferences are read-only; editors use mutable drafts.
+  return Object.defineProperties({...value,font:normalizeLegacyFont(value.font)},{
+    motionLab:{value:lab,enumerable:true,writable:false,configurable:false},
+    typography:{value:typography,enumerable:true,writable:false,configurable:false},
+  });
 }
 
 export function customColor(value) {
@@ -93,9 +101,11 @@ function persistPrefs(next) {
 
 export function setPrefs(changes) {
   // Appearance/profile imports and generic preference patches cannot modify
-  // the Lab at all; only the explicit Apply workflow calls setMotionLab.
-  const next = { ...store.prefs, ...changes, motionLab:store.prefs.motionLab };
+  // either Lab. Legacy font preferences remain independent and allowlisted.
+  const next = { ...store.prefs, ...changes, motionLab:store.prefs.motionLab, typography:store.prefs.typography };
   if (!validFxMode(next.fxMode)) next.fxMode = 'adaptive';
+  next.font=normalizeLegacyFont(next.font);
+  if(next.font!==store.prefs.font)cancelTypographyApply();
   persistPrefs(next);
 }
 
@@ -108,9 +118,50 @@ export function setMotionLab(config, {returnAuto=false} = {}) {
   } catch { return false; }
 }
 
+let typographyGeneration=0;
+let pendingTypography=null;
+// The explicit Apply token captures the exact draft, approved catalog metadata,
+// and current legacy/config baseline. A preview, import, cache download, or
+// outdated FontFace completion cannot write this local preference.
+export function beginTypographyApply(config,catalog) {
+  const result=prepareTypographyActivation(config,catalog,++typographyGeneration);
+  pendingTypography=result.ok?{request:result.request,baseline:store.prefs.typography,legacyFont:store.prefs.font}:null;
+  return result;
+}
+
+export function cancelTypographyApply(request) {
+  if(!pendingTypography||(request!==undefined&&pendingTypography.request!==request))return false;
+  pendingTypography=null;
+  typographyGeneration++;
+  return true;
+}
+
+export function commitTypographyApply(request,proof) {
+  const pending=pendingTypography;
+  if(!pending||pending.request!==request)return {ok:false,code:'STALE'};
+  if(!sameTypographyConfig(store.prefs.typography,pending.baseline)||store.prefs.font!==pending.legacyFont){
+    cancelTypographyApply(request);return {ok:false,code:'STALE'};
+  }
+  const validated=validateTypographyActivation(request,proof);
+  // A failed proof must not later become an accepted delayed completion.
+  cancelTypographyApply(request);
+  if(!validated.ok)return validated;
+  try {
+    persistPrefs({...store.prefs,typography:request.config});
+    return {ok:true,config:store.prefs.typography};
+  } catch {return {ok:false,code:'STORAGE'};}
+}
+
+export function resetTypography() {
+  cancelTypographyApply();
+  try {persistPrefs({...store.prefs,typography:defaultTypography()});return true;}
+  catch {return false;}
+}
+
 export const state = () => (store.offline || !store.status ? 'NOCTRL' : store.status.state);
 
 export function resetPrefs() {
+  cancelTypographyApply();
   persistPrefs(defaultPrefs());
 }
 

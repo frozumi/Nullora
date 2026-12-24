@@ -1,0 +1,444 @@
+{
+  "version": 1,
+  "sourceCommit": "99c71a05dd6b9e1224bd42d3ecef52ad91f72f65",
+  "fonts": [
+    {
+      "id": "inter",
+      "family": "Inter",
+      "mode": "bundled",
+      "roles": [
+        "body",
+        "heading",
+        "reader"
+      ],
+      "filename": "InterVariable.woff2",
+      "size": 352240,
+      "sha256": "693b77d4f32ee9b8bfc995589b5fad5e99adf2832738661f5402f9978429a8e3",
+      "format": "woff2",
+      "url": null,
+      "sourceUrl": "https://github.com/rsms/inter/releases/tag/v4.1",
+      "version": "4.1",
+      "licenseFilename": "Inter-OFL.txt",
+      "licenseSize": 4380,
+      "licenseSha256": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a",
+      "licenseUrl": "https://github.com/rsms/inter/blob/v4.1/LICENSE.txt",
+      "weightMin": 100,
+      "weightMax": 900,
+      "cmapCount": 2852,
+      "axes": [
+        {
+          "tag": "opsz",
+          "min": 14,
+          "default": 14,
+          "max": 32
+        },
+        {
+          "tag": "wght",
+          "min": 100,
+          "default": 400,
+          "max": 900
+        }
+      ]
+    },
+    {
+      "id": "golos",
+      "family": "Golos Text",
+      "mode": "bundled",
+      "roles": [
+        "body",
+        "heading",
+        "reader"
+      ],
+      "filename": "GolosText.ttf",
+      "size": 180364,
+      "sha256": "7beaf350d662e9304e61f0781d90ff340ed013c04b2e56607a160db444be2a4c",
+      "format": "ttf",
+      "url": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/golostext/GolosText%5Bwght%5D.ttf",
+      "sourceUrl": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/golostext/GolosText%5Bwght%5D.ttf",
+      "version": "99c71a05dd6b9e1224bd42d3ecef52ad91f72f65",
+      "licenseFilename": "GolosText-OFL.txt",
+      "licenseSize": 4394,
+      "licenseSha256": "ff532f9e8789f09a9fdffc3c0954eedfb0a48be77b2e2eb90f5f82e4f347f50c",
+      "licenseUrl": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/golostext/OFL.txt",
+      "weightMin": 400,
+      "weightMax": 900,
+      "cmapCount": 566,
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 400,
+          "default": 400,
+          "max": 900
+        }
+      ]
+    },
+    {
+      "id": "onest",
+      "family": "Onest",
+      "mode": "bundled",
+      "roles": [
+        "body",
+        "heading",
+        "reader"
+      ],
+      "filename": "Onest.ttf",
+      "size": 193056,
+      "sha256": "966c5c29b4755da84b6854d5c21dd4eaa2420225d0e9874de602de176d4a9f31",
+      "format": "ttf",
+      "url": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/onest/Onest%5Bwght%5D.ttf",
+      "sourceUrl": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/onest/Onest%5Bwght%5D.ttf",
+      "version": "99c71a05dd6b9e1224bd42d3ecef52ad91f72f65",
+      "licenseFilename": "Onest-OFL.txt",
+      "licenseSize": 4384,
+      "licenseSha256": "071195d8806e226faeee60259c28ca67b458227af5195a73f5cfcab06e3003bc",
+      "licenseUrl": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/onest/OFL.txt",
+      "weightMin": 100,
+      "weightMax": 900,
+      "cmapCount": 780,
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 100,
+          "default": 400,
+          "max": 900
+        }
+      ]
+    },
+    {
+      "id": "manrope",
+      "family": "Manrope",
+      "mode": "bundled",
+      "roles": [
+        "body",
+        "heading",
+        "reader"
+      ],
+      "filename": "Manrope.ttf",
+      "size": 164700,
+      "sha256": "3ae11c49db0455a3cc33e37d380f20fdb8c7f8b41dc07625c177e3d87a9d6ae6",
+      "format": "ttf",
+      "url": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/manrope/Manrope%5Bwght%5D.ttf",
+      "sourceUrl": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/manrope/Manrope%5Bwght%5D.ttf",
+      "version": "99c71a05dd6b9e1224bd42d3ecef52ad91f72f65",
+      "licenseFilename": "Manrope-OFL.txt",
+      "licenseSize": 4387,
+      "licenseSha256": "58172e0c0fac2cda8a37b348164bb55e44b0e69051e557e92b1d3f6910141f7b",
+      "licenseUrl": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/manrope/OFL.txt",
+      "weightMin": 200,
+      "weightMax": 800,
+      "cmapCount": 678,
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 200,
+          "default": 200,
+          "max": 800
+        }
+      ]
+    },
+    {
+      "id": "sourcesans3",
+      "family": "Source Sans 3",
+      "mode": "bundled",
+      "roles": [
+        "body",
+        "heading",
+        "reader"
+      ],
+      "filename": "SourceSans3.ttf",
+      "size": 646340,
+      "sha256": "042fe2cc0b933e328410d7acbd0aa6a1873dca5aef81875f4bc214b08825c7b9",
+      "format": "ttf",
+      "url": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/sourcesans3/SourceSans3%5Bwght%5D.ttf",
+      "sourceUrl": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/sourcesans3/SourceSans3%5Bwght%5D.ttf",
+      "version": "99c71a05dd6b9e1224bd42d3ecef52ad91f72f65",
+      "licenseFilename": "SourceSans3-OFL.txt",
+      "licenseSize": 4579,
+      "licenseSha256": "09746787287a289323b0ec3cff4d1a4a801331b82b7207c1e186f5d26619a392",
+      "licenseUrl": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/sourcesans3/OFL.txt",
+      "weightMin": 200,
+      "weightMax": 900,
+      "cmapCount": 1615,
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 200,
+          "default": 200,
+          "max": 900
+        }
+      ]
+    },
+    {
+      "id": "rubik",
+      "family": "Rubik",
+      "mode": "bundled",
+      "roles": [
+        "body",
+        "heading",
+        "reader"
+      ],
+      "filename": "Rubik.ttf",
+      "size": 359804,
+      "sha256": "1b3a7437ba2af80e465e773ed60c5036d1ba6ace492d89046dbcf18fb31e4e88",
+      "format": "ttf",
+      "url": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/rubik/Rubik%5Bwght%5D.ttf",
+      "sourceUrl": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/rubik/Rubik%5Bwght%5D.ttf",
+      "version": "99c71a05dd6b9e1224bd42d3ecef52ad91f72f65",
+      "licenseFilename": "Rubik-OFL.txt",
+      "licenseSize": 4384,
+      "licenseSha256": "472cbe7c25441df63e9c7864b43eb3c0f4b3df950c66a76224e6cfe1eae843fb",
+      "licenseUrl": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/rubik/OFL.txt",
+      "weightMin": 300,
+      "weightMax": 900,
+      "cmapCount": 885,
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 300,
+          "default": 300,
+          "max": 900
+        }
+      ]
+    },
+    {
+      "id": "exo2",
+      "family": "Exo 2",
+      "mode": "bundled",
+      "roles": [
+        "heading"
+      ],
+      "filename": "Exo2.ttf",
+      "size": 303940,
+      "sha256": "205a448676a2586f9c57c25f3d5c58ca8db7e6cf5edf7506783a010c6fe2bfb5",
+      "format": "ttf",
+      "url": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/exo2/Exo2%5Bwght%5D.ttf",
+      "sourceUrl": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/exo2/Exo2%5Bwght%5D.ttf",
+      "version": "99c71a05dd6b9e1224bd42d3ecef52ad91f72f65",
+      "licenseFilename": "Exo2-OFL.txt",
+      "licenseSize": 4386,
+      "licenseSha256": "7f95a8eeecc6904ffc81cd10cc8ebc7fcee72a67922924bf45f02dff03b88127",
+      "licenseUrl": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/exo2/OFL.txt",
+      "weightMin": 100,
+      "weightMax": 900,
+      "cmapCount": 911,
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 100,
+          "default": 400,
+          "max": 900
+        }
+      ]
+    },
+    {
+      "id": "ibmplexsans",
+      "family": "IBM Plex Sans",
+      "mode": "optional",
+      "roles": [
+        "body",
+        "heading",
+        "reader"
+      ],
+      "filename": "IBMPlexSans.ttf",
+      "size": 537244,
+      "sha256": "3b031aa4216174205bd8471f88a49b91f093169e9e87bd5262242bc5967fe2e3",
+      "format": "ttf",
+      "url": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/ibmplexsans/IBMPlexSans%5Bwdth%2Cwght%5D.ttf",
+      "sourceUrl": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/ibmplexsans/IBMPlexSans%5Bwdth%2Cwght%5D.ttf",
+      "version": "99c71a05dd6b9e1224bd42d3ecef52ad91f72f65",
+      "licenseFilename": "IBMPlexSans-OFL.txt",
+      "licenseSize": 4456,
+      "licenseSha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da",
+      "licenseUrl": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/ibmplexsans/OFL.txt",
+      "weightMin": 100,
+      "weightMax": 700,
+      "cmapCount": 891,
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 100,
+          "default": 400,
+          "max": 700
+        },
+        {
+          "tag": "wdth",
+          "min": 75,
+          "default": 100,
+          "max": 100
+        }
+      ]
+    },
+    {
+      "id": "nunitosans",
+      "family": "Nunito Sans",
+      "mode": "optional",
+      "roles": [
+        "body",
+        "heading",
+        "reader"
+      ],
+      "filename": "NunitoSans.ttf",
+      "size": 571240,
+      "sha256": "f934d7142fb4784bf828da485b7dcbd90c0c80d514e9d49a5da0ed3a1ae2491d",
+      "format": "ttf",
+      "url": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/nunitosans/NunitoSans%5BYTLC%2Copsz%2Cwdth%2Cwght%5D.ttf",
+      "sourceUrl": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/nunitosans/NunitoSans%5BYTLC%2Copsz%2Cwdth%2Cwght%5D.ttf",
+      "version": "99c71a05dd6b9e1224bd42d3ecef52ad91f72f65",
+      "licenseFilename": "NunitoSans-OFL.txt",
+      "licenseSize": 4393,
+      "licenseSha256": "efbb0c9e864cef973982d9a17567e6be5c3d1759695574586f3f18c7ecca064b",
+      "licenseUrl": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/nunitosans/OFL.txt",
+      "weightMin": 200,
+      "weightMax": 1000,
+      "cmapCount": 939,
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 200,
+          "default": 200,
+          "max": 1000
+        },
+        {
+          "tag": "wdth",
+          "min": 75,
+          "default": 100,
+          "max": 125
+        },
+        {
+          "tag": "opsz",
+          "min": 6,
+          "default": 12,
+          "max": 12
+        },
+        {
+          "tag": "YTLC",
+          "min": 440,
+          "default": 500,
+          "max": 540
+        }
+      ]
+    },
+    {
+      "id": "montserrat",
+      "family": "Montserrat",
+      "mode": "optional",
+      "roles": [
+        "heading"
+      ],
+      "filename": "Montserrat.ttf",
+      "size": 744936,
+      "sha256": "0f7b311b2f3279e4eef9b2f968bcdbab6e28f4daeb1f049f4f278a902bcd82f7",
+      "format": "ttf",
+      "url": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/montserrat/Montserrat%5Bwght%5D.ttf",
+      "sourceUrl": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/montserrat/Montserrat%5Bwght%5D.ttf",
+      "version": "99c71a05dd6b9e1224bd42d3ecef52ad91f72f65",
+      "licenseFilename": "Montserrat-OFL.txt",
+      "licenseSize": 4400,
+      "licenseSha256": "8b7141c03fa4f8d44e6345d5d4931709290f0f67875e452e95ac1fd3a027802e",
+      "licenseUrl": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/montserrat/OFL.txt",
+      "weightMin": 100,
+      "weightMax": 900,
+      "cmapCount": 1312,
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 100,
+          "default": 100,
+          "max": 900
+        }
+      ]
+    },
+    {
+      "id": "literata",
+      "family": "Literata",
+      "mode": "optional",
+      "roles": [
+        "heading"
+      ],
+      "filename": "Literata.ttf",
+      "size": 955132,
+      "sha256": "b41138c9373112f32abb589cc22e8674b06ed4048b0c513be922bdd26f274440",
+      "format": "ttf",
+      "url": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/literata/Literata%5Bopsz%2Cwght%5D.ttf",
+      "sourceUrl": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/literata/Literata%5Bopsz%2Cwght%5D.ttf",
+      "version": "99c71a05dd6b9e1224bd42d3ecef52ad91f72f65",
+      "licenseFilename": "Literata-OFL.txt",
+      "licenseSize": 4389,
+      "licenseSha256": "8742963604cd89dc81437811a850018fc03b2bfad686d7422c8235967c87614e",
+      "licenseUrl": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/literata/OFL.txt",
+      "weightMin": 200,
+      "weightMax": 900,
+      "cmapCount": 1163,
+      "axes": [
+        {
+          "tag": "opsz",
+          "min": 7,
+          "default": 12,
+          "max": 72
+        },
+        {
+          "tag": "wght",
+          "min": 200,
+          "default": 400,
+          "max": 900
+        }
+      ]
+    },
+    {
+      "id": "jetbrainsmono",
+      "family": "JetBrains Mono",
+      "mode": "optional",
+      "roles": [
+        "mono"
+      ],
+      "filename": "JetBrainsMono.ttf",
+      "size": 187208,
+      "sha256": "48715a42ec242c21e9f02692891e147d022299a52e48d5e413e1a942193ffeda",
+      "format": "ttf",
+      "url": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf",
+      "sourceUrl": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf",
+      "version": "99c71a05dd6b9e1224bd42d3ecef52ad91f72f65",
+      "licenseFilename": "JetBrainsMono-OFL.txt",
+      "licenseSize": 4399,
+      "licenseSha256": "b2fe5e8987594e9ffd1d2ca52a2f5d73eb8335243893c5d6254b5ad69269591d",
+      "licenseUrl": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/jetbrainsmono/OFL.txt",
+      "weightMin": 100,
+      "weightMax": 800,
+      "cmapCount": 976,
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 100,
+          "default": 400,
+          "max": 800
+        }
+      ]
+    },
+    {
+      "id": "system",
+      "family": "System UI",
+      "mode": "system",
+      "roles": [
+        "body",
+        "heading",
+        "reader",
+        "mono"
+      ],
+      "filename": null,
+      "size": 0,
+      "sha256": null,
+      "format": "system",
+      "url": null,
+      "sourceUrl": null,
+      "version": "system",
+      "licenseFilename": null,
+      "licenseSize": 0,
+      "licenseSha256": null,
+      "licenseUrl": null,
+      "weightMin": 400,
+      "weightMax": 700,
+      "cmapCount": null,
+      "axes": []
+    }
+  ]
+}

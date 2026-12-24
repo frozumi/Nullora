@@ -2,7 +2,7 @@ import { runsAtLogin, setRunAtLogin, setWindowSize, svc } from '../api.js';
 import { fx, MODES } from '../fx.js';
 import { t } from '../i18n.js';
 import { icon } from '../icons.js';
-import { copyHistory, customColor, loadPolicy, on, resetPrefs, savePolicy, saveProfilePolicy, setPref, setPrefs, setMotionLab, store, verifyProfileBaseline } from '../store.js';
+import { copyHistory, customColor, loadPolicy, on, resetPrefs, savePolicy, saveProfilePolicy, setPref, setPrefs, setMotionLab, beginTypographyApply, commitTypographyApply, cancelTypographyApply, store, verifyProfileBaseline } from '../store.js';
 import { samePolicy } from '../policy-review.js';
 import { MAX_PROFILE_BYTES, buildProfileExport, describeProfileImport, parseProfileText, planProfileImport } from '../profile-transfer.js';
 import { showImportReview } from '../profile-import-dialog.js';
@@ -12,6 +12,9 @@ import { openReport } from './report.js';
 import { parseProbeTargets } from '../probe-targets.js';
 import { fxPicker } from './fxpicker.js';
 import { motionLabView } from './motion-lab-view.js';
+import { showTypographyLab } from './typography-lab-view.js';
+import { fontRuntime } from '../font-runtime.js';
+import { sameTypographyConfig } from '../typography-policy.js';
 import { startOnboarding } from './onboarding.js';
 import { configureWholePc } from './wholepc.js';
 
@@ -295,6 +298,8 @@ export function mount(root, { section } = {}) {
   let pickerLang = '';
   let lab = null;
   let labLang = '';
+  let typographyOpen = false;
+  let typographyRequest = null;
   let disposed = false;
   let searchTimer = 0;
   let importing = false;
@@ -453,6 +458,58 @@ export function mount(root, { section } = {}) {
     label: t('set.releaseDo'), kind: 'danger', on: release,
   }), { danger: true, keys: 'emergency recovery release remove rules снять правила аварийное восстановление' });
 
+  function typographyDescription() {
+    if (!store.prefs.typography?.enabled) return t('typography.settingsOff');
+    const status = fontRuntime.snapshot().effective?.status;
+    return t(status === 'active' ? 'typography.settingsActive' :
+      status === 'loading' || status === 'legacy' ? 'typography.settingsLoading' : 'typography.settingsPartial');
+  }
+
+  async function openTypography() {
+    if (disposed || typographyOpen) return;
+    typographyOpen = true;
+    const initial = structuredClone(store.prefs.typography), legacy = store.prefs.font;
+    try {
+      const selection = await showTypographyLab({ value: initial, legacy, isCurrent: () => !disposed });
+      if (!selection || disposed) return;
+      if (!sameTypographyConfig(initial, store.prefs.typography) || legacy !== store.prefs.font) {
+        toast(t('typography.stale'), 'warn'); return;
+      }
+      const started = beginTypographyApply(selection.config, selection.catalog);
+      if (!started.ok) { toast(t('typography.applyError'), 'warn'); return; }
+      typographyRequest = started.request;
+      const proof = await fontRuntime.verify(typographyRequest);
+      if (disposed || typographyRequest !== started.request) { cancelTypographyApply(started.request); return; }
+      const result = commitTypographyApply(started.request, proof);
+      typographyRequest = null;
+      if (!result.ok) {
+        toast(t(result.code === 'STALE' ? 'typography.stale' : 'typography.applyError'), 'warn'); return;
+      }
+      // Changed preferences already start the deduplicated runtime through
+      // main's subscriber; unchanged fallback revalidation is explicit.
+      const effective = await fontRuntime.apply(result.config, {
+        legacyFont: store.prefs.font, force: sameTypographyConfig(initial, result.config),
+      });
+      if (disposed) return;
+      if (!sameTypographyConfig(result.config, store.prefs.typography) || legacy !== store.prefs.font) {
+        toast(t('typography.stale'), 'warn'); return;
+      }
+      const actual = effective || fontRuntime.snapshot().effective;
+      const verified = result.config.enabled ? actual?.status === 'active' : actual?.status === 'legacy';
+      toast(t(verified ? 'typography.applied' : 'typography.appliedFallback'), verified ? 'ok' : 'warn');
+    } catch {
+      if (typographyRequest) cancelTypographyApply(typographyRequest);
+      typographyRequest = null;
+      if (!disposed) toast(t('typography.applyError'), 'warn');
+    } finally { typographyOpen = false; }
+  }
+
+  function typographyControl() {
+    const button = el(`<button class="btn" type="button" data-typography-open>${icon('type')}${esc(t('typography.open'))}</button>`);
+    button.addEventListener('click', () => void openTypography());
+    return button;
+  }
+
   function build() {
     const p = store.prefs;
     const s = store.status;
@@ -469,7 +526,8 @@ export function mount(root, { section } = {}) {
       row(t('set.theme'), t('set.themeDesc'), control('seg', { options: [['system', t('set.theme.system')], ['dark', t('set.theme.dark')], ['light', t('set.theme.light')]], value: p.theme, on: (v) => { setPref('theme', v); applyPrefs({ rerender: false }); } }), { keys: 'theme dark light тема' }),
       row(t('set.accent'), t('set.accentDesc'), colorControl('accent', t('set.accent'), '--ink'), { keys: 'accent custom color цвет акцент' }),
       row(t('set.tint'), t('set.tintDesc'), colorControl('windowTint', t('set.tint'), '--paper'), { keys: 'background custom color фон цвет' }),
-      row(t('set.font'), '', control('seg', { options: [['inter', 'Inter'], ['golos', 'Golos Text'], ['onest', 'Onest'], ['manrope', 'Manrope'], ['system', t('set.font.system')]], value: p.font, on: (v) => { setPref('font', v); applyPrefs({ rerender: false }); } }), { keys: 'font шрифт' }),
+      row(t('set.font'), t('typography.legacyLead'), control('seg', { options: [['inter', 'Inter'], ['golos', 'Golos Text'], ['onest', 'Onest'], ['manrope', 'Manrope'], ['system', t('set.font.system')]], value: p.font, on: (v) => { setPref('font', v); applyPrefs({ rerender: false }); } }), { keys: 'font шрифт' }),
+      row(t('typography.title'), typographyDescription(), typographyControl(), { keys: 'typography font catalog preview typography lab шрифты каталог типографика начертание предпросмотр' }),
       row(t('set.lookTransfer'), t('set.lookTransferDesc'), appearanceTransfer(), { keys: 'export import theme цвет json оформление' }),
       row(t('set.size'), '', control('seg', { options: [['mini', t('set.size.mini')], ['compact', t('set.size.compact')], ['normal', t('set.size.normal')], ['large', t('set.size.large')]], value: p.size, on: changeWindowSize }), { keys: 'window size размер окна' }),
       row(t('set.zoom'), t('set.zoomDesc'), control('seg', { options: [['90', '90%'], ['100', '100%'], ['115', '115%'], ['130', '130%']], value: String(p.zoom || 100), on: (v) => { setPref('zoom', Number(v)); applyPrefs({ rerender: false }); } }), { keys: 'zoom text size масштаб' }),
@@ -797,6 +855,11 @@ export function mount(root, { section } = {}) {
   loadPolicy();
   const signature = () => JSON.stringify([store.policy, { ...store.prefs, fxMode: 0, motionLab: 0 }]);
   let last = signature();
+  const offTypography = fontRuntime.on(event => {
+    if (disposed || event?.type !== 'effective') return;
+    const description = body.querySelector('[data-typography-open]')?.closest('.row')?.querySelector('.desc');
+    if (description) description.textContent = typographyDescription();
+  });
   const off = on((what) => {
     if (what !== 'policy' && what !== 'prefs') return;
     if (what === 'prefs') {
@@ -814,6 +877,9 @@ export function mount(root, { section } = {}) {
     cancelAnimationFrame(scrollFrame);
     compactMedia.removeEventListener('change', updateSearchPlaceholder);
     off();
+    offTypography?.();
+    if (typographyRequest) cancelTypographyApply(typographyRequest);
+    typographyRequest = null;
     picker?.destroy();
     lab?.destroy();
   };

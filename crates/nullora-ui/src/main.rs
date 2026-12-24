@@ -2,6 +2,9 @@
 
 mod discover;
 mod discovery_model;
+mod font_cache;
+mod font_model;
+mod fonts;
 mod notifications;
 mod recovery;
 mod scan;
@@ -335,6 +338,9 @@ fn main() {
             run_at_login,
             set_run_at_login,
             build_info,
+            fonts::font_cache_status,
+            fonts::download_font,
+            fonts::font_bytes,
             updates::check_for_updates,
             updates::open_update_release
         ])

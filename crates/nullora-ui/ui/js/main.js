@@ -1,6 +1,7 @@
 import { exitApp, inApp, onTrayProblem, setTrayLanguage, setTrayNotifications, setWindowSize, win } from './api.js';
 import { allowsMotion, fx } from './fx.js';
 import { motion } from './motion-lab.js';
+import { fontRuntime } from './font-runtime.js';
 import { setLang, t } from './i18n.js';
 import { icon } from './icons.js';
 import { DOCS, openDoc } from './legal.js';
@@ -309,6 +310,12 @@ function syncMotionPreference(){
   try{motion.setConfig(store.prefs.motionLab);}catch{}
 }
 
+function syncTypographyPreference() {
+  // Preference state, navigation and critical UI are never gated on a face.
+  // The runtime uses a local-only, latest-generation load and falls back.
+  try { void fontRuntime?.apply(store.prefs.typography, { legacyFont: store.prefs.font }).catch(() => {}); } catch { /* appearance only */ }
+}
+
 export function applyPrefs({ rerender = true } = {}) {
   syncMotionPreference();
   setLang(store.prefs.lang);
@@ -316,6 +323,7 @@ export function applyPrefs({ rerender = true } = {}) {
   const themeChanged=applyTheme();
   applyColors();
   document.documentElement.dataset.font = store.prefs.font || 'inter';
+  syncTypographyPreference();
   if (fx.mode() !== store.prefs.fxMode) fx.setMode(store.prefs.fxMode);
   document.documentElement.dataset.zoom = String(store.prefs.zoom || 100);
   document.documentElement.dataset.contrast = store.prefs.contrast ? 'high' : 'normal';
@@ -330,7 +338,7 @@ on((what) => {
   if (what === 'status' || what === 'policy') syncChrome();
 });
 on((what) => what === 'policy' && renderNav());
-on((what) => { if (what === 'prefs') {syncMotionPreference();setTrayNotifications(store.prefs.notify !== false);} });
+on((what) => { if (what === 'prefs') {syncMotionPreference();syncTypographyPreference();setTrayNotifications(store.prefs.notify !== false);} });
 
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
   if (store.prefs.theme === 'system' && applyTheme()) cue(titleSymbol?.el,'shell-reveal',{scope:'shell'});
