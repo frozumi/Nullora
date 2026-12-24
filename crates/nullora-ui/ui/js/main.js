@@ -1,5 +1,6 @@
 import { exitApp, inApp, onTrayProblem, setTrayLanguage, setTrayNotifications, setWindowSize, win } from './api.js';
-import { fx } from './fx.js';
+import { allowsMotion, fx } from './fx.js';
+import { motion } from './motion-lab.js';
 import { setLang, t } from './i18n.js';
 import { icon } from './icons.js';
 import { DOCS, openDoc } from './legal.js';
@@ -33,17 +34,16 @@ const NAV = [
 ];
 const POLL_MS = 1000;
 const POLL_HIDDEN_MS = 5000;
-const compactNavigation = matchMedia('(max-width: 560px)');
 
 let current = 'home';
 let cleanup = null;
-let pending = null;
 let navigation = 0;
 let first = true;
 let titleSymbol = null;
 let navSymbol = null;
 const scrollMemory = new Map();
 let mounted = null;
+let syncAmbient=()=>{};
 
 export function legalFooter() {
   const box = el('<div class="legal"></div>');
@@ -62,6 +62,7 @@ export const currentPage = () => current;
 
 export function changeWindowSize(size) {
   if (!SIZES[size]) return;
+  clearMotion();
   const previous = store.prefs.size;
   if (size === 'mini' && previous !== 'mini') setPref('restoreSize', previous);
   setPref('size', size);
@@ -72,45 +73,76 @@ export function changeWindowSize(size) {
   if (size === 'mini') go('home');
 }
 
+const legacyCues = new Set();
+let cueEpoch=0;
+function stopLegacyCues() {
+  document.querySelectorAll('.ripple').forEach(node=>node.remove());
+  for (const animation of legacyCues) try{animation.cancel();}catch{}
+  legacyCues.clear();
+}
+function legacyCue(target,frames,duration=150) {
+  if (!allowsMotion() || !target?.isConnected || !target.animate) return;
+  try {
+    const animation=target.animate(frames,{duration,easing:'ease-out'});
+    legacyCues.add(animation);
+    animation.finished.catch(()=>{}).finally(()=>legacyCues.delete(animation));
+  } catch { /* decorative only */ }
+}
+function clearMotion() { cueEpoch++;try{motion.cancelAll();}catch{} stopLegacyCues(); }
+const cue=(target,id,options)=>{try{return motion.play(target,id,options);}catch{return null;}};
+const labActive=family=>{try{return motion.isActive(family);}catch{return false;}};
+
 export function go(page, params = {}) {
   if (!PAGES[page]) page = 'home';
   const request = ++navigation;
+  const previousPage = mounted;
+  const previousScroll = document.getElementById('page').scrollTop;
   const prev = current;
   const root = document.getElementById('page');
-  current = page;
-  const swap = () => {
-    if (request !== navigation) return;
-    const previousPage = mounted;
-    const previousScroll = root.scrollTop;
-    if (previousPage) scrollMemory.set(previousPage, previousScroll);
-    dismissMenu();
-    mounted = page;
-    if (typeof cleanup === 'function') cleanup();
-    root.replaceChildren();
-    root.dataset.page = page;
-    cleanup = PAGES[page].mount(root, params);
-    if (page === 'home') root.scrollTop = 0;
-    else if (previousPage === page) root.scrollTop = previousScroll;
-    else root.scrollTop = store.prefs.scrollMemory ? scrollMemory.get(page) || 0 : 0;
-    renderNav();
-    root.focus({ preventScroll: true });
-  };
-  pending?.skipTransition?.();
-  const animate = !first && prev !== page && document.startViewTransition && fx.tier() >= 1;
+  const initial = first;
+  const critical = page==='safety' || Boolean(params.recovery || params.outage || params.autorun || params.coverageTarget || params.wholePc);
   first = false;
-  if (!animate) {
-    swap();
-    return;
+  current = page;
+  syncAmbient();
+  // Old view transitions defer their update callback until a browser snapshot.
+  // Mount the real route, accessibility state and focus immediately in every
+  // motion mode. Any experimental layer is created only after the new DOM.
+  clearMotion();
+  if (previousPage) scrollMemory.set(previousPage, previousScroll);
+  dismissMenu();
+  mounted = page;
+  const previousCleanup = cleanup;
+  cleanup = null;
+  if (typeof previousCleanup === 'function') previousCleanup();
+  root.replaceChildren();
+  root.dataset.page = page;
+  const nextCleanup = PAGES[page].mount(root, params);
+  if (request!==navigation) { if(typeof nextCleanup==='function')nextCleanup();return; }
+  cleanup=nextCleanup;
+  if (page === 'home') root.scrollTop = 0;
+  else if (previousPage === page) root.scrollTop = previousScroll;
+  else root.scrollTop = store.prefs.scrollMemory ? scrollMemory.get(page) || 0 : 0;
+  if(critical||labActive('navigation'))root.querySelectorAll('.enter').forEach(node=>node.classList.remove('enter'));
+  renderNav();
+  root.focus({ preventScroll: true });
+  if (!initial && !critical && (prev!==page || params.section)) {
+    const direction=order(page)>=order(prev)?1:-1;
+    document.documentElement.dataset.dir=direction===1?'fwd':'back';
+    const started=performance.now(),epoch=cueEpoch;
+    const decorate=()=>{
+      if(request!==navigation||cueEpoch!==epoch||performance.now()-started>180||root.dataset.page!==page||!fx.active())return;
+      if(prev!==page){const selected=document.querySelector('.nav-item[aria-current=page]');
+        cue(selected,'nav-marker',{direction,scope:'navigation'});
+        if(!labActive('navigation'))legacyCue(selected?.querySelector('svg'),[{transform:'scale(.94)'},{transform:'scale(1)'}]);
+      }
+      cue(root,params.section?'section-jump':'route-enter',{direction,scope:'route'});
+    };
+    // Restoring saved page scroll can dispatch a scroll event after this
+    // synchronous mount. Wait at most two frames for optional decoration only;
+    // stale navigations cannot emit a later cue for a different route.
+    if(previousScroll>0||root.scrollTop>0)requestAnimationFrame(()=>requestAnimationFrame(decorate));
+    else decorate();
   }
-  document.documentElement.dataset.dir = order(page) >= order(prev) ? 'fwd' : 'back';
-  const run = document.startViewTransition(swap);
-  pending = run;
-  run.ready.catch(() => {});
-  run.finished
-    .catch(() => {})
-    .finally(() => {
-      if (pending === run) pending = null;
-    });
 }
 
 function renderTitlebar() {
@@ -133,14 +165,14 @@ function renderTitlebar() {
     const next = mini ? (store.prefs.restoreSize || 'normal') : compact ? 'normal' : 'compact';
     changeWindowSize(next);
   });
-  bar.querySelector('[data-act="min"]').addEventListener('click', () => win?.minimize());
-  bar.querySelector('[data-act="max"]').addEventListener('click', () => win?.toggleMaximize());
-  bar.querySelector('[data-act="close"]').addEventListener('click', () => (store.prefs.closeToTray === false ? exitApp() : win?.hide()));
+  bar.querySelector('[data-act="min"]').addEventListener('click', () => {clearMotion();win?.minimize();});
+  bar.querySelector('[data-act="max"]').addEventListener('click', () => {clearMotion();win?.toggleMaximize();});
+  bar.querySelector('[data-act="close"]').addEventListener('click', () => {clearMotion();return store.prefs.closeToTray === false ? exitApp() : win?.hide();});
 }
 
 function bindTitlebarDoubleClick() {
   document.getElementById('titlebar').addEventListener('dblclick', (e) => {
-    if (!e.target.closest('button') && store.prefs.size !== 'mini') win?.toggleMaximize();
+    if (!e.target.closest('button') && store.prefs.size !== 'mini') {clearMotion();win?.toggleMaximize();}
   });
 }
 
@@ -148,8 +180,8 @@ function renderNav() {
   const nav = document.getElementById('nav');
   const focusedPage = nav.contains(document.activeElement) ? document.activeElement.dataset.page : null;
   const previous = nav.querySelector('[aria-current="page"]');
-  const canTravel = fx.tier() >= 2 && compactNavigation.matches && previous?.offsetWidth && previous.dataset.page !== current;
-  const from = canTravel ? previous.offsetLeft : null;
+  const previousCount=nav.querySelector('.nav-item[data-page=bubbles] .count')?.textContent ?? null;
+  const previousNav=previous?.dataset.page;
   const level = store.prefs.level;
   const items = NAV.filter(([, , min]) => !min || level !== 'basic');
   navSymbol?.destroy();
@@ -173,15 +205,9 @@ function renderNav() {
   syncChrome(true);
   placePip(true);
   if (focusedPage) [...list.querySelectorAll('button')].find((button) => button.dataset.page === focusedPage)?.focus({ preventScroll: true });
-  const selected = list.querySelector('[aria-current="page"]');
-  if (from !== null && selected?.offsetWidth) {
-    const distance = from - selected.offsetLeft;
-    if (distance) {
-      selected.style.setProperty('--dock-start', `${distance}px`);
-      selected.style.setProperty('--dock-stretch', String(1 + Math.min(.46, Math.abs(distance) / 300)));
-      selected.classList.add('dock-travel');
-    }
-  }
+  const count=list.querySelector('.nav-item[data-page=bubbles] .count');
+  if (previousNav && previousCount!==(count?.textContent??null) && count) cue(count,'nav-count',{scope:'navigation'});
+
 }
 
 function placePip(immediate) {
@@ -219,8 +245,10 @@ function syncChrome(force = false) {
   const key = `${v.id}|${store.pipe}|${store.prefs.lang}`;
   if (!force && key === lastVerdict) return v;
   lastVerdict = key;
+  if(lastId!==v.id&&BAD.has(v.id))clearMotion();
   announce(v);
   document.documentElement.dataset.stateTone = v.tone === 'alarm' ? 'alarm' : 'calm';
+  syncAmbient();
   document.title = `Nullora — ${t(`v.${v.id}.title`)}`;
   titleSymbol?.setFace(v.face);
   titleSymbol?.setTone(v.tone);
@@ -240,11 +268,13 @@ function syncChrome(force = false) {
 }
 
 function applyTheme() {
+  const previous=document.documentElement.dataset.theme;
   const pref = store.prefs.theme;
   const dark = pref === 'dark' || (pref === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   if (win && win.setTheme) win.setTheme(pref === 'system' ? null : pref).catch(() => {});
   refreshPalette();
+  return Boolean(previous && previous!==document.documentElement.dataset.theme);
 }
 
 function contrastInk(color) {
@@ -272,10 +302,18 @@ export function applyColors(prefs = store.prefs, target = document.documentEleme
   else style.removeProperty('--window-tint');
 }
 
+let lastMotionPreference = null;
+function syncMotionPreference(){
+  const key=JSON.stringify(store.prefs.motionLab);
+  if(key===lastMotionPreference)return;lastMotionPreference=key;
+  try{motion.setConfig(store.prefs.motionLab);}catch{}
+}
+
 export function applyPrefs({ rerender = true } = {}) {
+  syncMotionPreference();
   setLang(store.prefs.lang);
   setTrayLanguage(store.prefs.lang);
-  applyTheme();
+  const themeChanged=applyTheme();
   applyColors();
   document.documentElement.dataset.font = store.prefs.font || 'inter';
   if (fx.mode() !== store.prefs.fxMode) fx.setMode(store.prefs.fxMode);
@@ -285,32 +323,84 @@ export function applyPrefs({ rerender = true } = {}) {
   renderTitlebar();
   if (rerender) go(current);
   else if (!first) renderNav();
+  if(themeChanged) cue(titleSymbol?.el,'shell-reveal',{scope:'shell'});
 }
 
 on((what) => {
   if (what === 'status' || what === 'policy') syncChrome();
 });
 on((what) => what === 'policy' && renderNav());
-on((what) => { if (what === 'prefs') setTrayNotifications(store.prefs.notify !== false); });
+on((what) => { if (what === 'prefs') {syncMotionPreference();setTrayNotifications(store.prefs.notify !== false);} });
 
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-  if (store.prefs.theme === 'system') applyTheme();
+  if (store.prefs.theme === 'system' && applyTheme()) cue(titleSymbol?.el,'shell-reveal',{scope:'shell'});
 });
 
-document.addEventListener('pointerdown', (e) => {
-  if (fx.tier() < 2 || e.button !== 0) return;
-  const host = e.target.closest('.btn, .nav-item, .preset, .pick, .chip');
-  if (!host || host.disabled) return;
-  const r = host.getBoundingClientRect();
-  const size = Math.max(r.width, r.height) * 2;
-  const dot = document.createElement('span');
-  dot.className = 'ripple';
-  dot.style.cssText = `width:${size}px;height:${size}px;left:${e.clientX - r.left - size / 2}px;top:${e.clientY - r.top - size / 2}px`;
+// Delegated feedback is restricted to real human input. Lab sample controls,
+// holds, emergency/safety actions and programmatic focus are not previews.
+const controlSelector='.btn,.nav-item,.preset,.pick,.chip,.icon-btn,.seg button,button[aria-pressed],summary,input,select,textarea';
+const forbiddenMotionTarget=target=>!target?.isConnected||target.closest('.motion-lab,.motion-lab-gallery,.motion-lab-preview-stage,.hold-confirm,.home-recovery,.home-whole,.actions-main,.recovery-warning,.danger,.toast.alarm,[data-act=emergency],.nav-item[data-page=safety]')||target.disabled;
+const hoverAt=new WeakMap(),disclosureIntent=new WeakMap();
+let focusIntentAt=-Infinity;
+const currentControl=event=>event.target instanceof Element?event.target.closest(controlSelector):null;
+function decoratePress(host) {
+  if(forbiddenMotionTarget(host))return;
+  const recipe=host.matches('.icon-btn')?'icon-action':'button-press';
+  cue(host,recipe,{scope:'input'});
+}
+document.addEventListener('pointerdown', e => {
+  if (!e.isTrusted || e.button !== 0) return;
+  focusIntentAt=performance.now();
+  const caption=e.target.closest?.('#titlebar .caption button[data-act]');
+  if(caption){if(['min','close'].includes(caption.dataset.act))cue(caption,'exit-cue',{scope:'shell'});return;}
+  const host=currentControl(e);
+  if(!host||forbiddenMotionTarget(host))return;
+  // A real press is just feedback, never a state transition or command.
+  if(!host.matches('input,select,textarea,[role=switch],summary')) decoratePress(host);
+  if(labActive('controls')||!allowsMotion()||!host.matches('.btn,.nav-item,.preset,.pick,.chip'))return;
+  const r=host.getBoundingClientRect();const size=Math.max(r.width,r.height)*2;
+  const dot=document.createElement('span');dot.className='ripple';
+  dot.style.cssText=`width:${size}px;height:${size}px;left:${e.clientX-r.left-size/2}px;top:${e.clientY-r.top-size/2}px`;
   host.append(dot);
-  dot.addEventListener('animationend', () => dot.remove(), { once: true });
+  const remove=()=>dot.remove();dot.addEventListener('animationend',remove,{once:true});dot.addEventListener('animationcancel',remove,{once:true});
+});
+document.addEventListener('pointerover',e=>{
+  if(!e.isTrusted||e.pointerType!=='mouse'||!labActive('controls'))return;
+  const host=currentControl(e);if(!host||host.matches('input,select,textarea,summary')||forbiddenMotionTarget(host)||(e.relatedTarget instanceof Node&&host.contains(e.relatedTarget)))return;
+  const now=performance.now();if(now-(hoverAt.get(host)??-Infinity)<250)return;hoverAt.set(host,now);
+  cue(host,'button-hover',{scope:'input'});
+});
+document.addEventListener('keydown',e=>{
+  if(e.isTrusted&&['Tab','ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(e.key))focusIntentAt=performance.now();
+},true);
+document.addEventListener('focusin',e=>{
+  const host=currentControl(e);
+  if(!host||forbiddenMotionTarget(host)||performance.now()-focusIntentAt>300||!host.matches('input:not([type=checkbox]),textarea,select'))return;
+  cue(host,'form-check',{scope:'input'});
+});
+document.addEventListener('click',e=>{
+  if(!e.isTrusted)return;
+  const host=currentControl(e);if(!host||forbiddenMotionTarget(host))return;
+  if(e.detail===0&&!host.matches('input,select,textarea,[role=switch],summary'))decoratePress(host);
+  if(host.matches('summary')&&host.parentElement?.matches('details'))disclosureIntent.set(host.parentElement,performance.now());
+  if(host.matches('.chip,.seg button,[role=tab],button[aria-pressed]')&&!host.matches('.pick')) {
+    const before=host.getAttribute('aria-pressed')??host.getAttribute('aria-selected');
+    queueMicrotask(()=>{
+      const after=host.getAttribute('aria-pressed')??host.getAttribute('aria-selected');
+      if(!forbiddenMotionTarget(host)&&before!==after&&after==='true')cue(host,'segment-select',{scope:'input'});
+    });
+  }
+},true);
+document.addEventListener('toggle',e=>{
+  const details=e.target;if(!(details instanceof HTMLDetailsElement)||!details.open||forbiddenMotionTarget(details)||performance.now()-(disclosureIntent.get(details)??-Infinity)>400)return;
+  disclosureIntent.delete(details);cue(details.querySelector('summary')||details,'disclosure-open',{scope:'input'});
+},true);
+document.addEventListener('change',e=>{
+  const host=currentControl(e);if(!e.isTrusted||!host||forbiddenMotionTarget(host)||!host.matches('input[type=checkbox],input[type=radio],select'))return;
+  cue(host,'form-check',{scope:'input'});
 });
 
-trackButtonLight();
+trackButtonLight(()=>labActive('controls'));
 
 document.addEventListener('keydown', (e) => {
   if (store.prefs.size === 'mini') return;
@@ -334,14 +424,19 @@ function schedulePoll() {
 }
 
 fx.on((what) => {
-  if (what === 'visibility' && fx.active()) refresh();
+  if (!allowsMotion()) {cueEpoch++;stopLegacyCues();}
+  if (what==='visibility') {
+    if(fx.active()){refresh();cue(titleSymbol?.el,'shell-wake',{scope:'shell'});}
+    else clearMotion();
+  }
 });
 
 async function boot() {
   fx.init(store.prefs.fxMode, win);
   bindTitlebarDoubleClick();
   const field = mountParticles(document.getElementById('field'));
-  const syncField = () => field.setActive(fx.tier() === 3 && fx.active());
+  const syncField = () => {try{field.setActive(fx.tier()===3&&fx.active()&&!['settings','safety'].includes(current)&&!BAD.has(lastId));}catch{}};
+  syncAmbient=syncField;
   fx.on(syncField);
   syncField();
   applyPrefs({ rerender: false });
@@ -355,6 +450,7 @@ async function boot() {
   });
   if (inApp) setWindowSize(...(SIZES[store.prefs.size] || SIZES.compact));
   go('home');
+  cue(titleSymbol?.el,'shell-reveal',{scope:'shell'});
   await Promise.all([refresh(), loadPolicy()]);
   syncChrome(true);
   if (!store.prefs.onboarded && (state() === 'SETUP' || !store.policy?.bubbles?.length) && store.policy) {

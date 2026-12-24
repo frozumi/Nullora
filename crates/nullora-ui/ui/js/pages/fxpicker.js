@@ -5,28 +5,21 @@ import { Stage } from '../stage.js';
 import { dialog, el, esc } from '../ui.js';
 
 const FEATURES = { adaptive: 3, max: 6, balanced: 5, minimal: 3, static: 3 };
-const DEMO = [
-  ['active', 2600],
-  ['down', 2400],
-  ['recovering', 1500],
-  ['active', 2800],
-  ['lockdown', 2200],
-  ['active', 2600],
-];
+const DEMO = [['active',600],['down',950],['recovering',850],['active',650]];
 
 export async function confirmMax() {
   return dialog({
     title: t('fx.maxWarnTitle'),
     lead: t('fx.maxWarn'),
     actions: [
-      { label: t('ob.back'), value: false },
+      { label: t('ob.back'), value: false, initialFocus: true },
       { label: t('fx.maxEnable'), value: true, kind: 'solid' },
     ],
   });
 }
 
 function tierOf(mode) {
-  return mode === 'adaptive' ? fx.tier() : TIERS.indexOf(mode);
+  return mode === 'adaptive' ? fx.tier() : fx.previewTier(TIERS.indexOf(mode));
 }
 
 export function fxPicker({ value, onPick }) {
@@ -34,7 +27,9 @@ export function fxPicker({ value, onPick }) {
   let previewMode = value;
   let demoIndex = 0;
   let demoTimer = 0;
-  let meterRaf = 0;
+  let playing = false;
+  let disposed = false;
+  let featureMode = null;
   const root = el(`<div class="fxp">
     <div class="fxp-list" role="radiogroup" aria-label="${esc(t('fx.title'))}"></div>
     <div class="fxp-preview">
@@ -46,50 +41,56 @@ export function fxPicker({ value, onPick }) {
     </div>
   </div>`);
   const list = root.querySelector('.fxp-list');
-  const stage = new Stage(root.querySelector('.fxp-stage'), { variant: 'hero', tier: tierOf(previewMode) });
+  const stage = new Stage(root.querySelector('.fxp-stage'), { variant: 'hero', tier: 0, retainWhenDetached:true });
   stage.set({ id: 'active', icons: [] });
 
   const features = () => {
     const ul = root.querySelector('.fxp-feat');
-    ul.replaceChildren(...Array.from({ length: FEATURES[previewMode] }, (_, i) => el(`<li>${icon('ok')}${esc(t(`fx.feat.${previewMode}.${i + 1}`))}</li>`)));
+    if(featureMode!==previewMode){
+      featureMode=previewMode;
+      ul.replaceChildren(...Array.from({ length: FEATURES[previewMode] }, (_, i) => el(`<li>${icon('ok')}${esc(t(`fx.feat.${previewMode}.${i + 1}`))}</li>`)));
+    }
     const now = root.querySelector('[data-now]');
-    now.textContent =
-      previewMode === 'adaptive'
-        ? t('fx.nowAdaptive', { tier: t(`fx.${TIERS[fx.tier()]}`), why: t(`fx.reason.${fx.reason()}`) })
-        : t('fx.nowFixed', { tier: t(`fx.${previewMode}`) });
+    const effective=TIERS[tierOf(previewMode)];
+    now.textContent = previewMode === 'adaptive'
+      ? t('fx.nowAdaptive', { tier:t(`fx.${effective}`), why:t(`fx.reason.${fx.reason()}`) })
+      : effective!==previewMode ? t('fx.nowLimited',{requested:t(`fx.${previewMode}`),tier:t(`fx.${effective}`)})
+      : t('fx.nowFixed',{tier:t(`fx.${previewMode}`)});
   };
 
+  const demo = root.querySelector('[data-demo]');
   const meter = () => {
-    const out = root.querySelector('[data-fps]');
-    let frames = 0;
-    let start = performance.now();
-    const tick = (now) => {
-      if (!root.isConnected) return;
-      frames += 1;
-      if (now - start >= 1000) {
-        out.textContent = fx.active() ? t('fx.fps', { n: Math.round((frames * 1000) / (now - start)) }) : t('fx.paused');
-        frames = 0;
-        start = now;
-      }
-      meterRaf = requestAnimationFrame(tick);
-    };
-    meterRaf = requestAnimationFrame(tick);
+    root.querySelector('[data-fps]').textContent = !fx.active() ? t('fx.paused') : playing&&fx.fps()>0
+      ? t('fx.fps',{n:fx.fps()}) : t('fx.previewReady');
   };
-
-  const showTier = (mode) => {
-    previewMode = mode;
-    stage.setTier(tierOf(mode));
-    features();
+  const paintDemo=()=>{
+    demo.innerHTML=`${icon(playing?'pause':'play')}${esc(t(playing?'fx.demoStop':'fx.demo'))}`;
+    demo.setAttribute('aria-pressed',String(playing));
   };
-
+  const stop = () => {
+    clearTimeout(demoTimer);demoTimer=0;demoIndex=0;playing=false;
+    stage.setTier(0);stage.set({id:'active'});paintDemo();meter();
+  };
+  const showTier = mode => {
+    if (previewMode!==mode) stop();
+    previewMode=mode;features();meter();
+  };
   const play = () => {
-    clearTimeout(demoTimer);
-    if (!root.isConnected) return;
-    const [id, ms] = DEMO[demoIndex % DEMO.length];
-    stage.set({ id });
-    if (id === 'active' && demoIndex > 0) stage.pulse(true);
-    demoIndex += 1;
-    demoTimer = setTimeout(play, tierOf(previewMode) === 0 ? 4000 : ms);
+    demoTimer=0;
+    if(disposed||!playing||!root.isConnected||!fx.active()||tierOf(previewMode)===0||demoIndex>=DEMO.length){stop();return;}
+    const [id,ms]=DEMO[demoIndex++];
+    stage.setTier(tierOf(previewMode));stage.set({id});
+    if(id==='active'&&demoIndex>1)stage.pulse(true);
+    demoTimer=setTimeout(play,ms);
+  };
+  const start = () => {
+    if(playing){stop();return;}
+    if(disposed||!root.isConnected||!fx.active())return;
+    playing=true;demoIndex=0;paintDemo();
+    // With Reduced Motion/static, offer a static sample only on explicit
+    // click. No timed state sequence, no forced high tier or meter loop.
+    if(tierOf(previewMode)===0){stage.setTier(0);stage.set({id:'down'});meter();return;}
+    play();meter();
   };
 
   for (const mode of MODES) {
@@ -109,26 +110,25 @@ export function fxPicker({ value, onPick }) {
     list.append(card);
   }
 
-  root.querySelector('[data-demo]').addEventListener('click', () => {
-    demoIndex = 1;
-    play();
+  demo.addEventListener('click',start);
+  const viewer=new IntersectionObserver(entries=>{
+    if(playing&&!entries.some(e=>e.isIntersecting))stop();
+  });viewer.observe(root);
+  const off=fx.on(()=>{
+    if(playing&&(!fx.active()||(demoTimer&&tierOf(previewMode)===0)))stop();
+    else if(playing&&demoTimer)stage.setTier(tierOf(previewMode));
+    features();meter();
   });
-
-  const off = fx.on(() => {
-    if (previewMode === 'adaptive') showTier('adaptive');
-  });
-  features();
-  meter();
-  demoIndex = 0;
-  demoTimer = setTimeout(play, 600);
-
+  function setValue(mode){
+    if(!MODES.includes(mode)||selected===mode)return;
+    stop();selected=mode;previewMode=mode;
+    list.querySelectorAll('.fxp-card').forEach(c=>c.setAttribute('aria-checked',String(c.dataset.mode===selected)));
+    features();meter();
+  }
+  features();meter();paintDemo();
+  // No automatic demo, no continuous meter and no live Stage while idle.
   return {
-    el: root,
-    destroy() {
-      clearTimeout(demoTimer);
-      cancelAnimationFrame(meterRaf);
-      off();
-      stage.destroy();
-    },
+    el:root, stop, setValue,
+    destroy(){disposed=true;stop();viewer.disconnect();off();stage.destroy();},
   };
 }

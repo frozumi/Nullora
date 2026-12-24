@@ -2,6 +2,7 @@ import { normalize } from '../catalog.js';
 import { getLang, t } from '../i18n.js';
 import { groupJournal, inPeriod } from '../journal-filters.js';
 import { buildIncidents } from '../incident-timeline.js';
+import { motion } from '../motion-lab.js';
 import { icon } from '../icons.js';
 import { copyHistory, on, store } from '../store.js';
 import { copyIcon, debounce, dialog, el, esc } from '../ui.js';
@@ -245,6 +246,9 @@ export function mount(root, params = {}) {
   periodSelect.value = PERIODS.includes(params.period) ? params.period : 'all';
   let limit = PAGE_SIZE;
   let visible = [];
+  let shownIncidentStatuses=new Map();
+  let seenLogIds=new Set(store.log.map(entry=>entry?.id).filter(Number.isSafeInteger));
+  let appendDecorations=new Set();
   const expanded = new Set();
   box.addEventListener('toggle', (e) => {
     const entry = e.target;
@@ -293,6 +297,15 @@ export function mount(root, params = {}) {
       const restored=[...box.children].find(item=>item.dataset.incidentId===active)?.querySelector('.incident-open');
       (restored || root.querySelector('[data-history-mode=incidents]'))?.focus({preventScroll:true});
     }
+    if(appendDecorations.size){
+      const addition=page.find(i=>appendDecorations.has(i.events[0]?.id)&&!shownIncidentStatuses.has(i.key));
+      const revised=page.find(i=>shownIncidentStatuses.has(i.key)&&shownIncidentStatuses.get(i.key)!==i.status&&i.events.some(event=>appendDecorations.has(event.id)));
+      try{
+        if(addition)motion.play([...box.children].find(node=>node.dataset.incidentId===addition.key),'card-enter',{scope:'history'});
+        if(revised)motion.play([...box.children].find(node=>node.dataset.incidentId===revised.key)?.querySelector('.incident-status'),'notice-change',{scope:'history'});
+      }catch{}
+    }
+    shownIncidentStatuses=new Map(page.map(i=>[i.key,i.status]));
   }
   const render = () => {
     const words = normalize(input.value).split(/\s+/).filter(Boolean);
@@ -389,6 +402,10 @@ export function mount(root, params = {}) {
       </details></li>`));
     }
     box.replaceChildren(...groups);
+    if(appendDecorations.size){
+      const latest=page.find(entries=>entries.some(({event})=>appendDecorations.has(event.id)));
+      if(latest){const key=String(latest.at(-1).event.id);const node=[...box.querySelectorAll('details[data-event-id]')].find(el=>el.dataset.eventId===key);try{motion.play(node?.querySelector('summary'),'row-add',{scope:'history'});}catch{}}
+    }
     if (activeEntry) {
       box.querySelector(`details[data-event-id="${CSS.escape(activeEntry)}"] summary`)?.focus({ preventScroll: true });
     }
@@ -420,8 +437,17 @@ export function mount(root, params = {}) {
   copy.addEventListener('click', () => {if(mode==='events') copyHistory(visible.map(({ event }) => event), copy);});
   root.querySelector('[data-report]').addEventListener('click', openReport);
   render();
-  return on((what) => {
-    if (what === 'log') render();
+  const off=on((what) => {
+    if (what === 'log') {
+      const next=new Set(store.log.map(entry=>entry?.id).filter(Number.isSafeInteger));
+      // A clear/reconnect or eviction may shrink/replace the journal. Only
+      // genuinely appended IDs above the previous observed high water mark
+      // are eligible, and never an animation for the whole replayed list.
+      const max=seenLogIds.size?Math.max(...seenLogIds):Infinity;
+      appendDecorations=new Set([...next].filter(id=>id>max&&!seenLogIds.has(id)));
+      seenLogIds=next;render();appendDecorations.clear();
+    }
     if (what === 'status') offline.hidden = !store.offline;
   });
+  return ()=>{off();try{motion.cancelScope('history');}catch{}};
 }

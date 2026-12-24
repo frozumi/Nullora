@@ -530,3 +530,13 @@
     outline-color: transparent;
   }
 }
+
+/* Critical, reduced or hidden symbol faces are state, not an animation. */
+.symbol.symbol-instant .f path,
+.symbol.symbol-instant .f circle,
+.symbol.symbol-instant .f rect,
+.symbol.symbol-instant .outline,
+.symbol.symbol-instant .solid {
+  transition: none !important;
+  animation: none !important;
+}

@@ -1,6 +1,7 @@
 import { bindHold } from './hold.js';
 import { icon } from './icons.js';
-import { allowsMotion, fx } from './fx.js';
+import { allowsMotion } from './fx.js';
+import { motion } from './motion-lab.js';
 import { esc } from './markdown.js';
 import { symbolMarkup } from './symbol.js';
 
@@ -13,6 +14,10 @@ export function el(html) {
 }
 
 const copyTimers = new WeakMap();
+const cue=(target,id,options)=>{try{return motion.play(target,id,options);}catch{return null;}};
+const labActive=family=>{try{return motion.isActive(family);}catch{return false;}};
+const cancelCue=scope=>{try{motion.cancelScope(scope);}catch{/* decorative only */}};
+
 
 export function copyIcon() {
   return `<span class="copy-icon" aria-hidden="true">${icon('copy')}${icon('ok')}</span>`;
@@ -23,6 +28,7 @@ export async function copyText(text, button) {
   if (!button?.isConnected) return;
   clearTimeout(copyTimers.get(button));
   button.dataset.copied = '';
+  cue(button,'copy-success',{scope:button});
   copyTimers.set(button, setTimeout(() => {
     delete button.dataset.copied;
     copyTimers.delete(button);
@@ -30,23 +36,30 @@ export async function copyText(text, button) {
 }
 
 const toastFace = { alarm: 'breach', warn: 'warn', ok: 'ok', info: 'ok' };
+const toastTimers=new WeakMap();
 
 export function toast(text, kind = 'info') {
   const box = document.getElementById('toasts');
   const ttl = kind === 'alarm' ? 9000 : 5000;
-  while (box.children.length >= 4) box.firstElementChild.remove();
+  const remove=node=>{clearTimeout(toastTimers.get(node));toastTimers.delete(node);cancelCue(node);node.remove();};
+  while (box.children.length >= 4) remove(box.firstElementChild);
   const node = el(`<div class="toast ${kind}" style="--ttl:${ttl}ms">${symbolMarkup(toastFace[kind] || 'ok')}<div>${esc(text)}</div><span class="bar"></span></div>`);
+  const decorative=kind!=='alarm';
+  // Alarm copy is readable at once. Lab animation is its separate decoration,
+  // never a CSS fade/transform on the actual toast or its lifetime timer.
+  if(!decorative){try{motion.cancelAll();}catch{}}
+  if(node.style&&(!decorative||!allowsMotion()||labActive('feedbackLifecycle')))node.style.animation='none';
   box.append(node);
-  const leave = () => {
-    if (fx.tier() === 0) return node.remove();
-    node.classList.add('leaving');
-    setTimeout(() => node.remove(), 190);
+  if(decorative)cue(node,'toast-enter',{scope:node});
+  const leave=()=>{
+    if(!node.isConnected){remove(node);return;}
+    cancelCue(node);
+    if(decorative)cue(node,'toast-exit',{scope:'toast-exit'});
+    // Dismiss actual notification immediately; a content-free cue may finish.
+    remove(node);
   };
-  const id = setTimeout(leave, ttl);
-  node.addEventListener('click', () => {
-    clearTimeout(id);
-    leave();
-  });
+  toastTimers.set(node,setTimeout(leave,ttl));
+  node.addEventListener('click',leave);
 }
 
 const modals = [];
@@ -84,6 +97,7 @@ function keepModalTab(event) {
 }
 
 export function lockBackground(node) {
+  try{motion.cancelAll();}catch{}
   const previous = document.activeElement;
   if (!modals.length) document.addEventListener('keydown', keepModalTab, true);
   modals.push(node);
@@ -119,6 +133,9 @@ export function dialog({ title, lead = '', body = '', wide = false, actions = []
     const content = back.querySelector('.dlg-content');
     if (body instanceof Node) content.append(body);
     else content.innerHTML = body;
+    const surface=back.querySelector('.dialog');
+    const critical=actions.some(a=>a.hold||String(a.kind||'').includes('danger'))||Boolean(content.querySelector('.recovery-warning,.hold-confirm,.motion-lab,.motion-lab-gallery,.motion-lab-preview-stage'))||Boolean(document.activeElement?.closest?.('.motion-lab,.motion-lab-gallery,.home-whole,.home-recovery,.hold-confirm'));
+    if(critical||!allowsMotion()||labActive('surfaces')){if(back.style)back.style.animation='none';if(surface?.style)surface.style.animation='none';}
     const row = back.querySelector('.dialog-actions');
     let closed = false;
     let unlock = () => {};
@@ -129,13 +146,12 @@ export function dialog({ title, lead = '', body = '', wide = false, actions = []
       if (closed) return;
       closed = true;
       releaseActions.forEach((release) => release());
+      cancelCue(back);
+      if(!critical)cue(surface,'dialog-exit',{scope:'dialog-exit'});
       unlock({ closing: true });
       document.removeEventListener('keydown', onKey, true);
+      back.remove();
       resolve(value);
-      if (fx.tier() === 0) return back.remove();
-      back.classList.add('leaving');
-      back.firstElementChild.classList.add('leaving');
-      setTimeout(() => back.remove(), 170);
     };
     for (const a of actions) {
       const b = el(`<button type="button" class="btn ${a.kind || ''}"><span>${esc(a.label)}</span></button>`);
@@ -183,6 +199,7 @@ export function dialog({ title, lead = '', body = '', wide = false, actions = []
       surface.focus({ preventScroll: true });
     }
     back.close = close;
+    if(!critical)cue(surface,'dialog-enter',{scope:back});
   });
 }
 
@@ -195,12 +212,17 @@ export function menu(anchor, items) {
   activeMenu?.close(same);
   if (same) return;
   const m = el('<div class="menu" role="menu"></div>');
+  const critical=Boolean(anchor.closest('.actions-main,.home-recovery,.danger,.hold-confirm,.motion-lab,.motion-lab-gallery'));
+  const staticMenu=critical||!allowsMotion()||labActive('surfaces');
+  if(staticMenu&&m.style)m.style.animation='none';
+  try{motion.cancelAll();}catch{}
   let closed = false;
   const close = (restore = true) => {
     if (closed) return;
     closed = true;
     activeMenu = null;
     anchor.setAttribute('aria-expanded', 'false');
+    cancelCue(m);
     m.remove();
     document.removeEventListener('pointerdown', away, true);
     document.removeEventListener('keydown', onKey, true);
@@ -232,6 +254,7 @@ export function menu(anchor, items) {
   for (const [index, it] of items.entries()) {
     const b = el(`<button role="menuitem" type="button">${it.icon ? icon(it.icon) : '<span aria-hidden="true"></span>'}<span>${esc(it.label)}</span></button>`);
     b.style.setProperty('--menu-delay', `${Math.min(index, 4) * 22}ms`);
+    if(staticMenu&&b.style)b.style.animation='none';
     b.addEventListener('click', () => {
       close();
       it.run();
@@ -256,6 +279,7 @@ export function menu(anchor, items) {
   document.addEventListener('pointerdown', away, true);
   window.addEventListener('scroll', onScroll, true);
   window.addEventListener('resize', onResize);
+  if(!critical)cue(m,'menu-enter',{scope:m});
 }
 
 export function keepFocus(container, rebuild) {
@@ -277,13 +301,23 @@ export function switchEl(on, label) {
 }
 
 export function animateSwitch(button) {
+  if (labActive('controls')) {
+    // Some card builders set the real switch state before attaching its node.
+    // Defer only decoration, not aria-checked or the policy transaction.
+    if(button.isConnected)cue(button,'switch-toggle',{scope:button});
+    else queueMicrotask(()=>{if(button.isConnected)cue(button,'switch-toggle',{scope:button});});
+    return;
+  }
   if (!allowsMotion()) return;
   button.dataset.changed = '';
+  let timeout=0;
   const stop = () => {
+    clearTimeout(timeout);
     delete button.dataset.changed;
     button.removeEventListener('animationend', stop);
     button.removeEventListener('animationcancel', stop);
   };
+  timeout=setTimeout(stop,500);
   button.addEventListener('animationend', stop);
   button.addEventListener('animationcancel', stop);
 }

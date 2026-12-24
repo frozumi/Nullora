@@ -5,6 +5,7 @@ import { renderDiagnosticGuide } from '../diagnostic-guide-view.js';
 import { coverageReport, resolveCoverageTarget } from '../coverage-evidence.js';
 import { openReport } from './report.js';
 import { Stage } from '../stage.js';
+import { motion } from '../motion-lab.js';
 import { processes, programs, t } from '../i18n.js';
 import { icon } from '../icons.js';
 import { on, refresh, store } from '../store.js';
@@ -128,7 +129,7 @@ function describe(item) {
 }
 function itemNode(item, i) {
   const d = describe(item);
-  const node = el(`<div class="check-item ${d.kind}" style="animation-delay:${i * 70}ms">
+  const node = el(`<div class="check-item ${d.kind}" style="animation:none">
     <span class="mark">${icon(d.kind === 'ok' ? 'ok' : d.kind === 'warn' ? 'warn' : 'bad')}</span>
     <span class="title">${esc(t(`ck.${item.id}`))}</span><span class="value">${esc(d.value)}</span>
     <span class="desc">${esc(d.text)}</span>${d.fix ? `<span class="fix">${esc(t('check.fix', { text: d.fix }))}</span>` : ''}</div>`);
@@ -286,7 +287,7 @@ export function mount(root, params = {}) {
     }, Math.max(0, MAX_CURRENT_MS - ageOf(record)));
   }
 
-  async function runAll() {
+  async function runAll({decorate=true}={}) {
     if (running || disposed) return;
     running = true;
     clearTimeout(expiryTimer);
@@ -304,11 +305,24 @@ export function mount(root, params = {}) {
     list.hidden = false;
     list.replaceChildren(el('<div class="empty"><div class="spinner" style="margin:0 auto"></div></div>'));
     updateGuidance();
+    if(decorate)try{motion.play(summary.querySelector('.orb'),'loading-start',{scope:'check-run'});}catch{}
+    // Two independent real observations can settle in either order. The
+    // first actual response gets a neutral optional cue while the other is
+    // pending; neither response is described as progress/success until the
+    // complete result has been validated against the original context.
+    let completedParts=0;
+    const observe=promise=>promise.then(value=>{
+      completedParts++;
+      if(decorate&&completedParts===1&&running&&!disposed&&title.isConnected){
+        try{motion.play(summary.querySelector('.orb'),'loading-step',{scope:'check-run'});}catch{}
+      }
+      return value;
+    });
     const [diagnosis, system] = await Promise.all([
-      svc({cmd:'diagnose'})
+      observe(svc({cmd:'diagnose'})
         .then(reply => ({items:reply?.data?.items, pipe:reply?.pipe}))
-        .catch(error => ({error:String(error?.message ?? error)})),
-      scanSystem().catch(()=>null),
+        .catch(error => ({error:String(error?.message ?? error)}))),
+      observe(scanSystem().catch(()=>null)),
     ]);
     if (disposed || !title.isConnected) return;
     running = false;
@@ -333,6 +347,11 @@ export function mount(root, params = {}) {
     }
     button.disabled = false;
     if (focused && document.activeElement === document.body) button.focus({preventScroll:true});
+    if(decorate){
+      try{motion.cancelScope('check-run');const state=summary.dataset.diagnosticState;
+        motion.play(summary.querySelector('.orb'),state==='good'?'loading-success':state==='problems'?'loading-failure':state==='stale'?'loading-cancel':'notice-change',{scope:'check-run'});
+      }catch{}
+    }
     refresh();
   }
 
@@ -344,12 +363,13 @@ export function mount(root, params = {}) {
   });
 
   button.addEventListener('click',runAll);
-  if (params.autorun) runAll();
+  if (params.autorun) runAll({decorate:false});
   else if (isCurrent()) show(latest);
   else if (attemptState === 'busy') busy();
   else idle(Boolean(latest || attemptState === 'stale'));
   return () => {
     disposed = true;
+    try{motion.cancelScope('check-run');}catch{}
     clearTimeout(expiryTimer);
     archiveLatest();
     // The view did not observe context changes while away; returning requires

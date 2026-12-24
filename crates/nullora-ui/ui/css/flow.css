@@ -911,3 +911,382 @@
   }
   .ob-nav .btn.solid { margin-left: 0; }
 }
+
+
+/* Motion Lab: a draft-only settings surface. Sample effects are rendered by
+   the isolated motion engine, never on a real control or protection state. */
+.row.motion-lab-row {
+  display: block;
+  min-width: 0;
+  container-type: inline-size;
+  padding: clamp(12px, 3cqw, 20px);
+}
+.motion-lab {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.motion-lab :is(h3,p) { margin: 0; }
+.motion-lab-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px 12px;
+}
+.motion-lab-head > div { min-width: 0; }
+.motion-lab-head h3 {
+  font: 650 19px/1.3 var(--font-display);
+  letter-spacing: -.025em;
+  color: var(--ink);
+  margin-bottom: 5px;
+}
+.motion-lab-head p,
+.motion-lab-hint,
+.motion-lab-pack-note,
+.motion-lab-policy-note,
+.motion-lab-dirty,
+.motion-lab-gallery-note,
+.motion-lab-gallery-style,
+.motion-lab-gallery-status {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.46;
+  color: var(--ink-2);
+}
+.motion-lab-state {
+  max-width: 200px;
+  min-width: 0;
+  padding: 5px 9px;
+  border: 1px solid var(--line-2);
+  background: var(--plane-2);
+  border-radius: var(--r-s);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.motion-lab-state[data-motion-lab-effective="paused"] {
+  border-style: dashed;
+}
+.motion-lab-topline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 11px 0;
+  border-block: 1px solid var(--line);
+}
+.motion-lab-enable {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 21px minmax(0, 1fr);
+  gap: 9px;
+  align-items: start;
+  cursor: pointer;
+}
+.motion-lab-enable > input {
+  width: 18px;
+  height: 18px;
+  margin: 3px 0 0;
+  accent-color: var(--solid);
+}
+.motion-lab-enable > span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+.motion-lab-enable strong {
+  font-size: 14px;
+  color: var(--ink);
+  font-weight: 650;
+}
+.motion-lab-gallery-open {
+  min-height: 38px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.motion-lab-settings {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr);
+  gap: 8px;
+}
+.motion-lab-presets {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 10px;
+}
+.motion-lab-field {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  align-content: start;
+}
+.motion-lab-field > span {
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.motion-lab-field .field {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 35px;
+  padding: 6px 9px;
+  font-size: 13px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.motion-lab-mix {
+  min-width: 0;
+  border-block: 1px solid var(--line);
+  padding-block: 6px 8px;
+}
+.motion-lab-mix > summary {
+  padding: 5px 0;
+  min-height: 28px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.motion-lab-mix[open] > summary { margin-bottom: 5px; }
+.motion-lab-family-list {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  min-width: 0;
+  margin: 9px 0;
+}
+.motion-lab-family {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0,1fr) minmax(0,1fr);
+  align-items: center;
+  gap: 7px 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.motion-lab-family > strong {
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.motion-lab-combinations { margin-top: 5px; }
+.motion-lab-footer {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.motion-lab-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.motion-lab-actions > :first-child { margin-inline-end: auto; }
+.motion-lab-actions .btn {
+  min-height: 35px;
+  max-width: 100%;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.motion-lab[data-draft-dirty="true"] .motion-lab-dirty {
+  color: var(--ink);
+  font-weight: 600;
+}
+.motion-lab-gallery {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 9px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.motion-lab-gallery :is(p,label) { margin: 0; }
+.motion-lab-gallery-slot { min-width: 0; }
+.motion-lab-preview-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 146px;
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 16px;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: var(--r-l);
+  background: var(--paper);
+  border: 1px solid var(--line-2);
+  color: var(--ink);
+}
+.motion-lab-specimen {
+  display: grid;
+  grid-template-columns: 28px minmax(0,1fr) 24px;
+  align-items: center;
+  gap: 10px;
+  width: min(230px,100%);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-m);
+  padding: 9px 11px;
+  background: var(--plane-2);
+}
+.motion-lab-specimen-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--ink);
+}
+.motion-lab-specimen-mark svg {
+  width: 22px;
+  height: 22px;
+}
+.motion-lab-specimen-action {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  border: 1px solid var(--line-2);
+  color: var(--ink-2);
+}
+.motion-lab-specimen-action svg {
+  width: 12px;
+  height: 12px;
+}
+.motion-lab-specimen-lines {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.motion-lab-specimen-lines > i {
+  display: block;
+  height: 4px;
+  width: 100%;
+  border-radius: 4px;
+  background: var(--ink-4);
+}
+.motion-lab-specimen-lines > i:nth-child(2) { width: 74%; }
+.motion-lab-specimen-lines > i:nth-child(3) { width: 46%; }
+.motion-lab-specimen-caption {
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.motion-lab-gallery-actions {
+  display: grid;
+  grid-template-columns: minmax(0,1.15fr) minmax(0,1.15fr) minmax(0,.8fr);
+  gap: 6px;
+  min-width: 0;
+}
+.motion-lab-gallery-actions .btn {
+  min-height: 34px;
+  max-width: 100%;
+  font-size: 13px;
+  padding-inline: 8px;
+  overflow-wrap: anywhere;
+}
+.motion-lab-gallery-status {
+  min-height: 19px;
+  color: var(--ink);
+}
+.motion-lab :is(button,input,select,summary):focus-visible,
+.motion-lab-gallery :is(button,input,select):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+@container(max-width: 455px) {
+  .motion-lab-head,
+  .motion-lab-topline {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .motion-lab-state { justify-self: start; max-width: 100%; }
+  .motion-lab-gallery-open { justify-self: stretch; }
+  .motion-lab-family > strong { grid-column: 1 / -1; }
+  .motion-lab-family { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .motion-lab-actions {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+  .motion-lab-actions > :first-child { grid-column: 1 / -1; margin-inline-end: 0; }
+}
+@container(max-width: 285px) {
+  .motion-lab-presets { grid-template-columns: minmax(0,1fr); }
+  .motion-lab-family { grid-template-columns: minmax(0,1fr); }
+  .motion-lab { gap: 10px; }
+}
+@media (max-width: 500px) {
+  .row.motion-lab-row { padding: 10px; }
+  .motion-lab-head h3 { font-size: 17px; }
+  .motion-lab-preview-stage { min-height: 84px; padding: 8px; gap: 5px; }
+  .motion-lab-specimen { padding: 6px 8px; }
+  .motion-lab-gallery { gap: 6px; }
+  .motion-lab-gallery-actions .btn { padding-inline: 4px; font-size: 12px; white-space: nowrap; overflow-wrap: normal; }
+  .motion-lab-gallery-actions [data-motion-preview-play] svg { display: none; }
+}
+@media (forced-colors: active) {
+  .motion-lab-state,
+  .motion-lab-preview-stage,
+  .motion-lab-specimen { border-color: ButtonText; }
+}
+
+
+/* Short desktop windows have little vertical room after the native chrome.
+   Put search and section navigation in one row rather than two fixed bars.
+   The same set-scroll host, route, section IDs and keyboard operations remain. */
+.settings .set-compact-nav { display: none; }
+@media (max-height: 430px) and (max-width: 560px) {
+  .settings .page-head > div:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .settings .page-head {
+    min-width: 0;
+    margin-bottom: 4px;
+  }
+  .settings .page-head .actions {
+    display: grid;
+    grid-template-columns: minmax(0,.88fr) minmax(0,1.12fr);
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+  }
+  .settings .set-search { min-width: 0; width: 100%; }
+  .settings .set-search input { height: 31px; min-width: 0; font-size: 13px; }
+  .settings .set-compact-nav {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    height: 31px;
+    padding: 0 7px;
+    font-size: 13px;
+    color: var(--ink);
+  }
+  .settings .set-layout {
+    grid-template-columns: minmax(0,1fr);
+    grid-template-rows: minmax(0,1fr);
+    gap: 0;
+  }
+  .settings .set-nav { display: none; }
+}

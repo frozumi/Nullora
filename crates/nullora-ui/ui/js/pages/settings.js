@@ -2,7 +2,7 @@ import { runsAtLogin, setRunAtLogin, setWindowSize, svc } from '../api.js';
 import { fx, MODES } from '../fx.js';
 import { t } from '../i18n.js';
 import { icon } from '../icons.js';
-import { copyHistory, customColor, loadPolicy, on, resetPrefs, savePolicy, saveProfilePolicy, setPref, setPrefs, store, verifyProfileBaseline } from '../store.js';
+import { copyHistory, customColor, loadPolicy, on, resetPrefs, savePolicy, saveProfilePolicy, setPref, setPrefs, setMotionLab, store, verifyProfileBaseline } from '../store.js';
 import { samePolicy } from '../policy-review.js';
 import { MAX_PROFILE_BYTES, buildProfileExport, describeProfileImport, parseProfileText, planProfileImport } from '../profile-transfer.js';
 import { showImportReview } from '../profile-import-dialog.js';
@@ -11,6 +11,7 @@ import { applyColors, applyPrefs, changeWindowSize, go, legalFooter, SIZES } fro
 import { openReport } from './report.js';
 import { parseProbeTargets } from '../probe-targets.js';
 import { fxPicker } from './fxpicker.js';
+import { motionLabView } from './motion-lab-view.js';
 import { startOnboarding } from './onboarding.js';
 import { configureWholePc } from './wholepc.js';
 
@@ -292,12 +293,14 @@ export function mount(root, { section } = {}) {
   let query = '';
   let picker = null;
   let pickerLang = '';
+  let lab = null;
+  let labLang = '';
   let disposed = false;
   let searchTimer = 0;
   let importing = false;
   root.innerHTML = `<div class="page-inner settings">
     <header class="page-head"><div><h1>${esc(t('nav.settings'))}</h1></div>
-      <div class="actions"><div class="search set-search">${icon('search')}<input type="search" placeholder="${esc(t('set.search'))}" aria-label="${esc(t('set.search'))}"></div></div></header>
+      <div class="actions"><div class="search set-search">${icon('search')}<input type="search" placeholder="${esc(t('set.search'))}" aria-label="${esc(t('set.search'))}"></div><select class="field set-compact-nav" aria-label="${esc(t('set.compactSection'))}"></select></div></header>
     <div class="set-layout">
       <nav class="set-nav" aria-label="${esc(t('nav.settings'))}"></nav>
       <div class="set-scroll" tabindex="0" aria-label="${esc(t('nav.settings'))}">
@@ -308,7 +311,12 @@ export function mount(root, { section } = {}) {
   const nav = root.querySelector('.set-nav');
   const body = root.querySelector('.set-body');
   const scroller = root.querySelector('.set-scroll');
-  const input = root.querySelector('input');
+  const input = root.querySelector('input[type=search]');
+  const compactNav = root.querySelector('.set-compact-nav');
+  const compactMedia = matchMedia('(max-height: 430px) and (max-width: 560px)');
+  const updateSearchPlaceholder = () => { input.placeholder = t(compactMedia.matches ? 'set.compactSearch' : 'set.search'); };
+  compactMedia.addEventListener('change', updateSearchPlaceholder);
+  updateSearchPlaceholder();
   const startup = el(`<button type="button" class="btn" id="run-at-login" disabled>${esc(t('set.startupEnable'))}</button>`);
   let startupEnabled = false;
   const setStartupButton = (enabled) => {
@@ -331,6 +339,8 @@ export function mount(root, { section } = {}) {
   let scrollFrame = 0;
 
   function markSection(id) {
+    compactNav.value = id || '';
+    compactNav.title = id ? t(`set.s.${id}`) : t('set.compactSection');
     if (activeSection === id && nav.querySelector('[aria-current="location"]')) return;
     activeSection = id;
     for (const item of nav.querySelectorAll('.set-nav-item')) {
@@ -338,7 +348,7 @@ export function mount(root, { section } = {}) {
       else item.removeAttribute('aria-current');
     }
     const active = nav.querySelector('[aria-current="location"]');
-    if (!active) return;
+    if (!active || compactMedia.matches) return;
     const menu = nav.getBoundingClientRect();
     const entry = active.getBoundingClientRect();
     if (entry.left < menu.left) nav.scrollLeft += entry.left - menu.left;
@@ -367,6 +377,7 @@ export function mount(root, { section } = {}) {
     markSection(id);
   }
 
+  compactNav.addEventListener('change', () => { if (compactNav.value) jump(compactNav.value); });
   scroller.addEventListener('scroll', () => {
     if (scrollFrame) return;
     scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; syncSection(); });
@@ -685,8 +696,23 @@ export function mount(root, { section } = {}) {
     return picker;
   }
 
+  function ensureLab() {
+    if (lab && labLang === store.prefs.lang) return lab;
+    lab?.destroy();
+    labLang = store.prefs.lang;
+    lab = motionLabView({ value: store.prefs.motionLab, baseMode: store.prefs.fxMode,
+      onApply: (config, options) => {
+        if (disposed || !setMotionLab(config, options)) return false;
+        applyPrefs({ rerender: false });
+        return { config: store.prefs.motionLab };
+      },
+    });
+    return lab;
+  }
+
   function build_() {
     if (disposed) return;
+    const labFocus = lab?.el.contains(document.activeElement) ? document.activeElement : null;
     const focusKey = body.contains(document.activeElement) ? document.activeElement.closest('.row')?.dataset.keys : null;
     const anchor = body.querySelector(`#set-${activeSection}`);
     const anchorOffset = anchor ? sectionOffset(anchor) : 0;
@@ -698,10 +724,19 @@ export function mount(root, { section } = {}) {
     for (const id of SECTIONS) {
       const sec = el(`<section class="group" id="set-${id}"><h2>${esc(t(`set.s.${id}`))}</h2>${t(`set.h.${id}`) !== `set.h.${id}` ? `<p class="hint">${esc(t(`set.h.${id}`))}</p>` : ''}<div class="rows"></div></section>`);
       const rows = sec.querySelector('.rows');
-      if (id === 'motion' && (!q || `${t('set.s.motion')} ${t('set.h.motion')}`.toLowerCase().includes(q))) {
-        const slot = el('<div class="row fxrow"></div>');
-        slot.append(ensurePicker().el);
-        rows.append(slot);
+      if (id === 'motion') {
+        const matchesMotion = !q || `${t('set.s.motion')} ${t('set.h.motion')}`.toLowerCase().includes(q);
+        const matchesLab = matchesMotion || `${t('motionLab.title')} ${t('motionLab.searchKeys')}`.toLowerCase().includes(q);
+        if (matchesLab) {
+          const slot = el('<div class="row motion-lab-row" data-keys="motionlab"></div>');
+          slot.append(ensureLab().el);
+          rows.append(slot);
+        } else lab?.stopPreview();
+        if (matchesMotion) {
+          const slot = el('<div class="row fxrow"></div>');
+          slot.append(ensurePicker().el);
+          rows.append(slot);
+        }
       }
       for (const r of sections[id] || []) {
         const lvl = Number(r.dataset.lvl);
@@ -732,9 +767,19 @@ export function mount(root, { section } = {}) {
     }
     body.replaceChildren(...frag);
     nav.replaceChildren(...shortcuts);
+    compactNav.replaceChildren(...shortcuts.map(button => {
+      const option = document.createElement('option');
+      option.value = button.dataset.id;
+      option.textContent = t(`set.compact.${button.dataset.id}`);
+      option.title = t(`set.s.${button.dataset.id}`);
+      return option;
+    }));
+    if (!shortcuts.length) compactNav.append(el(`<option value="">${esc(t('set.nothing'))}</option>`));
+    compactNav.disabled = !shortcuts.length;
     const restored = anchor && body.querySelector(`#${anchor.id}`);
     if (restored) scroller.scrollTop += sectionOffset(restored) - anchorOffset;
     syncSection();
+    if (labFocus?.isConnected) {labFocus.focus({ preventScroll: true });return;}
     if (!focusKey) return;
     const again = [...body.querySelectorAll('.row')].find((r) => r.dataset.keys === focusKey);
     again?.querySelector('button, select, input, [role="switch"]')?.focus({ preventScroll: true });
@@ -750,10 +795,14 @@ export function mount(root, { section } = {}) {
   build_();
   if (SECTIONS.includes(section)) requestAnimationFrame(() => jump(section));
   loadPolicy();
-  const signature = () => JSON.stringify([store.policy, { ...store.prefs, fxMode: 0 }]);
+  const signature = () => JSON.stringify([store.policy, { ...store.prefs, fxMode: 0, motionLab: 0 }]);
   let last = signature();
   const off = on((what) => {
     if (what !== 'policy' && what !== 'prefs') return;
+    if (what === 'prefs') {
+      lab?.update(store.prefs.motionLab, { baseMode: store.prefs.fxMode });
+      picker?.setValue?.(store.prefs.fxMode);
+    }
     const now = signature();
     if (now === last) return;
     last = now;
@@ -763,7 +812,9 @@ export function mount(root, { section } = {}) {
     disposed = true;
     clearTimeout(searchTimer);
     cancelAnimationFrame(scrollFrame);
+    compactMedia.removeEventListener('change', updateSearchPlaceholder);
     off();
     picker?.destroy();
+    lab?.destroy();
   };
 }
