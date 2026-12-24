@@ -1,3 +1,23 @@
+# Проверки локального кандидата 1.6.0 / Local candidate 1.6.0 checks
+
+24 декабря 2026 г. / December 24, 2026. Base source candidate `e82f0f1549806adc8ebc9cda3f5eef0a2b49c19b` (1.5.0). The previous candidate's successful GitHub CI does not establish this version's acceptance.
+
+## Source and isolated UI
+
+- 98/98 Node UI tests (including 18 real store module deferred-IPC cases, 15 policy review model cases, 6 onboarding scan cases and 9 diagnostic result cases), 6/6 Node setup tests. All 10 workspace package versions, lockfile, both Tauri config versions and version-dependent preview fixtures agree on 1.6.0. Rust formatting and Git diff whitespace checks passed.
+- Review: designer's actual CSS/dialog component isolated browser checks passed 24/24 states at EN/RU 100%/130%, light/dark, 380×320 to 1100×720. The latest compact-copy check passed 6/6. An independent screenshot review confirmed visible warnings, Cancel focus and reachable actions. No absolute configuration paths in the dialog.
+- Integrated Bubbles review fixture: three assertion paths passed (Enter cancels without a confirmed retry; explicit Apply sends one confirmed retry with the reviewed immutable draft; a synthetic changed service policy prevents retry and reloads). The browser cleanup stalled under host contention after all three assertions; the runner was stopped, so this is not a clean process-exit assertion. Exact fixture: `tests/preview-policy-review-functional.py`.
+- Onboarding: 7/7 isolated Edge paths passed (error, genuinely empty/unknown, stale generations, retry, skip, compact EN/RU and larger layout). Malformed and thrown scan responses do not appear as “no VPN”. A generic error is now returned by the native scanner on process/interface enumeration failure; this version's native Rust compile and actual OS enumeration were not run locally.
+- Diagnostics: 3/3 initial isolated Edge render/behavior scenarios and final compact RU130 overflow scenario passed; pure diagnostic tests cover missing, malformed, contradictory, optional and stale evidence. Latest 98-test Node suite passed after all changes. The repeat broad previous-browser suite was interrupted to release machine load from the concurrent 1.5.0 package; a full clean repeat remains pending.
+- No live native UI/IPC, Windows configuration changes, WFP filter changes, VPN disconnect, installation or internet probes in this version. Tests simulate service data and block external browser routes. No compare-and-set revision is added to the service protocol: the fresh policy re-read catches observed changes before confirmation, not an atomic guarantee against another concurrent controller. The previous service safety gate and existing explicit hold confirmations are preserved.
+
+## Статус
+
+98/98 Node приложения, 6/6 Node установщика, форматирование и diff-check пройдены; 24/24 визуальных сценария диалога + 6/6 финальных компактных, 7/7 сценариев мастера, 3/3 диагностики и отдельная компактная проверка. В реальном интерфейсе браузерного mock три сценария предпросмотра подтвердили отмену, один подтверждённый повтор и отказ при устаревших настройках; после assertions закрытие браузера задержалось, runner остановлен. Нативная Rust сборка актуального сканера, повтор полного браузерного набора, WebView2, установка и независимая VPN/WFP-приёмка пока не проверены. Результаты прежних версий ниже относятся только к их исходным сборкам.
+- Follow-up P0: previous false-active verdicts for pending policy, mismatching bubble/Whole PC scopes and missing status scope were reproduced. Shared verdict, cards, report and announcements now decline a green verdict until scope is consistent and settled; known actual alarms still remain alarms. Targeted verdict/report 14/14 and full Node 98/98 passed.
+
+---
+
 # Проверки локального кандидата 1.5.0 / Local candidate 1.5.0 checks
 
 24 декабря 2026 года / December 24, 2026. Windows x64, исходная база / baseline `aa1cba6` (1.4.1). Локальная неподписанная сборка, не опубликованный выпуск. / Local unsigned candidate, not a public release.

@@ -1,4 +1,5 @@
-import { localTunnels, scanSystem, svc } from '../api.js';
+import { scanSystem, svc } from '../api.js';
+import { diagnosticContext, diagnosticReport } from '../diagnostic-results.js';
 import { Stage } from '../stage.js';
 import { processes, programs, t } from '../i18n.js';
 import { icon } from '../icons.js';
@@ -8,8 +9,8 @@ import { go, legalFooter } from '../main.js';
 
 const GROUPS = [
   ['windows', ['windows', 'bfe', 'service', 'rights']],
-  ['network', ['vpnClients', 'systemProxy', 'tunnel', 'localTunnel', 'route', 'internet']],
-  ['protection', ['scope', 'rules', 'integrity', 'bubbles', 'coverage', 'vpnServers', 'state']],
+  ['network', ['vpnClients', 'happ', 'systemProxy', 'tunnel', 'localTunnel', 'route', 'internet']],
+  ['protection', ['scope', 'rules', 'integrity', 'bubbles', 'coverage', 'processCoverage', 'vpnServers', 'state']],
 ];
 let lastResult = null;
 let lastContext = null;
@@ -17,16 +18,7 @@ let lastResultAt = 0;
 let lastInvalidated = false;
 
 // Reuse a result only while the protection evidence it described is still current.
-function evidenceContext() {
-  const s = store.status;
-  return JSON.stringify([
-    store.offline, store.forbidden, store.pipe, s?.version, s?.state, s?.mode, s?.dryRun,
-    s?.tunnel?.alias, s?.tunnel?.luid, s?.lastCheck?.ok, s?.lastCheck?.viaTunnel,
-    s?.rules?.set, s?.rules?.filters, s?.rules?.verified, s?.rules?.coveredApps,
-    s?.canary?.leaked, Boolean(s?.lastFailure), s?.bubbleServers,
-    store.policy?.mode, store.policy?.bubbles, store.policyPending,
-  ]);
-}
+const evidenceContext = () => diagnosticContext(store);
 
 function invalidateCached() {
   if (!lastResult || lastContext === evidenceContext()) return false;
@@ -55,52 +47,39 @@ function recoveryStep(status, offline, forbidden, afterRelease) {
   return null;
 }
 
-function systemItems(data) {
-  if (!data?.windows) return [];
-  const { windows, bfe, vpn, systemProxy } = data;
-  const clients = vpn?.map((client) => client.name) || [];
-  return [
-    { id: 'windows', ok: windows.build ? windows.build >= 17763 : null, value: `${windows.product || 'Windows'} ${windows.version || ''}`.trim() },
-    { id: 'bfe', ok: bfe === 'running' ? true : bfe === 'stopped' ? false : null },
-    { id: 'vpnClients', ok: clients.length ? true : null, value: clients.join(', ') },
-    ...(systemProxy ? [{ id: 'systemProxy', ok: localTunnels(data)?.length === 1 ? true : false }] : []),
-  ];
-}
-
-function tunnelItem(system) {
-  const tunnels = localTunnels(system);
-  if (!tunnels) return null;
-  return { id: 'localTunnel', ok: tunnels.length === 1 ? true : tunnels.length ? null : false, value: tunnels.map((adapter) => adapter.alias).join(', ') };
-}
-
 const CHECK_REASONS = ['dns', 'route', 'tunnel', 'connection', 'response', 'timeout', 'target'];
 
 function describe(item) {
   const id = item.id;
   const v = item.value;
-  const kind = item.ok === true ? 'ok' : item.ok === null ? 'warn' : 'bad';
+  const kind = item.ok === true ? 'ok' : item.ok === false ? 'bad' : 'warn';
+  const reasons = {
+    missing:'ck.missing', invalid:'ck.invalid', dry:'ck.dry', disabled:'ev.check.disabled',
+    rulesUnverified:'ck.rules.unverified', routeUnconfirmed:'ck.internet.routeUnconfirmed',
+    noneLocalTunnel:'ck.localTunnel.none', emptyBubbles:'ck.bubbles.empty',
+  };
   let text;
-  if (id === 'service' && item.ok === true) text = t(item.dryRun ? 'ck.service.dry' : 'ck.service.ok', { v });
+  if (reasons[item.reason]) text = t(reasons[item.reason], { v });
   else if (id === 'service' && item.denied) text = t('ck.service.denied');
+  else if (id === 'service' && item.ok === true) text = t(item.dryRun ? 'ck.service.dry' : 'ck.service.ok', { v });
   else if (id === 'bubbles' && kind === 'ok') text = t('ck.bubbles.ok', { programs: programs(v.programs), processes: processes(v.processes) });
-  else if (id === 'state') text = kind === 'ok' ? t('ck.state.ok') : t('ck.state.bad', { v: t(`state.${v}.title`) });
-  else if ((id === 'route' || id === 'internet') && kind === 'warn') text = t('ev.check.disabled');
-  else if (id === 'route' && kind === 'bad' && ['tunnel', 'dns', 'target', 'timeout'].includes(item.reason)) {
-    text = t(`check.cause.${item.reason}`);
-  } else if (id === 'internet' && kind === 'bad' && CHECK_REASONS.includes(item.reason)) {
-    text = t(`check.cause.${item.reason}`);
-  } else {
+  else if (id === 'processCoverage' && kind !== 'warn') text = t(`ck.processCoverage.${kind}`, { covered:v.covered,total:v.total });
+  else if (id === 'state' && kind === 'ok') text = t('ck.state.ok');
+  else if (id === 'state' && kind === 'bad') text = t('ck.state.bad', { v: t(`state.${v}.title`) });
+  else if ((id === 'route' || id === 'internet') && kind === 'bad' && CHECK_REASONS.includes(item.reason)) text = t(`check.cause.${item.reason}`);
+  else if (kind === 'warn' && ['rights','route','internet','rules','state','service'].includes(id)) text = t('ck.unknown');
+  else {
     const listed = Array.isArray(v)
       ? v.join(', ') + (item.total > v.length ? t('check.moreApps', { n: item.total - v.length }) : '')
       : v;
     text = t(`ck.${id}.${kind}`, { v: listed });
   }
-  if (text.startsWith('ck.')) text = '';
-  const fix = kind === 'bad' && t(`ck.${id}.fix`) !== `ck.${id}.fix` ? t(`ck.${id}.fix`) : '';
-  const value = id === 'internet' && kind === 'ok' ? `${v} ${t('unit.ms')}` : id === 'tunnel' && v ? v : '';
+  if (text.startsWith('ck.')) text = t('ck.unknown');
+  const fixKey = 'ck.' + id + '.fix';
+  const fix = kind === 'bad' && !reasons[item.reason] && t(fixKey) !== fixKey ? t(fixKey) : '';
+  const value = id === 'internet' && kind === 'ok' ? `${v} ${t('unit.ms')}` : id === 'tunnel' && kind === 'ok' ? v : '';
   return { kind, text, fix, value };
 }
-
 function itemNode(item, i) {
   const d = describe(item);
   const node = el(`<div class="check-item ${d.kind}" style="animation-delay:${i * 70}ms">
@@ -118,7 +97,8 @@ export function mount(root, params = {}) {
     <div class="checks" hidden></div>
     <div class="page-footer"></div></div>`;
   root.querySelector('.page-footer').append(legalFooter());
-  const orb = new Stage(root.querySelector('.verdict .orb'), { variant: 'mini' });
+  const summary = root.querySelector('.verdict');
+  const orb = new Stage(summary.querySelector('.orb'), { variant: 'mini' });
   const title = root.querySelector('.verdict h2');
   const lead = root.querySelector('.verdict p');
   const button = root.querySelector('.verdict .btn');
@@ -128,6 +108,8 @@ export function mount(root, params = {}) {
   const nextButton = guidance.querySelector('button');
   let next;
   let running = false;
+  let runContext = null;
+  let contextChangedDuringRun = false;
   invalidateCached();
   let hasResult = Boolean(lastResult);
   const updateGuidance = () => {
@@ -143,6 +125,7 @@ export function mount(root, params = {}) {
     hasResult = false;
     list.hidden = true;
     list.replaceChildren();
+    summary.dataset.diagnosticState = stale ? 'stale' : 'idle';
     title.textContent = t('check.idle');
     lead.textContent = t(stale ? 'check.stale' : 'check.full.ready');
     orb.set({ id: 'setup' });
@@ -152,20 +135,22 @@ export function mount(root, params = {}) {
 
   const off = on((what) => {
     if (what !== 'status' && what !== 'policy') return;
+    if (running && runContext !== evidenceContext()) contextChangedDuringRun = true;
     if (invalidateCached() && !running) idle(true);
     else updateGuidance();
   });
 
-  const show = (items, local = false, checkedAt = Date.now()) => {
-    const groups = GROUPS.map(([key, ids]) => ({ key, items: ids.map((id) => items.find((item) => item.id === id)).filter(Boolean) }));
-    const kinds = groups.flatMap((group) => group.items.map((item) => describe(item).kind));
-    const bad = kinds.filter((k) => k === 'bad').length;
-    const warn = kinds.filter((k) => k === 'warn').length;
-    title.textContent = t(local ? 'check.localTitle' : bad ? 'check.problems' : warn ? 'check.notes' : 'check.allGood');
-    const resultText = local ? t('check.localLead') : t('check.full.result', { count: kinds.length, needs: bad + warn });
+  const show = (report, checkedAt = Date.now()) => {
+    const groups = GROUPS.map(([key, ids]) => ({ key, items: ids.map(id=>report.items.find(item=>item.id===id)).filter(Boolean) }));
+    const titles = { local:'check.localTitle', incomplete:'check.incompleteTitle', dry:'check.dryTitle', problems:'check.problems', notes:'check.notes', good:'check.allGood' };
+    const leads = { local:'check.localLead', incomplete:'check.incompleteLead', dry:'check.dryLead' };
+    const scenes = { local:'partial', incomplete:'partial', dry:'dry', problems:'error', notes:'partial', good:'active' };
+    summary.dataset.diagnosticState = report.kind;
+    title.textContent = t(titles[report.kind]);
+    const resultText = t(leads[report.kind] || 'check.snapshotLead') + ' ' + t('check.summary', report.counts);
     const when = new Date(checkedAt).toLocaleString(store.prefs.lang === 'ru' ? 'ru-RU' : 'en-US', { dateStyle: 'short', timeStyle: 'short' });
     lead.textContent = resultText + ' · ' + t('check.testTime', { when });
-    orb.set({ id: local ? 'partial' : bad ? 'error' : warn ? 'partial' : 'active' });
+    orb.set({ id: scenes[report.kind] });
     list.hidden = false;
     list.replaceChildren(...groups.filter((group) => group.items.length).map(({ key, items }) => {
       const section = el(`<section class="check-group"><h2>${esc(t(`check.group.${key}`))}</h2><div class="rows"></div></section>`);
@@ -180,7 +165,10 @@ export function mount(root, params = {}) {
   const runAll = async () => {
     if (running) return;
     running = true;
-    const startingContext = evidenceContext();
+    const focused = document.activeElement === button;
+    summary.dataset.diagnosticState = 'checking';
+    runContext = evidenceContext();
+    contextChangedDuringRun = false;
     hasResult = false;
     button.disabled = true;
     guidance.hidden = true;
@@ -197,40 +185,37 @@ export function mount(root, params = {}) {
     ]);
     if (!title.isConnected) return;
     running = false;
-    if (Array.isArray(diagnosis.items) && startingContext !== evidenceContext()) {
+    if (contextChangedDuringRun || runContext !== evidenceContext()) {
       lastResult = null;
       lastContext = null;
       lastInvalidated = true;
       idle(true);
-    } else if (Array.isArray(diagnosis.items)) {
-      const local = tunnelItem(system);
-      lastResult = [...systemItems(system), ...diagnosis.items,
-        ...(local?.ok === null ? [local] : [])];
-      lastContext = evidenceContext();
-      lastResultAt = Date.now();
-      lastInvalidated = false;
-      show(lastResult, false, lastResultAt);
     } else if (diagnosis.error === 'busy:checks') {
-      if (lastResult) show(lastResult, false, lastResultAt);
-      else list.hidden = true;
+      lastResult = null;
+      lastContext = null;
+      lastInvalidated = false;
+      hasResult = false;
+      list.hidden = true;
+      list.replaceChildren();
+      summary.dataset.diagnosticState = 'busy';
       title.textContent = t('check.full.busy');
       lead.textContent = t('check.full.retry');
       orb.set({ id: 'checking' });
     } else {
-      lastResult = null;
-      lastContext = null;
+      lastResult = diagnosticReport({ items:diagnosis.items, system, snapshot:store, error:diagnosis.error });
+      lastContext = evidenceContext();
+      lastResultAt = Date.now();
       lastInvalidated = false;
-      const tunnel = tunnelItem(system);
-      const denied = diagnosis.error === 'access denied: Windows account';
-      show([...systemItems(system), { id: 'service', ok: false, denied }, ...(tunnel ? [tunnel] : [])], true);
+      show(lastResult, lastResultAt);
     }
     button.disabled = false;
+    if (focused && document.activeElement === document.body) button.focus({ preventScroll:true });
     refresh();
   };
 
   button.addEventListener('click', runAll);
   if (params.autorun) runAll();
-  else if (lastResult) show(lastResult, false, lastResultAt);
+  else if (lastResult) show(lastResult, lastResultAt);
   else idle(lastInvalidated);
   return () => {
     off();

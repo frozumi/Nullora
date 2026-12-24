@@ -1,5 +1,17 @@
 # Изменения
 
+## 1.6.0 — локальный кандидат
+
+### Что изменится
+- В существующем подтверждении ослабления правил появился предпросмотр изменения выбранных приложений, режима и групп. Уже выбранные в другом пузыре приложения выделяются отдельно; неоднозначные пути не выдаются за доказанный охват защиты. Предпросмотр не заменяет проверку службы и не отменяет удержание кнопки закрытия программ.
+- Отмена или Escape оставляют политику без подтверждённого повторного запроса. Перед подтверждённым повтором сравнивается свежий снимок настроек; при обнаруженной смене требуется повторная проверка. Нативный протокол службы не изменён.
+
+### Надёжность интерфейса
+- Пока изменения применяются или режим политики не совпадает с текущим статусом службы, общий индикатор, карточки и отчёт не показывают подтверждённую защиту. Реальные тревоги сохраняются.
+- Только актуальные ответы статуса и чтения профиля могут заменить отображаемый снимок; старые ответы не восстанавливают данные после отказа в доступе.
+- Диагностика различает отсутствующие, неизвестные и необязательные результаты. Пустой и неполный ответ не считается успешной проверкой; изменение значимых данных делает прежний результат устаревшим.
+- Мастер настройки различает сканирование, ошибку и пустой ответ, позволяет повторить проверку или продолжить без неё, игнорирует запоздалый результат после ухода с шага. Ошибка чтения процессов или интерфейсов больше не превращается в «ничего не найдено».
+
 ## 1.5.0 — локальный кандидат
 
 **Новый центр обновлений, более точная диагностика и удобный журнал событий.**
@@ -141,6 +153,18 @@
 ---
 
 # Changes
+
+## 1.6.0 — local candidate
+
+### Review before applying
+- The existing protection-weakening confirmation now previews selected application, scope and group changes. Apps retained in other bubbles are shown separately; ambiguous executable selectors are not presented as confirmed rule coverage. The advisory review neither replaces the service gate nor changes the hold-to-confirm behavior when enabling program closing.
+- Cancel or Escape sends no confirmed retry. Before retry, a fresh policy snapshot is checked; an observed change requires a new review. The native service protocol is unchanged.
+
+### Interface reliability
+- While a policy is being applied or the requested and reported modes differ, the shared verdict, cards and report do not present protection as confirmed. Actual alarms remain visible.
+- Only current status and policy reads can replace the displayed snapshot; stale responses cannot restore data after an access denial.
+- Diagnostics distinguish missing, unknown and optional observations. An empty or incomplete reply is not a successful check; relevant changes invalidate cached evidence.
+- Onboarding distinguishes scanning, failure and a genuine empty response, supports retry or continuing without a scan, and drops late responses after leaving the step. Process/interface enumeration errors are not disguised as “nothing found”.
 
 ## 1.5.0 — local candidate
 

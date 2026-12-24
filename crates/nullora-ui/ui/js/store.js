@@ -1,6 +1,8 @@
 import { historyText } from './report-text.js';
 import { holdDuration } from './hold.js';
 import { svc } from './api.js';
+import { policyReview, samePolicy } from './policy-review.js';
+import { showPolicyReview } from './policy-review-dialog.js';
 import { t } from './i18n.js';
 import { copyText, dialog, toast } from './ui.js';
 
@@ -99,38 +101,95 @@ function withTimeout(promise, ms) {
   });
 }
 
+// A local request epoch works with older services that expose no monotonic
+// revision. Newer status reads/commands, connection changes, and writes fence
+// results that were started before them. Do not compare journal IDs as state IDs.
+let statusEpoch = 0;
+let policyEpoch = 0;
+let connectionEpoch = 0;
+let requestSerial = 0;
+let connectionEvidence = 0;
+let savingPolicy = false;
+let reloadPolicy = false;
+let policyPipe = null;
+
+const denied = error => String(error).includes('access denied:');
+const startStatus = () => ({ epoch: ++statusEpoch, connection: connectionEpoch, serial: ++requestSerial });
+const currentStatus = stamp => stamp.epoch === statusEpoch && stamp.connection === connectionEpoch
+  && stamp.serial >= connectionEvidence;
+const differentPipe = reply => Boolean((store.pipe || policyPipe) && reply?.pipe && (store.pipe || policyPipe) !== reply.pipe);
+const policyData = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
+
+function connectionFailed(error, serial) {
+  if (serial < connectionEvidence) return;
+  connectionEvidence = serial;
+  const forbidden = denied(error);
+  const changed = !store.offline || store.forbidden !== forbidden;
+  statusEpoch++;
+  policyEpoch++;
+  connectionEpoch++;
+  logRevision++;
+  reloadPolicy = true;
+  store.offline = true;
+  store.forbidden = forbidden;
+  if (forbidden && changed) {
+    policyPipe = null;
+    store.status = null;
+    store.policy = null;
+    store.policyPending = false;
+    resetLog();
+    emit('policy');
+  }
+  if (changed) emit('status');
+}
+
+function acceptStatus(reply, stamp) {
+  if (!currentStatus(stamp)) return false;
+  connectionEvidence = stamp.serial;
+  let policyChanged = false;
+  if (differentPipe(reply)) {
+    // Switching between the dry and native service invalidates all data from
+    // the previous pipe, including any outstanding read/confirmation.
+    statusEpoch++;
+    policyEpoch++;
+    connectionEpoch++;
+    reloadPolicy = true;
+    policyPipe = null;
+    store.policy = null;
+    store.policyPending = false;
+    resetLog(reply.data.logClearedAt ?? 0);
+    policyChanged = true;
+  }
+  store.status = reply.data;
+  if (reply.pipe != null) store.pipe = reply.pipe;
+  store.offline = false;
+  store.forbidden = false;
+  if (store.policyPending && !reply.data.busy && !savingPolicy) {
+    store.policyPending = false;
+    policyEpoch++;
+    reloadPolicy = true;
+    policyChanged = true;
+  }
+  emit('status');
+  if (policyChanged) emit('policy');
+  const clearedAt = reply.data.logClearedAt ?? 0;
+  if (clearedAt !== logClearedAt || reply.data.lastLogId < store.lastLogId) resetLog(clearedAt);
+  if (reply.data.lastLogId > store.lastLogId) pullLog(reply.data.lastLogId);
+  return true;
+}
+
 export async function refresh() {
+  const stamp = startStatus();
   let reply;
   try {
     reply = await withTimeout(svc({ cmd: 'status' }), STATUS_TIMEOUT_MS);
     if (!reply?.data?.state) throw new Error('empty status');
   } catch (error) {
-    const forbidden = String(error).includes('access denied:');
-    if (!store.offline || store.forbidden !== forbidden) {
-      store.offline = true;
-      store.forbidden = forbidden;
-      if (forbidden) {
-        store.status = null;
-        store.policy = null;
-        resetLog();
-        emit('policy');
-      }
-      emit('status');
-    }
+    if (currentStatus(stamp)) connectionFailed(error, stamp.serial);
     return;
   }
-  store.status = reply.data;
-  store.pipe = reply.pipe;
-  store.offline = false;
-  store.forbidden = false;
-  emit('status');
-  const clearedAt = reply.data.logClearedAt ?? 0;
-  if (clearedAt !== logClearedAt || reply.data.lastLogId < store.lastLogId) resetLog(clearedAt);
-  if (reply.data.lastLogId > store.lastLogId) pullLog(reply.data.lastLogId);
-  if (store.policyPending && !reply.data.busy) {
-    store.policyPending = false;
-    await loadPolicy();
-  }
+  if (!acceptStatus(reply, stamp)) return;
+  if (reloadPolicy && !savingPolicy && !store.policyPending) await loadPolicy();
 }
 
 async function pullLog(latest) {
@@ -152,11 +211,32 @@ async function pullLog(latest) {
 }
 
 export async function loadPolicy() {
+  // A staged candidate must not be replaced by an old policyGet. The first
+  // accepted idle status after the pending command triggers a new read instead.
+  if (savingPolicy || store.policyPending || store.forbidden) return store.policy;
+  const epoch = ++policyEpoch;
+  const connection = connectionEpoch;
+  const serial = ++requestSerial;
+  const current = () => epoch === policyEpoch && connection === connectionEpoch && !savingPolicy
+    && !store.policyPending && !store.forbidden;
   try {
-    store.policy = (await svc({ cmd: 'policyGet' })).data;
+    const reply = await withTimeout(svc({ cmd: 'policyGet' }), STATUS_TIMEOUT_MS);
+    if (!current()) return store.policy;
+    if (differentPipe(reply) || !policyData(reply?.data)) {
+      reloadPolicy = true;
+      return store.policy;
+    }
+    store.policy = reply.data;
+    policyPipe = reply.pipe ?? store.pipe ?? policyPipe;
+    reloadPolicy = false;
     emit('policy');
-  } catch {
-    store.policy = null;
+  } catch (error) {
+    if (current()) {
+      // A routine failed read does not destroy the last confirmed settings.
+      // An authoritative access denial clears all protected state.
+      if (denied(error)) connectionFailed(error, serial);
+      else reloadPolicy = true;
+    }
   }
   return store.policy;
 }
@@ -178,15 +258,27 @@ function explain(error) {
   return text;
 }
 
+const STATUS_COMMANDS = new Set([
+  'status', 'pause', 'resume', 'protectNow', 'check', 'lockdown', 'unlock',
+  'release', 'emergencyRelease', 'setupDone', 'portal', 'portalEnd',
+]);
+
 export async function command(req) {
+  const stamp = STATUS_COMMANDS.has(req.cmd) ? startStatus() : null;
+  const serial = stamp?.serial ?? ++requestSerial;
+  const connection = connectionEpoch;
   try {
     const r = await svc(req);
-    if (r.data && r.data.state) {
-      store.status = r.data;
-      emit('status');
+    if (stamp && r.data?.state && acceptStatus(r, stamp)) {
+      if (reloadPolicy && !savingPolicy && !store.policyPending) await loadPolicy();
+    } else if (stamp && connection === connectionEpoch && !store.forbidden) {
+      // A later poll may have run before the command finished. Re-read; never
+      // let this superseded acknowledgement overwrite its status snapshot.
+      await refresh();
     }
     return r.data;
   } catch (e) {
+    if (connection === connectionEpoch && denied(e)) connectionFailed(e, serial);
     toast(explain(e), 'alarm');
     return null;
   }
@@ -211,53 +303,124 @@ export async function copyHistory(entries, button) {
 }
 
 export async function savePolicy(next, { quiet = false, confirmed = false } = {}) {
-  const enableClosing = next.bubbleAction === 'kill' && store.policy?.bubbleAction !== 'kill';
-  if (enableClosing) {
-    const accepted = await dialog({
-      title: t('set.action.confirmTitle'),
-      lead: t('set.action.confirmLead'),
-      actions: [
-        { label: t('home.recovery.cancel'), value: false },
-        { label: t('set.action.confirmHold'), value: true, kind: 'solid', hold: holdDuration(store.policy?.holdMs) },
-      ],
-    });
-    if (!accepted) return false;
+  if (savingPolicy || store.policyPending) {
+    toast(t('err.busy'), 'alarm');
+    return false;
   }
-  const send = (confirm) => svc({
-    cmd: 'policySet', policy: next, confirm, ...(enableClosing ? { confirmClose: true } : {}),
-  });
-  let reply;
+  if (store.offline || store.forbidden || !policyData(next)) {
+    toast(t(store.forbidden ? 'security.accessText' : 'err.offline'), 'alarm');
+    return false;
+  }
+
+  const baseline = store.policy == null ? null : structuredClone(store.policy);
+  next = structuredClone(next);
+  savingPolicy = true;
+  policyEpoch++;
+  const connection = connectionEpoch;
+  const unchangedConnection = () => connection === connectionEpoch && !store.offline && !store.forbidden;
+  let reloadAfter = false;
+  let applied = false;
+  let stamp;
   try {
-    reply = await send(confirmed);
-  } catch (e) {
-    const wholePc = String(e).includes('whole PC protection needs confirmation');
-    if (!wholePc && !String(e).includes('weakens protection')) {
-      if (String(e).includes('bubble:close-confirmation-required')) await loadPolicy();
-      toast(explain(e), 'alarm');
+    const enableClosing = next.bubbleAction === 'kill' && baseline?.bubbleAction !== 'kill';
+    if (enableClosing) {
+      const accepted = await dialog({
+        title: t('set.action.confirmTitle'),
+        lead: t('set.action.confirmLead'),
+        actions: [
+          { label: t('home.recovery.cancel'), value: false },
+          { label: t('set.action.confirmHold'), value: true, kind: 'solid', hold: holdDuration(baseline?.holdMs) },
+        ],
+      });
+      if (!accepted) return false;
+    }
+    const send = async (confirm) => {
+      if (!unchangedConnection()) throw new Error('policy session changed');
+      stamp = startStatus();
+      try {
+        return await svc({
+          cmd: 'policySet', policy: next, confirm, ...(enableClosing ? { confirmClose: true } : {}),
+        });
+      } catch (error) {
+        if (unchangedConnection() && denied(error)) connectionFailed(error, stamp.serial);
+        throw error;
+      }
+    };
+    let reply;
+    try {
+      reply = await send(confirmed);
+    } catch (e) {
+      const wholePc = String(e).includes('whole PC protection needs confirmation');
+      if (!wholePc && !String(e).includes('weakens protection')) {
+        reloadAfter = String(e).includes('bubble:close-confirmation-required') || String(e).includes('policy session changed');
+        toast(explain(e), 'alarm');
+        return false;
+      }
+      // The service itself refused the unconfirmed mutation. Show a review of
+      // exactly this immutable draft; never infer or grant confirmation here.
+      const currentBaseline = () => unchangedConnection() && samePolicy(baseline, store.policy);
+      const stale = () => {
+        reloadAfter = true;
+        toast(t('review.stale'), 'warn');
+        return false;
+      };
+      if (!currentBaseline()) return stale();
+      const review = policyReview(baseline, next);
+      const ok = review ? await showPolicyReview(review) : await dialog({
+        title: t(wholePc ? 'set.scopeWhole' : 'bubbles.weakTitle'),
+        lead: t(wholePc ? 'set.scopeWarning' : 'bubbles.weakText'),
+        actions: [
+          { label: t('ob.back'), value: false, initialFocus: true },
+          { label: t('set.save'), value: true, kind: 'solid' },
+        ],
+      });
+      if (!ok) return false;
+      if (!currentBaseline()) return stale();
+      // This explicit read is intentionally not loadPolicy(): a dialog is
+      // holding one immutable baseline, and must not silently replace it.
+      // Older services have no compare-and-set revision; a concurrent change
+      // observed before retry requires another review, not an automatic retry.
+      const serial = ++requestSerial;
+      try {
+        const fresh = await withTimeout(svc({ cmd: 'policyGet' }), STATUS_TIMEOUT_MS);
+        if (!currentBaseline() || differentPipe(fresh) || !samePolicy(baseline, fresh?.data)) return stale();
+      } catch (error) {
+        if (unchangedConnection() && denied(error)) connectionFailed(error, serial);
+        return stale();
+      }
+      try {
+        reply = await send(true);
+      } catch (e2) {
+        toast(explain(e2), 'alarm');
+        return false;
+      }
+    }
+    if (!unchangedConnection() || differentPipe(reply) || (reply?.data !== true && !policyData(reply?.data))) {
+      if (unchangedConnection()) reloadAfter = true;
       return false;
     }
-    const ok = await dialog({
-      title: t(wholePc ? 'set.scopeWhole' : 'bubbles.weakTitle'),
-      lead: t(wholePc ? 'set.scopeWarning' : 'bubbles.weakText'),
-      actions: [
-        { label: t('ob.back'), value: false },
-        { label: t('set.save'), value: true, kind: 'solid' },
-      ],
-    });
-    if (!ok) return false;
-    try {
-      reply = await send(true);
-    } catch (e2) {
-      toast(explain(e2), 'alarm');
-      return false;
+
+    store.policyPending = Boolean(reply.data.busy);
+    store.policy = next;
+    policyPipe = reply.pipe ?? store.pipe ?? policyPipe;
+    policyEpoch++;
+    // Use this acknowledgement only if a newer status request did not supersede it.
+    if (reply.data.state) acceptStatus(reply, stamp);
+    statusEpoch++;
+    reloadPolicy = !store.policyPending;
+    emit('policy');
+    if (!quiet) toast(t(store.policyPending ? 'set.scopeApplying' : 'bubbles.saved'), 'ok');
+    applied = true;
+  } finally {
+    savingPolicy = false;
+    if (reloadAfter) {
+      reloadPolicy = true;
+      await refresh();
     }
   }
-  store.policyPending = Boolean(reply?.data?.busy);
-  store.policy = next;
-  emit('policy');
-  if (!quiet) toast(t(store.policyPending ? 'set.scopeApplying' : 'bubbles.saved'), 'ok');
+  if (!applied) return false;
   await refresh();
-  return true;
+  return connection === connectionEpoch && !store.forbidden;
 }
 
 export function bubbleProcesses(id) {
