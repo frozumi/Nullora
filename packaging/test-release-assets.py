@@ -168,6 +168,7 @@ class FlatHelpTests(unittest.TestCase):
             self.assertTrue((out / "NLR-HELP-APP_ICONS.md").is_file())
             self.assertTrue((out / "NLR-HELP-FONTS.md").is_file())
             self.assertTrue((out / "NLR-HELP-BUBBLE_ORGANIZER.md").is_file())
+            self.assertTrue((out / "NLR-HELP-PROCESS_INSPECTOR.md").is_file())
             self.assertIn("NLR-HELP-APP_ICONS.md", (out / "NLR-HELP-TEST_RESULTS.md").read_text(encoding="utf-8"))
             self.assertTrue((source / ".gitattributes").is_file())
 
