@@ -40,9 +40,46 @@ export function onTrayProblem(listener) {
   if (T) T.event.listen('tray-problem', ({ payload }) => listener(payload)).catch(() => {});
 }
 
+const candidateLimit = 40;
+const pathBatchLimit = 50;
+const presence = new Set(['found','missing','denied','unsupported','unknown']);
+const safeReasons = new Set(['notFound','permissionDenied','notFile','metadataUnavailable','pathShape',
+  'nonFixedDrive','driveUnknown','reparse','metadataOnly','budget']);
+const searchError = () => ({status:'error',items:[],incomplete:true,truncated:false});
+const invalidSearch = () => ({status:'invalid',items:[],incomplete:true,truncated:false});
+const unknownPath = () => ({status:'unknown',reason:'metadataUnavailable'});
+const validQuery = query => typeof query === 'string' && query.length <= 200 &&
+  Array.from(query.trim()).length >= 2 && Array.from(query.trim()).length <= 100 &&
+  /[\p{L}\p{N}]/u.test(query.trim()) &&
+  !/[\x00-\x1f\x7f-\x9f\uD800-\uDFFF\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufffd\\/:%*?"<>|]/u.test(query);
+
+function normalizePathResult(result) {
+  if (!presence.has(result?.status)) return unknownPath();
+  return {status:result.status,...(safeReasons.has(result.reason)?{reason:result.reason}:{})};
+}
+
+export async function repairCandidates(query) {
+  if (!validQuery(query)) return invalidSearch();
+  try {
+    let reply = T ? await T.core.invoke('discover', {query:query.trim()}) : await (await preview()).discover(query.trim());
+    // Old synthetic test fixtures can return their list directly. Native IPC
+    // must return the explicit completion/partial envelope.
+    if (!T && Array.isArray(reply)) reply = {status:'ok',items:reply,incomplete:false,truncated:false};
+    if (!['ok','error','invalid'].includes(reply?.status) || !Array.isArray(reply.items) ||
+        typeof reply.incomplete !== 'boolean' || typeof reply.truncated !== 'boolean') return searchError();
+    if (reply.status !== 'ok') return reply.status === 'invalid' ? invalidSearch() : searchError();
+    const truncated = reply.truncated || reply.items.length > candidateLimit;
+    return {status:'ok',items:reply.items.slice(0,candidateLimit),incomplete:reply.incomplete || truncated,truncated};
+  } catch {
+    return searchError();
+  }
+}
+export const searchApps = repairCandidates;
+
+// Compatibility for catalog consumers. New flows must retain incomplete/error
+// rather than equating a partial result with absence.
 export async function discover(query) {
-  if (!T) return (await preview()).discover(query);
-  return T.core.invoke('discover', { query });
+  return (await repairCandidates(query)).items;
 }
 
 export async function scanSystem() {
@@ -66,14 +103,37 @@ export async function runningApps() {
   return T.core.invoke('running_apps');
 }
 
-export async function inspectApp(path) {
-  if (!T) return (await preview()).inspect(path);
-  return T.core.invoke('inspect_app', { path });
+export async function checkAppPath(path) {
+  if (typeof path !== 'string' || path.length > 260) return {status:'unsupported',reason:'pathShape'};
+  try {
+    const reply = T ? await T.core.invoke('check_app_path',{path}) : await (await preview()).inspect(path);
+    return normalizePathResult(reply);
+  } catch { return unknownPath(); }
 }
 
-export async function appIconBytes(path) {
-  if (!T) return null;
-  return T.core.invoke('app_icon', { path }).catch(() => null);
+export async function checkAppPaths(paths) {
+  if (!Array.isArray(paths) || !paths.length || paths.length > pathBatchLimit ||
+      !paths.every(path=>typeof path==='string')) return {status:'invalid',results:[]};
+  try {
+    const reply = T ? await T.core.invoke('check_app_paths',{paths}) :
+      {status:'ok',results:await Promise.all(paths.map(checkAppPath))};
+    if (reply?.status!=='ok' || !Array.isArray(reply.results) || reply.results.length!==paths.length)
+      return {status:'error',results:[]};
+    return {status:'ok',results:reply.results.map(normalizePathResult)};
+  } catch { return {status:'error',results:[]}; }
+}
+
+// Deprecated display compatibility. This does not inspect signatures,
+// contents, embedded resources or version information. Unknown is not absent.
+export async function inspectApp(path) {
+  const result=await checkAppPath(path);
+  return {...result,valid:result.status!=='unsupported',
+    exists:result.status==='found'?true:result.status==='missing'?false:null};
+}
+
+export async function appIconBytes(_path) {
+  // Rendering a candidate must never inspect or extract from an arbitrary file.
+  return null;
 }
 
 export function exitApp() {

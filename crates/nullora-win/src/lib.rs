@@ -11,6 +11,8 @@ pub mod icon;
 #[cfg(windows)]
 pub mod identity;
 #[cfg(windows)]
+pub mod local_path;
+#[cfg(windows)]
 pub mod net;
 #[cfg(windows)]
 pub mod pipe;

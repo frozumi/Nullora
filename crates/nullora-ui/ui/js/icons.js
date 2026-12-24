@@ -1,4 +1,4 @@
-import { appIconBytes } from './api.js';
+import { appAvatarAsset } from './app-avatar.js';
 
 const PATHS = {
   home: '<path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/>',
@@ -42,19 +42,11 @@ export function icon(name, cls = '') {
   return `<svg class="${cls}" viewBox="${vb}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name] || ''}</svg>`;
 }
 
-const urls = new Map();
-
-export function iconUrl(path) {
-  if (!path || !/\.exe$/i.test(path) || !/[\\/]/.test(path)) return Promise.resolve(null);
-  if (!urls.has(path)) {
-    urls.set(
-      path,
-      appIconBytes(path)
-        .then((buf) => (buf ? URL.createObjectURL(new Blob([buf], { type: 'image/png' })) : null))
-        .catch(() => null),
-    );
-  }
-  return urls.get(path);
+// Display-only orbit/legacy icon lookup uses the same fixed local SVG set as
+// Bubble rows. No executable access, remote URL or path-to-URL conversion.
+export function iconUrl(path, name = '') {
+  const asset = appAvatarAsset(name, path);
+  return Promise.resolve(asset ? `app-icons/${asset}` : null);
 }
 
 export const letterOf = (name) => (String(name || '?').trim()[0] || '?').toUpperCase();
@@ -64,7 +56,7 @@ export function appIcon(name, path, size = '') {
   span.className = `app-icon ${size}`;
   span.textContent = letterOf(name);
   span.title = name || '';
-  iconUrl(path).then((url) => {
+  iconUrl(path, name).then((url) => {
     if (!url) return;
     const img = new Image();
     img.alt = '';

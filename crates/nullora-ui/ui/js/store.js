@@ -2,6 +2,7 @@ import { historyText } from './report-text.js';
 import { holdDuration } from './hold.js';
 import { svc } from './api.js';
 import { policyReview, samePolicy } from './policy-review.js';
+import { classifySelector, selectorRelation } from './selector-plan.js';
 import { showPolicyReview } from './policy-review-dialog.js';
 import { t } from './i18n.js';
 import { copyText, dialog, toast } from './ui.js';
@@ -363,8 +364,8 @@ export async function verifyProfileBaseline(baseline, isCurrent) {
   }
 }
 
-export async function saveProfilePolicy(next, { baseline, isCurrent }) {
-  const guard = { baseline: structuredClone(baseline), isCurrent, outcome: 'notApplied' };
+export async function saveProfilePolicy(next, { baseline, isCurrent, verifyCandidate = null }) {
+  const guard = { baseline: structuredClone(baseline), isCurrent, verifyCandidate, outcome: 'notApplied' };
   const draft = structuredClone(next);
   const accepted = await savePolicy(draft, { quiet: true, profileImport: guard });
   if (guard.outcome !== 'notApplied') return guard.outcome;
@@ -411,6 +412,27 @@ export async function savePolicy(next, { quiet = false, confirmed = false, profi
   let stamp;
   const importCurrent = () => !profileImport ||
     profileGuardState(profileImport.baseline, profileImport.isCurrent) === 'applied';
+  // Optional repair preflight: validate only the explicitly selected candidate.
+  // A file check is advisory (not a CAS or a guarantee of application identity).
+  // Run it before the fresh policy read so a delayed check cannot bypass the
+  // original baseline review. Run it again after a service-requested confirm.
+  const candidateCurrent = async () => {
+    if (!profileImport?.verifyCandidate) return true;
+    if (!unchangedConnection() || !importCurrent()) {
+      outcome('stale');
+      return false;
+    }
+    let present = false;
+    try {
+      present = await withTimeout(Promise.resolve().then(() => profileImport.verifyCandidate()), STATUS_TIMEOUT_MS) === true;
+    } catch { /* a failed or timed out check is not positive evidence */ }
+    if (!unchangedConnection() || !importCurrent()) {
+      outcome('stale');
+      return false;
+    }
+    if (!present) outcome('candidateChanged');
+    return present;
+  };
   try {
     const enableClosing = next.bubbleAction === 'kill' && baseline?.bubbleAction !== 'kill';
     if (enableClosing) {
@@ -425,6 +447,7 @@ export async function savePolicy(next, { quiet = false, confirmed = false, profi
       if (!accepted) return false;
     }
     if (profileImport) {
+      if (profileImport?.verifyCandidate && !await candidateCurrent()) return false;
       const preflight = await readProfileBaseline(profileImport.baseline, profileImport.isCurrent, connection);
       if (preflight !== 'applied') {
         outcome(preflight);
@@ -477,6 +500,8 @@ export async function savePolicy(next, { quiet = false, confirmed = false, profi
         ],
       });
       if (!ok) return false;
+      if (!currentBaseline()) return stale();
+      if (profileImport?.verifyCandidate && !await candidateCurrent()) return false;
       if (!currentBaseline()) return stale();
       // This explicit read is intentionally not loadPolicy(): a dialog is
       // holding one immutable baseline, and must not silently replace it.
@@ -535,11 +560,23 @@ export function bubbleProcesses(id) {
   return (store.status?.bubble?.processes || []).filter((p) => p.bubble === id);
 }
 
+// Decorative path hints must not select the first installation of a broad
+// name. They neither establish identity nor alter any configured selector.
 export function knownPath(exe) {
-  const name = String(exe || '').toLowerCase();
+  const selector = classifySelector(exe);
+  if (!selector.ok || selector.kind === 'env') return null;
+  if (selector.kind === 'exact') return selector.path;
+  const processes = store.status?.bubble?.processes;
+  const rulePaths = store.status?.rules?.paths;
   const all = [
-    ...(store.status?.bubble?.processes || []).map((p) => p.path).filter(Boolean),
-    ...(store.status?.rules?.paths || []),
+    ...(Array.isArray(processes) ? processes.map(p => p?.path) : []),
+    ...(Array.isArray(rulePaths) ? rulePaths : []),
   ];
-  return all.find((p) => p.toLowerCase().endsWith(`\\${name}`)) || (/[\\/]/.test(exe) ? exe : null);
+  const matches = new Map();
+  for (const raw of all) {
+    const path = classifySelector(raw);
+    if (!path.ok || path.kind !== 'exact' || selectorRelation(selector.path, path.path) !== 'overlap') continue;
+    if (!matches.has(path.key)) matches.set(path.key, path.path);
+  }
+  return matches.size === 1 ? matches.values().next().value : null;
 }

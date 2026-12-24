@@ -66,3 +66,13 @@ test('all bundled SVGs and the license match the independently reviewed pinned b
     assert.equal(createHash('sha256').update(bytes).digest('hex'),hash,file);
   }
 });
+
+
+test('legacy and orbit icon lookup only returns fixed bundled SVG URLs, not executable-derived URLs', async () => {
+  const {iconUrl}=await import('../ui/js/icons.js');
+  assert.equal(await iconUrl(String.raw`C:\Fixture\Chrome.exe`),'app-icons/chrome.svg');
+  assert.equal(await iconUrl('Telegram.exe'),'app-icons/telegram.svg');
+  assert.equal(await iconUrl('','Visual Studio Code'),'app-icons/visual-studio-code.svg');
+  assert.equal(await iconUrl(String.raw`C:\Fixture\Unknown.exe`,'Discord'),null);
+  assert.equal(await iconUrl('https://outside.invalid/anything.exe'),null);
+});

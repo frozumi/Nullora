@@ -65,7 +65,7 @@ window.__TAURI__ = {
     return new Promise((resolve, reject) => requests.push({ req, resolve, reject, done: false }));
   } },
 };
-let store, refresh, loadPolicy, savePolicy, saveProfilePolicy, state, command, fixture=0;
+let store, refresh, loadPolicy, savePolicy, saveProfilePolicy, state, command, knownPath, fixture=0;
 
 function take(cmd) {
   const item = requests.find(r => !r.done && r.req.cmd === cmd);
@@ -87,7 +87,7 @@ async function waitFor(cmd) {
 async function reset() {
   assert.ok(requests.every(r => r.done), 'test left a request unresolved');
   requests.length = 0;
-  ({store,refresh,loadPolicy,savePolicy,saveProfilePolicy,state,command}=await import('../ui/js/store.js?fixture='+ ++fixture));
+  ({store,refresh,loadPolicy,savePolicy,saveProfilePolicy,state,command,knownPath}=await import('../ui/js/store.js?fixture='+ ++fixture));
   Object.assign(store, { status: null, policy: null, policyPending: false, pipe: null,
     offline: false, forbidden: false, log: [], lastLogId: 0 });
 }
@@ -448,4 +448,69 @@ test('import backend gate remains authoritative and cancellation does not retry'
   modal.close(false);
   assert.equal(await result,'notApplied');
   assert.equal(requests.filter(r=>r.req.cmd==='policySet').length,1);
+});
+
+
+function selectedRepair() {
+  const baseline=reviewPolicy(), next=structuredClone(baseline);
+  next.bubbles[0].apps[0].path='C:\\Fixture\\Replacement.exe';
+  store.policy=structuredClone(baseline);store.pipe='nullora';store.policyFresh=true;
+  return {baseline,next};
+}
+
+test('selected repair must recheck the candidate before its first policy write', async () => {
+  await reset();const {baseline,next}=selectedRepair();let checks=0;
+  const result=saveProfilePolicy(next,{baseline,isCurrent:()=>true,verifyCandidate:async()=>{checks++;return false;}});
+  await tick();assert.equal(checks,1);
+  assert.equal(await result,'candidateChanged');assert.equal(requests.length,0);
+  assert.deepEqual(store.policy,baseline);
+});
+
+test('selected repair verifies again after service confirmation, before any confirmed write', async () => {
+  await reset();const {baseline,next}=selectedRepair();let checks=0;
+  const result=saveProfilePolicy(next,{baseline,isCurrent:()=>true,verifyCandidate:async()=>++checks===1});
+  const firstRead=await waitFor('policyGet');firstRead.resolve(policyReply(baseline));
+  const initial=await waitFor('policySet');assert.equal(initial.req.confirm,false);
+  initial.reject(new Error('weakens protection, confirm needed: ProgramsUnprotected(1)'));
+  await tick();const modal=layer.children.findLast(x=>x.close&&!x.classList.contains('leaving'));assert.ok(modal);
+  modal.close(true);await tick();assert.equal(checks,2);
+  assert.equal(await result,'candidateChanged');assert.equal(requests.filter(r=>r.req.cmd==='policySet').length,1);
+  assert.deepEqual(store.policy,baseline);
+});
+
+test('candidate recheck cannot revive a disposed or changed selection', async () => {
+  await reset();const {baseline,next}=selectedRepair();let current=true,complete;
+  const result=saveProfilePolicy(next,{baseline,isCurrent:()=>current,verifyCandidate:()=>new Promise(resolve=>{complete=resolve;})});
+  await tick();assert.equal(typeof complete,'function');current=false;complete(true);
+  assert.equal(await result,'stale');assert.equal(requests.length,0);assert.deepEqual(store.policy,baseline);
+});
+
+test('verified repair only retries after a second candidate check and fresh baseline', async () => {
+  await reset();const {baseline,next}=selectedRepair();let checks=0;
+  const result=saveProfilePolicy(next,{baseline,isCurrent:()=>true,verifyCandidate:async()=>{checks++;return true;}});
+  (await waitFor('policyGet')).resolve(policyReply(baseline));
+  const initial=await waitFor('policySet');initial.reject(new Error('weakens protection, confirm needed: ProgramsUnprotected(1)'));
+  await tick();const modal=layer.children.findLast(x=>x.close&&!x.classList.contains('leaving'));assert.ok(modal);modal.close(true);
+  const reRead=await waitFor('policyGet');assert.equal(checks,2);reRead.resolve(policyReply(baseline));
+  const confirmed=await waitFor('policySet');assert.equal(confirmed.req.confirm,true);assert.deepEqual(confirmed.req.policy,next);
+  confirmed.resolve(status('OK'));await recheckCurrent(next);assert.equal(await result,'applied');
+});
+
+test('candidate preflight exception is an unconfirmed outcome, not a raw error', async () => {
+  await reset();const {baseline,next}=selectedRepair();
+  const result=saveProfilePolicy(next,{baseline,isCurrent:()=>true,verifyCandidate:async()=>{throw new Error('private path');}});
+  assert.equal(await result,'candidateChanged');assert.equal(requests.length,0);
+});
+
+
+test('visual path hint is order independent when a broad name has multiple observed exact paths', async () => {
+  await reset();const a=String.raw`C:\Fixture\A\Same.exe`, b=String.raw`D:\Fixture\B\Same.exe`;
+  store.status={bubble:{processes:[{path:a},{path:b}]},rules:{paths:[b]}};
+  assert.equal(knownPath('Same.exe'),null);
+  store.status.bubble.processes.reverse();assert.equal(knownPath('Same.exe'),null);
+  store.status={bubble:{processes:[{path:a}]},rules:{paths:[a.toUpperCase()]}};
+  assert.equal(knownPath('same.exe'),a);
+  assert.equal(knownPath(b),b);
+  assert.equal(knownPath(String.raw`\\server\Share\App.exe`),null);
+  assert.equal(knownPath(String.raw`%TEMP%\App.exe`),null);
 });
