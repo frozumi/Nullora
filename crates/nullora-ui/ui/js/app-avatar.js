@@ -1,33 +1,38 @@
-// Original, local monograms for Bubble rows. No artwork lookup, file access or
-// application icon IPC; a monogram is decorative, not a verified app logo.
+// Only reviewed, bundled SVG assets from the pinned source in docs/APP_ICONS.md.
+// Name/path matching is a visual hint, NEVER verification of an executable.
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const MARKS = [
-  'M5.5 10V8a2.5 2.5 0 0 1 2.5-2.5h2.5M25.5 30.5H28a2.5 2.5 0 0 0 2.5-2.5v-2.5',
-  'M9 5.5h9m3 0h6M9 30.5h6m3 0h9',
-  'M5.5 10l4.5-4.5m-4.5 9 9-9m7 25 9-9m-4.5 9 4.5-4.5',
-  'M5.5 15V10m0 8v8M30.5 10v8m0 3v5',
-  'M7 8.5c2-2 4.5-3 7.5-3M21.5 30.5c3 0 5.5-1 7.5-3',
-  'M6.5 10l4-4 4 4M21.5 26l4 4 4-4',
-];
-
-export function avatarSpec(name, duplicateIndex = 0) {
-  const words = (typeof name === 'string' ? name.slice(0, 160) : '')
-    .normalize('NFKC').replace(/\.exe$/i, '').match(/[\p{L}\p{N}]+/gu) || [];
-  const letters = words.length > 1
-    ? Array.from(words[0]).slice(0, 1).concat(Array.from(words[1]).slice(0, 1))
-    : Array.from(words[0] || '').slice(0, 2);
-  const initials = Array.from(letters.join('').toUpperCase()).slice(0, 2).join('') || '?';
-  let hash = 0;
-  for (const c of words.join(' ').toLowerCase()) hash = (Math.imul(hash, 31) + c.codePointAt(0)) >>> 0;
-  const offset = Number.isSafeInteger(duplicateIndex) && duplicateIndex >= 0 ? duplicateIndex % MARKS.length : 0;
-  return { initials, variant: (hash + offset) % MARKS.length };
-}
+const byExecutable = new Map([
+  ['discord.exe', 'discord-icon.svg'],
+  ['chrome.exe', 'chrome.svg'],
+  ['telegram.exe', 'telegram.svg'],
+  ['code.exe', 'visual-studio-code.svg'],
+  ['firefox.exe', 'firefox.svg'],
+]);
+const byDisplayName = new Map([
+  ['discord', 'discord-icon.svg'],
+  ['google chrome', 'chrome.svg'],
+  ['chrome', 'chrome.svg'],
+  ['telegram', 'telegram.svg'],
+  ['telegram desktop', 'telegram.svg'],
+  ['visual studio code', 'visual-studio-code.svg'],
+  ['vs code', 'visual-studio-code.svg'],
+  ['firefox', 'firefox.svg'],
+  ['mozilla firefox', 'firefox.svg'],
+]);
 
 const pathKey = (path) => typeof path === 'string' ? path.replaceAll('/', '\\').toLowerCase() : '';
 
-// Duplicate executable names need distinguishable rows. The caller only uses
-// an ordinal and styles the existing visible path; full path keys never enter SVG.
-export function duplicateAvatarVariants(bubbles) {
+export function appAvatarAsset(name, path) {
+  const basename = pathKey(path).split('\\').at(-1);
+  // An explicit unmatched executable never inherits an icon from its display name.
+  // In the absence of an executable descriptor, allow exact display-name matches.
+  if (basename) return byExecutable.get(basename) || null;
+  return byDisplayName.get(typeof name === 'string' ? name.trim().toLowerCase() : '') || null;
+}
+
+// Distinct full paths can share a basename. Mark rows for wrapping their existing
+// path text; no path is inserted into the icon or used to select an asset URL.
+export function duplicateAppBasenames(bubbles) {
   const groups = new Map();
   for (const bubble of bubbles) {
     for (const app of bubble.apps) {
@@ -38,12 +43,7 @@ export function duplicateAvatarVariants(bubbles) {
       groups.get(basename).add(key);
     }
   }
-  const variants = new Map();
-  for (const paths of groups.values()) {
-    if (paths.size < 2) continue;
-    [...paths].sort().forEach((key, index) => variants.set(key, index));
-  }
-  return (path) => variants.get(pathKey(path));
+  return (path) => (groups.get(pathKey(path).split('\\').at(-1))?.size || 0) > 1;
 }
 
 function svgNode(tag, attrs) {
@@ -52,21 +52,33 @@ function svgNode(tag, attrs) {
   return node;
 }
 
-export function appAvatar(name, duplicateIndex) {
-  const { initials, variant } = avatarSpec(name, duplicateIndex);
+function genericAppGlyph() {
   const svg = svgNode('svg', {
-    class: 'bubble-app-avatar', viewBox: '0 0 36 36', 'aria-hidden': 'true', focusable: 'false',
+    class: 'bubble-app-avatar-generic', viewBox: '0 0 28 28', 'aria-hidden': 'true', focusable: 'false', fill: 'none',
+    stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
   });
-  svg.append(svgNode('rect', {
-    class: 'bubble-app-avatar-tile', x: '0.75', y: '0.75', width: '34.5', height: '34.5', rx: '9',
-  }), svgNode('path', {
-    class: 'bubble-app-avatar-mark', d: MARKS[variant], fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
-  }));
-  const text = svgNode('text', {
-    class: 'bubble-app-avatar-initials', x: '18', y: '18.5', 'text-anchor': 'middle', 'dominant-baseline': 'central',
-    'font-size': Array.from(initials).length === 1 ? '17' : '14',
-  });
-  text.textContent = initials;
-  svg.append(text);
+  svg.append(svgNode('rect', { x: '3.5', y: '4.5', width: '21', height: '19', rx: '3.5' }),
+    svgNode('path', { d: 'M3.5 10h21M8 7.3h.1m3.3 0h.1M8.5 14.5h11m-11 4h7' }));
   return svg;
+}
+
+export function appAvatar(name, path) {
+  const span = document.createElement('span');
+  span.className = 'bubble-app-avatar';
+  span.setAttribute('aria-hidden', 'true');
+  const asset = appAvatarAsset(name, path);
+  if (!asset) {
+    span.append(genericAppGlyph());
+    return span;
+  }
+  // Use SVG as an image, not injected markup. Values are from a fixed allowlist;
+  // each SVG's local gradient/mask IDs are encapsulated in its own document.
+  const img = document.createElement('img');
+  img.className = 'bubble-app-avatar-art';
+  img.alt = '';
+  img.draggable = false;
+  img.addEventListener('error', () => span.replaceChildren(genericAppGlyph()), { once: true });
+  img.src = `app-icons/${asset}`;
+  span.append(img);
+  return span;
 }

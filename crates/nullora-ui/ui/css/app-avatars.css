@@ -1,28 +1,24 @@
-/* Bubble-only original SVG monograms. Shape is decorative, never coverage. */
+/* Bubble-only bundled SVG app marks and generic app glyph. Never coverage. */
 .bubble-card .app-row .bubble-app-avatar {
-  display: block;
+  display: grid;
+  place-items: center;
   flex: none;
   width: 36px;
   height: 36px;
   color: var(--ink);
 }
 
-.bubble-app-avatar-tile {
-  fill: var(--plane-3);
-  stroke: var(--line-2);
-  stroke-width: 1;
+.bubble-card .app-row .bubble-app-avatar-art {
+  display: block;
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
 }
 
-.bubble-app-avatar-mark {
-  stroke: currentColor;
-  stroke-width: 1;
-  opacity: .43;
-}
-
-.bubble-app-avatar-initials {
-  fill: currentColor;
-  font-family: var(--font-display);
-  font-weight: 650;
+.bubble-card .app-row .bubble-app-avatar-generic {
+  width: 28px;
+  height: 28px;
+  color: var(--ink-2);
 }
 
 .bubble-card .app-row .name {

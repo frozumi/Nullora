@@ -12,6 +12,8 @@
 
 В Nullora входят Inter, Golos Text, Onest и Manrope под лицензией SIL Open Font License 1.1. Тексты лицензий находятся в архиве `LICENSES.zip`. [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1) · [Golos Text](https://github.com/google/fonts/tree/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/golostext) · [Onest](https://github.com/google/fonts/tree/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/onest) · [Manrope](https://github.com/google/fonts/tree/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/manrope).
 
+SVG-иконки Discord, Google Chrome, Telegram, Visual Studio Code и Firefox взяты из коллекции [SVG Logos, фиксированная ревизия](https://github.com/gilbarbara/logos/tree/875d71c5a8e4aa90a33f8b3ea15b8945de9cc183) с посвящением CC0 1.0; исходный текст лицензии включён вместе с файлами. Товарные знаки принадлежат их владельцам. Иконки обозначают приложения в списке, не подтверждают подлинность исполняемых файлов и не означают партнёрство или одобрение Nullora. Логотип Firefox является товарным знаком Mozilla.org в США и других странах. [Происхождение файлов и контрольные суммы](docs/APP_ICONS.md).
+
 ## Как найти лицензию конкретного компонента
 
 Откройте перечень компонентов соответствующего выпуска и найдите имя и версию пакета. В архиве лицензий найдите папку с той же версией. Если одного текста оказалось мало, в исходниках выпуска есть материалы соответствующего пакета. Для распространения своей сборки сверяйте документы со своими зависимостями и соблюдайте условия каждого компонента. [Руководство по выпуску](docs/RELEASE.md).
@@ -35,6 +37,8 @@ The project license applies to Nullora code. Third-party licenses continue to ap
 | `Nullora-<version>-source.zip` | Nullora source, build instructions and dependency materials for the corresponding Windows build |
 
 Nullora includes Inter, Golos Text, Onest and Manrope under the SIL Open Font License 1.1. The `LICENSES.zip` archive contains the license texts. [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1) · [Golos Text](https://github.com/google/fonts/tree/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/golostext) · [Onest](https://github.com/google/fonts/tree/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/onest) · [Manrope](https://github.com/google/fonts/tree/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/manrope).
+
+SVG app marks for Discord, Google Chrome, Telegram, Visual Studio Code and Firefox are bundled from [the pinned SVG Logos collection](https://github.com/gilbarbara/logos/tree/875d71c5a8e4aa90a33f8b3ea15b8945de9cc183) under its CC0 1.0 dedication; the original license text accompanies the files. Trademarks remain the property of their respective owners. These icons identify apps in a list; they do not verify executables or imply endorsement or affiliation. The Firefox logo is a trademark of Mozilla.org in the U.S. and other countries. [File provenance and checksums](docs/APP_ICONS.md).
 
 ## Finding a component license
 

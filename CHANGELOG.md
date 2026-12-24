@@ -13,7 +13,7 @@
 - Улучшены узкие окна и масштаб 130%: предупреждения, вкладки, содержимое и кнопки доступны без горизонтального переполнения.
 
 ### SVG-аватарки в пузырях
-- Приложения получили локальные монохромные SVG-аватарки: инициалы и геометрические метки вместо загрузки иконок. Одноимённые EXE различаются по существующему пути и визуальной метке; действия и точная навигация сохранены.
+- Для известных приложений показываются узнаваемые цветные SVG-значки из локального набора: Discord, Chrome, Telegram, Visual Studio Code и Firefox. Для неизвестных используется нейтральная пиктограмма приложения. Одноимённые EXE остаются различимыми по существующему пути; действия и точная навигация сохранены.
 
 ## 1.7.0 — локальный кандидат
 
@@ -194,7 +194,7 @@
 - Compact windows and 130% scaling keep warnings, navigation, content and actions accessible.
 
 ### Bubble app avatars
-- Locally generated monochrome SVG monograms and geometric marks replace app-row icon lookups. Duplicate executable names remain distinguishable by existing paths and local variants, without changing row actions or exact navigation.
+- Recognizable full-color SVG brand marks for supported apps are bundled locally; unknown apps get a neutral application pictogram. Duplicate executable names remain distinguishable by existing paths; row actions and exact navigation are unchanged.
 
 ## 1.7.0 — local candidate
 

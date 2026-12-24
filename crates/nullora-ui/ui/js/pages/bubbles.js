@@ -2,7 +2,7 @@ import { discover, svc } from '../api.js';
 import { GROUPS, PRESETS, slug } from '../catalog.js';
 import { processes, programs, t } from '../i18n.js';
 import { appIcon, icon } from '../icons.js';
-import { appAvatar, duplicateAvatarVariants } from '../app-avatar.js';
+import { appAvatar, duplicateAppBasenames } from '../app-avatar.js';
 import { Stage } from '../stage.js';
 import { ruleEvidence, scopeUnconfirmed, verdict } from '../verdict.js';
 import { exactCoverageContext, exactPathEvidence, resolveCoverageTarget, runtimeCoverage } from '../coverage-evidence.js';
@@ -183,7 +183,7 @@ function processDetails(bubble, running, expanded) {
   return details;
 }
 
-function cardFor(b, expanded, changed, avatarVariant) {
+function cardFor(b, expanded, changed, duplicateBasename) {
   const observed = store.status?.bubble?.processes;
   const procs = Array.isArray(observed) ? observed.filter(p=>p?.bubble===b.id && typeof p.name==='string' && Number.isSafeInteger(p.pid)) : [];
   const learned = store.status?.rules?.learned?.[b.id] || 0;
@@ -208,11 +208,10 @@ function cardFor(b, expanded, changed, avatarVariant) {
   for (const a of b.apps) {
     const [tone, label] = coverage(b, a);
     const shared = sharedApp(b, a) ? `<span class="app-share-note">${esc(t('bubbles.sharedPath'))}</span>` : '';
-    const variant = avatarVariant(a.path);
-    const row = el(`<div class="app-row${variant !== undefined ? ' duplicate-app-basename' : ''}"><span class="text"><div class="name">${esc(a.name)}</div><div class="path" title="${esc(a.path)}">${esc(a.path)}</div>${shared}</span>
+    const row = el(`<div class="app-row${duplicateBasename(a.path) ? ' duplicate-app-basename' : ''}"><span class="text"><div class="name">${esc(a.name)}</div><div class="path" title="${esc(a.path)}">${esc(a.path)}</div>${shared}</span>
       <span class="app-coverage ${tone}">${esc(t(label))}</span>
       <button class="icon-btn" aria-label="${esc(t('bubbles.remove'))}" title="${esc(t('bubbles.remove'))}">${icon('trash')}</button></div>`);
-    row.prepend(appAvatar(a.name, variant));
+    row.prepend(appAvatar(a.name, a.path));
     row.dataset.focusKey = 'coverage-app:' + a.path;
     row.tabIndex = -1;
     row.setAttribute('role','group');
@@ -361,10 +360,10 @@ export function mount(root, params = {}) {
     const box = root.querySelector('.bubbles');
     const focusedMark = marked && document.activeElement===marked;
     const priorFocusKey = focusedMark && marked.dataset.focusKey;
-    const avatarVariant = duplicateAvatarVariants(list);
+    const duplicateBasename = duplicateAppBasenames(list);
     keepFocus(box, () => box.replaceChildren(...list.map((bubble) => {
       const previous = enabled.get(bubble.id);
-      return cardFor(bubble, expanded, previous !== undefined && previous !== bubble.enabled, avatarVariant);
+      return cardFor(bubble, expanded, previous !== undefined && previous !== bubble.enabled, duplicateBasename);
     })));
     highlight(box);
     if (focusedMark && !marked && document.activeElement?.dataset.focusKey !== priorFocusKey) {

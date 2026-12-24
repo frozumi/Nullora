@@ -152,6 +152,24 @@ class InventoryTests(unittest.TestCase):
         self.assertTrue(all(not r.startswith("path+") for r in by_ref))
 
 
+    def test_bundled_svg_logos_inventory_has_hashes_and_license_notice(self):
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as temp:
+            notices = Path(temp)
+            components = []
+            graph = [{"ref": "product", "dependsOn": []}]
+            release["bundled_app_icons"](root, notices, components, graph)
+            assets = root / "crates/nullora-ui/ui/app-icons"
+            self.assertEqual(len(components), 5)
+            self.assertEqual((notices / "svg-logos/CC0-1.0.txt").read_bytes(), (assets / "LICENSE.txt").read_bytes())
+            self.assertEqual((notices / "svg-logos/APP_ICONS.md").read_bytes(), (root / "docs/APP_ICONS.md").read_bytes())
+            self.assertEqual(set(graph[0]["dependsOn"]), {c["bom-ref"] for c in components})
+            for component in components:
+                self.assertEqual(component["licenses"], [{"expression": "CC0-1.0"}])
+                self.assertEqual(component["hashes"][0]["content"], hashlib.sha256((assets / component["name"]).read_bytes()).hexdigest())
+                self.assertTrue(component["externalReferences"][0]["url"].endswith("/logos/" + component["name"]))
+
+
 class ReleaseTests(unittest.TestCase):
     version = "1.2.3"
 

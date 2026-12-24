@@ -8,6 +8,8 @@ import runpy
 import sys
 import tempfile
 import traceback
+import re
+import xml.etree.ElementTree as ET
 
 sys.dont_write_bytecode = True
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
@@ -19,12 +21,17 @@ B = r'C:\Fixture\Long Product B\Same.exe'
 APPS = [
     {'name':'Same', 'path':A},
     {'name':'Same', 'path':B},
-    {'name':'Редактор Фото', 'path':r'C:\Fixture\Photo.exe'},
+    {'name':'Discord', 'path':r'C:\Fixture\Discord.exe'},
     {'name':'Google Chrome', 'path':r'C:\Fixture\Chrome.exe'},
+    {'name':'Telegram Desktop', 'path':r'C:\Fixture\Telegram.exe'},
+    {'name':'Visual Studio Code', 'path':r'C:\Fixture\Code.exe'},
+    {'name':'Firefox', 'path':r'C:\Fixture\Firefox.exe'},
+    {'name':'Редактор Фото', 'path':r'C:\Fixture\Photo.exe'},
     {'name':'<svg onload="alert(1)">', 'path':r'C:\Fixture\Literal.exe'},
     {'name':'X'*60, 'path':r'C:\Fixture\Long.exe'},
     {'name':'🫧', 'path':r'C:\Fixture\Emoji.exe'},
 ]
+ASSETS = [None,None,'discord-icon.svg','chrome.svg','telegram.svg','visual-studio-code.svg','firefox.svg',None,None,None,None]
 FIXTURE = [{'id':'fixture','name':'Fixture apps','enabled':True,'preset':None,'apps':APPS}]
 STATUS = {**h['BASE'], 'rules':{**h['BASE']['rules'], 'coveredApps':{'fixture':[a['path'] for a in APPS if a['path'] != B]}, 'reservedApps':{'fixture':[]}}}
 CASES = [
@@ -50,32 +57,53 @@ def fresh(browser, case):
     h['fixture'](page, STATUS, FIXTURE)
     return ctx, page, errors
 
+def verify_vendored_xml():
+    # These are reviewed image files, not user-provided SVG. Validate that all
+    # nontrivial SVG references stay inside the individual document.
+    folder=Path(__file__).resolve().parents[1]/'ui'/'app-icons'
+    tags={'svg','g','path','title','defs','linearGradient','radialGradient','stop','mask','use'}
+    attrs={'d','fill','fill-rule','height','preserveAspectRatio','version','viewBox','width','id','offset','stop-color','x1','x2','y1','y2','fill-opacity','mask','stop-opacity','href','cx','cy','gradientTransform','gradientUnits','r'}
+    for asset in filter(None,ASSETS):
+        raw=(folder/asset).read_bytes()
+        assert not re.search(rb'<!DOCTYPE|<!ENTITY|<\?xml-stylesheet',raw,re.I),asset
+        root=ET.fromstring(raw); ids={e.attrib['id'] for e in root.iter() if 'id' in e.attrib}
+        assert root.tag=='{http://www.w3.org/2000/svg}svg',asset
+        for node in root.iter():
+            assert node.tag in {'{http://www.w3.org/2000/svg}'+tag for tag in tags},(asset,node.tag)
+            for key,val in node.attrib.items():
+                local=key.split('}')[-1]
+                assert local in attrs and not re.search(r'(?:https?:|javascript:|data:|file:|\\\\)',val,re.I),(asset,key,val)
+                if local=='href': assert val.startswith('#') and val[1:] in ids,(asset,key,val)
+                if 'url(' in val:
+                    match=re.fullmatch(r'url\(#([A-Za-z0-9_.:-]+)\)',val)
+                    assert match and match.group(1) in ids,(asset,key,val)
+
 def inspect(page, case, out):
     h['open_target'](page)
     h['assert_target'](page, 'app', 'fixture', B)
     rows = page.locator('.bubble-card .app-row')
     expect(rows).to_have_count(len(APPS))
     page.evaluate('document.fonts.ready')
+    page.wait_for_function("[...document.querySelectorAll('.bubble-app-avatar-art')].every(img=>img.complete)")
     info = rows.evaluate_all('''rows => {
       const bounds = e=>e.getBoundingClientRect(), withinX=(a,b)=>a.left>=b.left-1&&a.right<=b.right+1;
       const overlaps=(a,b)=>a.left<b.right-1&&a.right>b.left+1&&a.top<b.bottom-1&&a.bottom>b.top+1;
       return rows.map(row=>{
-        const svg=row.querySelector('.bubble-app-avatar'), label=svg.querySelector('text'), mark=svg.querySelector('path');
+        const avatar=row.querySelector('.bubble-app-avatar'), img=avatar.querySelector('img'), generic=avatar.querySelector('svg');
         const text=row.querySelector('.text'), path=row.querySelector('.path'), cover=row.querySelector('.app-coverage'), button=row.querySelector('button');
-        const box=bounds(row), art=bounds(svg), txt=bounds(text), action=bounds(button), state=bounds(cover), letter=label.getBBox();
+        const box=bounds(row), art=bounds(avatar), gfx=bounds(avatar.firstElementChild),txt=bounds(text), action=bounds(button), state=bounds(cover);
         const group=[art,txt,action,state], range=document.createRange();range.selectNodeContents(path);
-        return {key:row.dataset.focusKey, initials:label.textContent, pattern:mark.getAttribute('d'), hidden:svg.getAttribute('aria-hidden'), focusable:svg.getAttribute('focusable'), role:row.getAttribute('role'), aria:row.getAttribute('aria-label'),
-          safe:svg.children.length===3&&[...svg.children].map(c=>c.tagName).join(',')==='rect,path,text'&&!svg.querySelector('[href],[src],[onload],script,image,foreignObject'),
+        return {key:row.dataset.focusKey, asset:img?.getAttribute('src')?.split('/').at(-1)||null, hidden:avatar.getAttribute('aria-hidden'), role:row.getAttribute('role'), aria:row.getAttribute('aria-label'),
+          safe:avatar.children.length===1&&(img?img.alt===''&&img.getAttribute('src').startsWith('app-icons/')&&img.complete&&img.naturalWidth>0&&img.naturalHeight>0:generic.getAttribute('focusable')==='false'&&[...generic.children].map(c=>c.tagName).join(',')==='rect,path'&&!generic.querySelector('[href],[src],[onload],script,image,foreignObject,text')),
           nonoverlap:group.every((a,i)=>group.slice(i+1).every(b=>!overlaps(a,b))), inside:group.every(b=>withinX(b,box)), ratio:art.width/art.height,
-          lettersFit:letter.x>=0&&letter.x+letter.width<=36&&letter.y>=0&&letter.y+letter.height<=36,
+          glyphFits:withinX(gfx,art)&&gfx.top>=art.top-1&&gfx.bottom<=art.bottom+1,
           duplicate:row.classList.contains('duplicate-app-basename'), pathFits:[...range.getClientRects()].every(r=>withinX(r,bounds(path))), pathText:path.textContent,
           buttonOpacity:Number(getComputedStyle(button).opacity), rowWidth:box.width, avatarWidth:art.width};
       });
     }''')
     assert len(info)==len(APPS)
-    assert all(r['hidden']=='true' and r['focusable']=='false' and r['role']=='group' and r['aria'] and r['safe'] and r['nonoverlap'] and r['inside'] and r['lettersFit'] and 0.99<=r['ratio']<=1.01 for r in info),info
-    assert [r['initials'] for r in info]==['SA','SA','РФ','GC','SO','XX','?'],info
-    assert info[0]['pattern']!=info[1]['pattern'],info[:2]
+    assert all(r['hidden']=='true' and r['role']=='group' and r['aria'] and r['safe'] and r['nonoverlap'] and r['inside'] and r['glyphFits'] and 0.99<=r['ratio']<=1.01 for r in info),info
+    assert [r['asset'] for r in info]==ASSETS,info
     assert info[0]['duplicate'] and info[1]['duplicate'] and info[0]['pathFits'] and info[1]['pathFits'],info[:2]
     assert not any(r['duplicate'] for r in info[2:]),info
     assert [r['pathText'] for r in info]==[a['path'] for a in APPS]
@@ -87,11 +115,10 @@ def inspect(page, case, out):
     screenshot=out/f'{case[0]}-{case[2]}-{case[3]}-{case[4]}.png'
     page.screenshot(path=str(screenshot))
     # Rebuild with new synthetic learned-count evidence. Preserve specific focus
-    # and identical local initials/pattern, rather than moving to the other Same.exe.
+    # and the same generic app glyph, rather than moving to the other Same.exe.
     page.evaluate("async()=>{const m=await import('./js/store.js');window.__mock.rules.learned={fixture:2};await m.refresh()}")
     h['assert_target'](page, 'app', 'fixture', B)
-    new_pattern=page.locator('[data-coverage-focus] .bubble-app-avatar path').get_attribute('d')
-    assert new_pattern==info[1]['pattern']
+    expect(page.locator('[data-coverage-focus] .bubble-app-avatar-generic')).to_have_count(1)
     # The exact remove action must stay usable in narrow and wide modes.
     target=page.locator('[data-coverage-focus] button')
     target.focus()
@@ -106,6 +133,7 @@ def inspect(page, case, out):
     return screenshot
 
 if __name__=='__main__':
+    verify_vendored_xml()
     out=Path(tempfile.gettempdir())/'nullora-1.8-app-avatars';out.mkdir(exist_ok=True)
     failures=[]
     with sync_playwright() as pw:
