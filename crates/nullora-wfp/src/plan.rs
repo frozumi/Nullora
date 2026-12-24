@@ -188,85 +188,69 @@ pub fn tunnel_only(apps: &[PathBuf], tun_luid: u64) -> Vec<FilterSpec> {
 }
 
 fn bubble_plan(apps: &[PathBuf], tun_luid: u64, local: Option<&[Net]>) -> Vec<FilterSpec> {
-    if apps.is_empty() {
-        return Vec::new();
-    }
-    let app_conds: Vec<Cond> = apps.iter().cloned().map(Cond::App).collect();
-    let with = |extra: Vec<Cond>| -> Vec<Cond> { app_conds.iter().cloned().chain(extra).collect() };
-
-    Layer::BUBBLE
-        .iter()
-        .flat_map(|&layer| {
-            let mut specs = Vec::new();
+    let mut specs = Vec::new();
+    for layer in Layer::BUBBLE {
+        for app in apps {
+            // Write one filter per alternative so every condition is a required match.
+            let mut add = |name, weight, action, extra: Option<Cond>| {
+                let mut conditions = vec![Cond::App(app.clone())];
+                conditions.extend(extra);
+                specs.push(spec(name, layer, weight, action, conditions));
+            };
             if tun_luid != 0 {
-                specs.push(spec(
+                add(
                     "tunnel",
-                    layer,
                     15,
                     Action::Permit,
-                    with(vec![Cond::LocalInterface(tun_luid)]),
-                ));
+                    Some(Cond::LocalInterface(tun_luid)),
+                );
             }
             if let Some(private) = local {
-                specs.extend([
-                    spec(
-                        "loopback",
-                        layer,
-                        14,
-                        Action::Permit,
-                        with(vec![Cond::Loopback]),
-                    ),
-                    spec(
+                add("loopback", 14, Action::Permit, Some(Cond::Loopback));
+                for port in DNS_PORTS {
+                    add(
                         "dns outside tunnel",
-                        layer,
                         13,
                         Action::Block,
-                        with(DNS_PORTS.iter().map(|&p| Cond::RemotePort(p)).collect()),
-                    ),
-                ]);
-                let nets: Vec<_> = private
+                        Some(Cond::RemotePort(port)),
+                    );
+                }
+                for &network in private
                     .iter()
                     .filter(|(ip, _)| ip.is_ipv6() == layer.is_v6())
-                    .map(|&n| Cond::RemoteNet(n))
-                    .collect();
-                if !nets.is_empty() {
-                    specs.push(spec(
+                {
+                    add(
                         "private networks",
-                        layer,
                         12,
                         Action::Permit,
-                        with(nets),
-                    ));
+                        Some(Cond::RemoteNet(network)),
+                    );
                 }
             }
-            specs.push(spec(
-                "everything else",
-                layer,
-                10,
-                Action::Block,
-                with(Vec::new()),
-            ));
-            specs
-        })
-        .collect()
+            add("everything else", 10, Action::Block, None);
+        }
+    }
+    specs
 }
 
 pub fn lockdown(apps: &[PathBuf]) -> Vec<FilterSpec> {
-    if apps.is_empty() {
-        return Vec::new();
+    let mut specs = Vec::new();
+    for layer in Layer::BUBBLE {
+        for app in apps {
+            let app = Cond::App(app.clone());
+            specs.extend([
+                spec(
+                    "quarantine loopback",
+                    layer,
+                    14,
+                    Action::Permit,
+                    vec![app.clone(), Cond::Loopback],
+                ),
+                spec("quarantine", layer, 10, Action::Block, vec![app]),
+            ]);
+        }
     }
-    let app_conds: Vec<Cond> = apps.iter().cloned().map(Cond::App).collect();
-    Layer::BUBBLE
-        .iter()
-        .flat_map(|&layer| {
-            let mut loopback = app_conds.clone();
-            loopback.push(Cond::Loopback);
-            [
-                spec("quarantine loopback", layer, 14, Action::Permit, loopback),
-                spec("quarantine", layer, 10, Action::Block, app_conds.clone()),
-            ]
-        })
-        .collect()
+    specs
 }
 
 pub fn portal(apps: &[PathBuf], tun_luid: u64, private: &[Net]) -> Vec<FilterSpec> {
@@ -322,7 +306,7 @@ mod tests {
 
     #[test]
     fn table_from_architecture_md_on_each_bubble_layer() {
-        let plan = bubble(&claude(), 7, &PRIVATE_ALL);
+        let plan = bubble(&claude(), 7, &[]);
         assert_eq!(plan.len(), 5 * Layer::BUBBLE.len());
         for layer in Layer::BUBBLE {
             let w: Vec<(u8, Action)> = plan
@@ -336,7 +320,7 @@ mod tests {
                     (15, Action::Permit),
                     (14, Action::Permit),
                     (13, Action::Block),
-                    (12, Action::Permit),
+                    (13, Action::Block),
                     (10, Action::Block)
                 ]
             );
@@ -348,10 +332,45 @@ mod tests {
         let plan = bubble(&claude(), 42, &[]);
         let tunnel = plan.iter().find(|f| f.weight == 15).unwrap();
         assert!(tunnel.conds.contains(&Cond::LocalInterface(42)));
-        let dns = plan.iter().find(|f| f.weight == 13).unwrap();
-        assert!(
-            dns.conds.contains(&Cond::RemotePort(53)) && dns.conds.contains(&Cond::RemotePort(853))
-        );
+        for layer in Layer::BUBBLE {
+            for port in DNS_PORTS {
+                assert!(plan.iter().any(|rule| {
+                    rule.layer == layer
+                        && rule.action == Action::Block
+                        && rule.conds == [Cond::App(claude().remove(0)), Cond::RemotePort(port)]
+                }));
+            }
+        }
+    }
+
+    #[test]
+    fn each_app_gets_its_own_policy_in_every_layer() {
+        let apps = [PathBuf::from("editor.exe"), PathBuf::from("viewer.exe")];
+        for plan in [
+            bubble(&apps, 42, &PRIVATE_ALL),
+            tunnel_only(&apps, 42),
+            lockdown(&apps),
+        ] {
+            for layer in Layer::BUBBLE {
+                for app in &apps {
+                    assert!(plan.iter().any(|rule| {
+                        rule.layer == layer
+                            && rule.action == Action::Block
+                            && rule.conds == [Cond::App(app.clone())]
+                    }));
+                }
+            }
+            assert!(plan.iter().all(|rule| {
+                let mut fields = rule.conds.iter().map(std::mem::discriminant);
+                fields.all(|field| {
+                    rule.conds
+                        .iter()
+                        .filter(|c| std::mem::discriminant(*c) == field)
+                        .count()
+                        == 1
+                })
+            }));
+        }
     }
 
     #[test]

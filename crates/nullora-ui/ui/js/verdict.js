@@ -1,20 +1,35 @@
 import { sceneFor } from './stage-states.js';
+import { coverageReport, FRESH_CHECK_S } from './coverage-evidence.js';
 
 export { sceneFor, VERDICT_IDS } from './stage-states.js';
 
-export const FRESH_CHECK_S = 90;
+export { FRESH_CHECK_S };
 
 export function compatOf(text) {
-  const t = String(text || '').toLowerCase();
-  if (/happ|xray/.test(t)) return 'confirmed';
+  const t = String(text || '').trim().toLowerCase();
+  if (/(?:^|[^a-z0-9])(?:happ|xray)(?:$|[^a-z0-9])/.test(t)) return 'confirmed';
   if (/sing-?box|v2ray|nekoray|nekobox|clash|hiddify/.test(t)) return 'likely';
   return t ? 'unconfirmed' : 'unknown';
+}
+
+// A non-zero filter count describes intent, not verified scope or integrity.
+export function ruleEvidence(status) {
+  const rules = status?.rules;
+  if (status?.dryRun) return { state: 'warn', note: 'dry' };
+  if (status?.canary?.leaked || status?.lastFailure) return { state: 'bad', note: 'unverified' };
+  if (!rules || !['normal', 'lockdown', 'portal', 'off'].includes(rules.set))
+    return { state: 'unknown', note: 'unverified' };
+  if (rules.set === 'off' || rules.filters === 0) return { state: 'bad', note: 'off' };
+  if (!Number.isSafeInteger(rules.filters) || rules.filters < 1 || rules.verified !== true ||
+      (status.state === 'OK' && rules.set !== 'normal'))
+    return { state: rules.verified === false ? 'bad' : 'unknown', note: 'unverified' };
+  return { state: 'ok', note: '' };
 }
 
 function evidence(status, enabledApps) {
   const check = status.lastCheck;
   const filters = status.rules?.filters ?? 0;
-  const applied = status.rules?.set && status.rules.set !== 'off' && filters > 0;
+  const validAge = Number.isFinite(check?.agoS) && check.agoS >= 0;
   return [
     {
       id: 'service',
@@ -28,29 +43,46 @@ function evidence(status, enabledApps) {
     },
     {
       id: 'check',
-      state: status.checksEnabled === false || !check ? 'unknown' : !check.ok || !check.viaTunnel ? 'bad' : (check.agoS ?? 0) > FRESH_CHECK_S ? 'warn' : 'ok',
-      value: check ? { ms: check.ms, ago: check.agoS ?? 0 } : null,
+      state: status.checksEnabled === false || !check || !validAge ? 'unknown' : check.ok !== true || check.viaTunnel !== true ? 'bad' : check.agoS > FRESH_CHECK_S ? 'warn' : 'ok',
+      value: check && validAge ? { ms: check.ms, ago: check.agoS } : null,
       note: status.checksEnabled === false ? 'disabled' : '',
     },
     {
       id: 'rules',
-      state: status.dryRun ? 'warn' : applied ? 'ok' : 'bad',
+      ...ruleEvidence(status),
       value: { filters, apps: enabledApps, whole: status.mode === 'whole' },
-      note: status.dryRun ? 'dry' : '',
     },
   ];
 }
 
-export function verdict({ status, offline = false, policy = null }) {
-  if (offline || !status) return build('unknown', [], {});
+// A service OK can refer to the prior policy while a new scope is being applied.
+// Missing or inconsistent scope is not confirmation of the selected settings.
+export function scopeUnconfirmed({ status, policy, policyPending = false, policyFresh }) {
+  return policyPending === true || policyFresh === false || Boolean(status?.busy) || !policy ||
+    !['bubble', 'whole'].includes(status?.mode) ||
+    policy.mode !== status.mode;
+}
+
+export function verdict({ status, offline = false, forbidden = false, policy = null, policyPending = false, policyFresh }) {
+  if (offline || forbidden || !status) return build('unknown', [], {});
   const st = status.state;
-  const enabledApps = (policy?.bubbles || []).filter((b) => b.enabled).reduce((n, b) => n + b.apps.length, 0);
+  const bubbles = (Array.isArray(policy?.bubbles) ? policy.bubbles : []).filter((b) => b?.enabled);
+  const enabledApps = bubbles.reduce((n, b) => n + (Array.isArray(b.apps) ? b.apps.length : 0), 0);
   const rows = evidence(status, enabledApps);
-  const check = status.lastCheck;
+  const scopePending = scopeUnconfirmed({ status, policy, policyPending, policyFresh });
   const compat = compatOf(`${status.tunnel?.alias || ''} ${status.tunnel?.description || ''}`);
   const whole = status.mode === 'whole';
-  const waitingServers = !whole && Object.values(status.bubbleServers || {}).includes(false);
-  const extra = { compat, failure: status.lastFailure || null, enabledApps, whole, waitingServers };
+  const coverage = coverageReport({status,policy,offline,forbidden,policyPending,policyFresh});
+  const waitingServers = !scopePending && !whole && coverage.waitingServers;
+  if (!whole && (coverage.incomplete || coverage.attention) && rows[3].state === 'ok') {
+    rows[3].state = 'warn';
+    rows[3].note = 'coverage';
+  }
+  if (scopePending && ['ok', 'warn'].includes(rows[3].state) && rows[3].note !== 'dry') {
+    rows[3].state = 'warn';
+    rows[3].note = 'unverified';
+  }
+  const extra = { compat, failure: status.lastFailure || null, enabledApps, whole, waitingServers, scopePending, coverageTarget:coverage.target };
 
   if (st === 'BREACH') return build('breach', rows, extra);
   if (st === 'LOCKDOWN') return build('lockdown', rows, extra);
@@ -64,15 +96,15 @@ export function verdict({ status, offline = false, policy = null }) {
   if (st === 'CHECKING') return build('checking', rows, extra);
   if (st === 'STALE') return build('recovering', rows, extra);
   if (st === 'DOWN' || st === 'OFF') {
-    const recovering = status.checksEnabled !== false && check?.ok && check.viaTunnel && status.tunnel;
+    const recovering = rows.find((row) => row.id === 'check')?.state === 'ok' && status.tunnel;
     return build(recovering ? 'recovering' : 'down', rows, extra);
   }
   if (st === 'OK') {
     if (status.dryRun) return build('dry', rows, extra);
-    const problems = rows.filter((r) => r.state !== 'ok');
-    const noApps = !whole && !enabledApps;
-    if (problems.length || noApps || waitingServers) {
-      return build('partial', rows, { ...extra, problems: problems.map((r) => r.id), noApps });
+    const problems = rows.filter((r) => r.state !== 'ok').map((r) => r.id);
+    const noApps = !scopePending && !whole && !enabledApps;
+    if (scopePending || problems.length || noApps || waitingServers || status.lastFailure) {
+      return build('partial', rows, { ...extra, problems, noApps });
     }
     if (compat !== 'confirmed') return build('compat', rows, extra);
     return build('active', rows, extra);

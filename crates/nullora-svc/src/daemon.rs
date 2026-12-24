@@ -1,6 +1,6 @@
 use crate::api::{self, Request, MAX_PAUSE_MIN};
 use crate::check::{self, CheckResult};
-use crate::host::{OsHost, RuleSet};
+use crate::host::{save_policy, OsHost, RuleSet};
 use crate::journal::Journal;
 use crate::recovery;
 use crate::runtime::{Runtime, Wake};
@@ -44,20 +44,6 @@ impl Drop for ProbeSlot {
     }
 }
 const HAPP_NAMES: [&str; 3] = ["happ.exe", "xray.exe", "sing-box.exe"];
-const VPN_PROGRAMS: &[&str] = &[
-    "happ.exe",
-    "incy.exe",
-    "incy-desktop.exe",
-    "v2raytun.exe",
-    "xray.exe",
-    "sing-box.exe",
-    "v2ray.exe",
-    "wireguard.exe",
-    "openvpn.exe",
-    "openvpnserv.exe",
-    "hysteria.exe",
-    "mihomo.exe",
-];
 
 pub struct Options {
     pub dry: bool,
@@ -89,7 +75,7 @@ enum Msg {
     Request(String, Sender<String>, Instant),
     CheckDone {
         result: CheckResult,
-        luid: Option<u64>,
+        probe_revision: u64,
     },
 }
 
@@ -102,6 +88,7 @@ struct Daemon {
     simulated: bool,
     happ_running: bool,
     check_running: bool,
+    probe_revision: u64,
     canary: Option<(Instant, bool)>,
     next_canary: Instant,
     rules_stale: Option<Instant>,
@@ -125,15 +112,6 @@ fn load_policy(path: &Path, journal: &mut Journal) -> (Policy, bool) {
     }
 }
 
-fn save_policy(path: &Path, policy: &Policy) -> std::io::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, policy.to_json())?;
-    std::fs::rename(&tmp, path)
-}
-
 fn rejected(r: Rejected) -> String {
     match r {
         Rejected::Busy(b) => format!(
@@ -150,6 +128,7 @@ fn rejected(r: Rejected) -> String {
                 .as_str()
                 .unwrap_or("?")
         ),
+        Rejected::RulesFailed => "rules:unconfirmed".into(),
     }
 }
 
@@ -203,6 +182,7 @@ pub fn run(opts: Options, stop: Receiver<()>) -> Result<(), String> {
         simulated: opts.dry,
         happ_running: false,
         check_running: false,
+        probe_revision: 0,
         canary: None,
         next_canary: Instant::now() + Duration::from_secs(10),
         rules_stale: None,
@@ -246,7 +226,12 @@ pub fn run(opts: Options, stop: Receiver<()>) -> Result<(), String> {
                     reply.send(a).ok();
                 }
             }
-            Ok(Msg::CheckDone { result, luid }) => d.check_done(result, luid),
+            Ok(Msg::CheckDone {
+                result,
+                probe_revision,
+            }) => {
+                d.check_done(result, probe_revision);
+            }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
         }
@@ -295,6 +280,18 @@ fn should_restore_rules(had_rules: bool, intended: bool) -> bool {
     had_rules || intended
 }
 
+fn adds_connection_app(current: &Policy, next: &Policy) -> bool {
+    next.enabled_apps().any(|(bubble, app)| {
+        let path = crate::host::expand_env(&app.path);
+        next.bubble_path_reserved(&path)
+            && !current.enabled_apps().any(|(old_bubble, old_app)| {
+                old_bubble.id == bubble.id
+                    && old_app.path.eq_ignore_ascii_case(&app.path)
+                    && current.bubble_path_reserved(&path)
+            })
+    })
+}
+
 fn is_happ_tunnel(tunnel: Option<&net::Iface>) -> bool {
     tunnel.is_some_and(|adapter| {
         [adapter.alias.as_str(), adapter.description.as_str()]
@@ -307,16 +304,43 @@ fn tcp_connections(
     processes: &[procs::Proc],
     wanted: impl Fn(&str) -> bool,
 ) -> std::io::Result<BTreeSet<(String, SocketAddr)>> {
-    let apps: HashMap<_, _> = processes
+    observed_tcp_connections(
+        processes,
+        wanted,
+        |pid| procs::process_info(pid).ok().flatten(),
+        net::established_tcp_peers,
+    )
+}
+
+fn observed_tcp_connections(
+    processes: &[procs::Proc],
+    wanted: impl Fn(&str) -> bool,
+    mut inspect: impl FnMut(u32) -> Option<procs::ProcessInfo>,
+    snapshot: impl FnOnce() -> std::io::Result<Vec<(u32, SocketAddr)>>,
+) -> std::io::Result<BTreeSet<(String, SocketAddr)>> {
+    let mut apps: HashMap<_, _> = processes
         .iter()
         .filter(|app| wanted(&app.name))
-        .filter_map(|app| procs::image_path(app.pid).map(|path| (app.pid, path)))
+        .filter_map(|app| {
+            let info = inspect(app.pid)?;
+            file_name(&info.path)
+                .eq_ignore_ascii_case(&app.name)
+                .then_some((app.pid, info))
+        })
         .collect();
     if apps.is_empty() {
         return Ok(BTreeSet::new());
     }
+    let connections = snapshot()?;
+    // Socket tables identify owners by PID only. Attribute a connection only if
+    // its image and creation time were stable across acquisition of that table.
+    apps.retain(|pid, before| {
+        inspect(*pid).is_some_and(|after| {
+            after.start == before.start && after.path.eq_ignore_ascii_case(&before.path)
+        })
+    });
     let mut peers = BTreeSet::new();
-    for (pid, remote) in net::established_tcp_peers()? {
+    for (pid, remote) in connections {
         let address = remote.ip().to_canonical();
         if remote.port() == 0
             || address.is_unspecified()
@@ -325,19 +349,18 @@ fn tcp_connections(
         {
             continue;
         }
-        if let Some(path) = apps.get(&pid) {
-            peers.insert((path.clone(), SocketAddr::new(address, remote.port())));
+        if let Some(owner) = apps.get(&pid) {
+            peers.insert((owner.path.clone(), SocketAddr::new(address, remote.port())));
         }
     }
     Ok(peers)
 }
 
 fn vpn_connection_hints() -> std::io::Result<Value> {
-    Ok(json!(tcp_connections(&procs::processes()?, |process| {
-        VPN_PROGRAMS
-            .iter()
-            .any(|name| process.eq_ignore_ascii_case(name))
-    })?
+    Ok(json!(tcp_connections(
+        &procs::processes()?,
+        nullora_policy::is_vpn_exe
+    )?
     .into_iter()
     .take(12)
     .map(|(path, peer)| json!({
@@ -358,11 +381,9 @@ impl Daemon {
         let r = self.rt.feed(Instant::now(), input);
         if std::mem::take(&mut self.rt.host_mut().committed) {
             self.policy_known = true;
+            self.probe_revision = self.probe_revision.wrapping_add(1);
             let policy = self.rt.host().policy.clone();
             self.rt.reconfigure(&policy);
-            if let Err(e) = save_policy(&self.policy_path, &policy) {
-                self.note("alarm", "policy", format!("cannot save policy: {e}"));
-            }
         }
         r
     }
@@ -379,8 +400,9 @@ impl Daemon {
             }
         }
 
+        let sampled_from = procs::current_file_time();
         let procs = procs::processes().unwrap_or_default();
-        let changed = self.rt.host_mut().update_bubble(&procs);
+        let changed = self.rt.host_mut().update_bubble(&procs, sampled_from);
         self.happ_running = procs
             .iter()
             .any(|p| HAPP_NAMES.contains(&p.name.to_lowercase().as_str()));
@@ -410,9 +432,24 @@ impl Daemon {
         }
     }
 
+    // A reconnect may reuse both adapter IDs. The revision distinguishes observations
+    // before/after that transition without relying on names or wall-clock time.
+    fn observe_tunnel(&mut self, tun: Option<&net::Iface>) -> bool {
+        let key = |adapter: &net::Iface| (adapter.luid, adapter.index);
+        let changed = self.rt.host().tun.as_ref().map(key) != tun.map(key);
+        if changed {
+            self.probe_revision = self.probe_revision.wrapping_add(1);
+            self.rt.host_mut().last_check = None;
+            self.rt.host_mut().set_observed_servers([]);
+        }
+        self.rt.host_mut().tun = tun.cloned();
+        changed
+    }
+
     fn poll(&mut self, now: Instant) {
         let tun = net::tunnel();
         let old = self.rt.host().tun.clone();
+        let changed = self.observe_tunnel(tun.as_ref());
         match (&old, &tun) {
             (Some(o), None) => {
                 self.note(
@@ -420,21 +457,15 @@ impl Daemon {
                     "tunnel",
                     format!("tunnel adapter {} is gone", o.alias),
                 );
-                self.rt.host_mut().tun = None;
-                self.rt.host_mut().set_observed_servers([]);
-                self.rt.host_mut().last_check = None;
                 self.refresh_rules("tunnel disappeared");
                 self.feed(Input::RouteLost).ok();
             }
-            (o, Some(n)) if o.as_ref().map(|o| o.luid) != Some(n.luid) => {
+            (_, Some(n)) if changed => {
                 self.note(
                     "info",
                     "tunnel",
                     format!("tunnel adapter {} (LUID {})", n.alias, n.luid),
                 );
-                self.rt.host_mut().tun = tun.clone();
-                self.rt.host_mut().set_observed_servers([]);
-                self.rt.host_mut().last_check = None;
                 self.refresh_rules("tunnel changed");
                 if self.rt.state() == State::Down {
                     self.start_check();
@@ -442,6 +473,7 @@ impl Daemon {
             }
             _ => {}
         }
+        let sampled_from = procs::current_file_time();
         let Ok(list) = procs::processes() else {
             if self.rt.host_mut().set_observed_servers([]) {
                 self.refresh_rules("selected VPN connection unavailable");
@@ -474,7 +506,7 @@ impl Daemon {
                 .unwrap_or_default()
         };
         let servers_changed = self.rt.host_mut().set_observed_servers(observed);
-        if self.rt.host_mut().update_bubble(&list) {
+        if self.rt.host_mut().update_bubble(&list, sampled_from) {
             self.refresh_rules("new program in the bubble");
         } else if servers_changed {
             self.refresh_rules("selected VPN connection changed");
@@ -524,6 +556,7 @@ impl Daemon {
             }
             Err(e) => {
                 self.note("alarm", "rules", format!("cannot update rules: {e}"));
+                self.rt.host_mut().rules_verified = None;
                 self.rules_stale = Some(Instant::now() + RULES_RETRY);
             }
         }
@@ -544,23 +577,26 @@ impl Daemon {
         }
         self.check_running = true;
         let targets = self.rt.host().policy.check_targets.clone();
-        let tun = self.rt.host().tun.as_ref();
-        let index = tun.map(|adapter| adapter.index);
-        let luid = tun.map(|adapter| adapter.luid);
+        let tun = self.rt.host().tun.clone();
+        let probe_revision = self.probe_revision;
         let timeout = self.timeout();
         let tx = self.tx.clone();
         std::thread::spawn(move || {
-            let result = check::run(&targets, index, timeout);
-            tx.send(Msg::CheckDone { result, luid }).ok()
+            let result = check::run(&targets, tun.as_ref(), timeout);
+            tx.send(Msg::CheckDone {
+                result,
+                probe_revision,
+            })
+            .ok()
         });
     }
 
-    fn check_done(&mut self, r: CheckResult, luid: Option<u64>) {
+    fn check_done(&mut self, r: CheckResult, probe_revision: u64) {
         self.check_running = false;
         if self.rt.host().policy.check_targets.is_empty() {
             return;
         }
-        if self.rt.host().tun.as_ref().map(|adapter| adapter.luid) != luid {
+        if self.probe_revision != probe_revision {
             self.start_check();
             return;
         }
@@ -585,9 +621,11 @@ impl Daemon {
             changed = self.rt.host().filters_changed();
         }
         let Some(leaked) = changed else {
+            self.rt.host_mut().rules_verified = None;
             self.canary = None;
             return;
         };
+        self.rt.host_mut().rules_verified = Some(!leaked);
         if leaked {
             self.note(
                 "alarm",
@@ -600,6 +638,11 @@ impl Daemon {
     }
 
     fn handle(&mut self, line: &str, reply: &Sender<String>, received: Instant) -> Option<String> {
+        // A pipe worker stops waiting at this bound. Never begin a queued action
+        // (pause, release, policy replacement, etc.) after its response expired.
+        if received.elapsed() >= REPLY_TIMEOUT {
+            return Some(api::err("service request expired in queue"));
+        }
         let req: Request = match serde_json::from_str(line) {
             Ok(r) => r,
             Err(e) => return Some(api::err(format!("bad request: {e}"))),
@@ -633,12 +676,12 @@ impl Daemon {
                     return Some(api::err("busy:checks"));
                 };
                 let targets = self.rt.host().policy.check_targets.clone();
-                let tun = self.rt.host().tun.as_ref().map(|t| t.index);
+                let tun = self.rt.host().tun.clone();
                 let t = self.timeout();
                 let reply = reply.clone();
                 std::thread::spawn(move || {
                     let _slot = slot;
-                    let r = check::run(&targets, tun, t);
+                    let r = check::run(&targets, tun.as_ref(), t);
                     reply
                         .send(api::ok(serde_json::to_value(r).unwrap_or_default()))
                         .ok();
@@ -708,14 +751,19 @@ impl Daemon {
 
     fn release_protection(&mut self) -> bool {
         let host = self.rt.host();
+        let restore_intent = !self.simulated && host.protection_intended();
         if !self.simulated && (host.dry || host.set_intended(false).is_err()) {
             return false;
         }
         self.note("info", "command", "Release");
-        self.feed(Input::Release).is_ok()
+        let released = self.feed(Input::Release).is_ok()
             && self.rt.machine().setup_reason() == Some(SetupReason::Released)
             && self.rt.host().rules == RuleSet::Off
-            && !self.rt.host().rules_present()
+            && !self.rt.host().rules_present();
+        if !released && restore_intent {
+            self.rt.host().set_intended(true).ok();
+        }
+        released
     }
 
     fn emergency_release(&mut self, confirm: bool, received: Instant) -> String {
@@ -767,9 +815,12 @@ impl Daemon {
         if let Some(busy) = self.rt.machine().busy() {
             return api::err(rejected(Rejected::Busy(busy)));
         }
-        if let Err(errors) = policy.validate() {
+        if let Err(errors) = policy.validate_for_save() {
             let list: Vec<String> = errors.iter().map(ToString::to_string).collect();
             return api::err(format!("invalid policy: {}", list.join("; ")));
+        }
+        if adds_connection_app(&self.rt.host().policy, &policy) {
+            return api::err(api::BUBBLE_CONNECTION_APP);
         }
         if policy.bubble_action == BubbleAction::Kill
             && self.rt.host().policy.bubble_action != BubbleAction::Kill
@@ -889,12 +940,12 @@ impl Daemon {
         ];
         local.extend(scope);
         let targets = h.policy.check_targets.clone();
-        let tun = h.tun.as_ref().map(|t| t.index);
+        let tun = h.tun.clone();
         let timeout = self.timeout();
         self.note("info", "diagnose", "full check requested");
         std::thread::spawn(move || {
             let _slot = slot;
-            let r = check::run(&targets, tun, timeout);
+            let r = check::run(&targets, tun.as_ref(), timeout);
             let checks_enabled = !targets.is_empty();
             local.insert(
                 3,
@@ -944,8 +995,15 @@ impl Daemon {
             "rules": {
                 "set": h.rules,
                 "filters": h.filter_count(),
+                "verified": h.rules_verified,
                 "paths": h.paths,
                 "coveredApps": h.covered_apps(),
+                "reservedApps": h.policy.bubbles.iter().map(|bubble| {
+                    let apps = bubble.apps.iter().filter(|app| {
+                        h.policy.bubble_path_reserved(&crate::host::expand_env(&app.path))
+                    }).map(|app| &app.path).collect::<Vec<_>>();
+                    (&bubble.id, apps)
+                }).collect::<std::collections::BTreeMap<_, _>>(),
                 "learned": h.learned.iter().map(|(id, set)| (id.clone(), set.len())).collect::<std::collections::BTreeMap<_, _>>(),
             },
             "bubble": { "processes": h.bubble, "coveredProcesses": h.covered_processes(), "freezing": h.freezing, "frozen": h.frozen.len() },
@@ -963,6 +1021,123 @@ impl Daemon {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn synthetic_daemon(targets: &[&str]) -> Daemon {
+        let policy = Policy {
+            check_targets: targets.iter().map(|s| (*s).to_string()).collect(),
+            ..Policy::default()
+        };
+        let dir = std::env::temp_dir().join(format!("nullora-probe-unit-{}", std::process::id()));
+        let journal = Rc::new(RefCell::new(Journal::default()));
+        let host = OsHost::new(true, policy.clone(), dir.clone(), Rc::clone(&journal)).unwrap();
+        Daemon {
+            rt: Runtime::new(&policy, host),
+            journal,
+            tx: channel().0,
+            policy_path: dir.join("policy.json"),
+            policy_known: true,
+            simulated: true,
+            happ_running: false,
+            check_running: false,
+            probe_revision: 0,
+            canary: None,
+            next_canary: Instant::now(),
+            rules_stale: None,
+        }
+    }
+
+    fn adapter() -> net::Iface {
+        net::Iface {
+            luid: 7,
+            index: 3,
+            alias: "synthetic".into(),
+            description: String::new(),
+            up: true,
+            if_type: 53,
+        }
+    }
+
+    #[test]
+    fn expired_queued_request_never_reaches_a_mutation() {
+        let mut d = synthetic_daemon(&[]);
+        let now = Instant::now();
+        let ack = serde_json::to_string(&Request::AckReopenedApps { paths: vec![] }).unwrap();
+        let channel = channel().0;
+        assert!(api::parse_reply(&d.handle(&ack, &channel, now).unwrap()).is_ok());
+        assert!(api::parse_reply(&d.handle(&ack, &channel, now - REPLY_TIMEOUT).unwrap()).is_err());
+    }
+
+    #[test]
+    fn reconnecting_the_same_adapter_rejects_the_previous_probe() {
+        // The replacement probe is rejected by URL parsing before DNS or socket I/O.
+        let mut d = synthetic_daemon(&["not-an-https-url"]);
+        let first = adapter();
+        assert!(d.observe_tunnel(Some(&first)));
+        let revision = d.probe_revision;
+        assert!(!d.observe_tunnel(Some(&first)));
+        assert!(d.observe_tunnel(None));
+        assert!(d.observe_tunnel(Some(&first)));
+        d.check_done(
+            CheckResult {
+                ok: true,
+                ms: 1,
+                target: "old".into(),
+                via_tunnel: true,
+                error: None,
+                reason: None,
+                at: Some(Instant::now()),
+            },
+            revision,
+        );
+        assert!(d.rt.host().last_check.is_none());
+        assert!(d.check_running);
+        let changed_index = net::Iface { index: 8, ..first };
+        assert!(d.observe_tunnel(Some(&changed_index)));
+    }
+
+    #[test]
+    fn disabled_probes_never_turn_adapter_presence_into_verified_evidence() {
+        let mut d = synthetic_daemon(&[]);
+        d.observe_tunnel(Some(&adapter()));
+        assert!(d.rt.host_mut().quick_check()); // local liveness only
+        let status = d.status();
+        assert!(!status["tunnel"].is_null());
+        assert_eq!(status["checksEnabled"], false);
+        assert!(status["lastCheck"].is_null());
+    }
+
+    #[test]
+    fn tcp_peers_require_the_same_process_instance_across_the_snapshot() {
+        let list = [11, 12, 13].map(|pid| procs::Proc {
+            pid,
+            ppid: 0,
+            name: "vpn.exe".into(),
+        });
+        let peer: SocketAddr = "192.0.2.1:443".parse().unwrap();
+        let mut reads = HashMap::<u32, u64>::new();
+        let observed = observed_tcp_connections(
+            &list,
+            |_| true,
+            |pid| {
+                let count = reads.entry(pid).or_default();
+                *count += 1;
+                Some(procs::ProcessInfo {
+                    path: if pid == 13 {
+                        r"C:\Others\editor.exe".into()
+                    } else {
+                        format!(r"C:\Test{pid}\vpn.exe")
+                    },
+                    start: if pid == 11 { *count } else { 42 },
+                })
+            },
+            || Ok(vec![(11, peer), (12, peer), (13, peer)]),
+        )
+        .unwrap();
+        assert_eq!(
+            observed,
+            BTreeSet::from([(r"C:\Test12\vpn.exe".into(), peer)])
+        );
+    }
 
     #[test]
     fn happ_exit_only_affects_its_own_tunnel() {
@@ -986,6 +1161,26 @@ mod tests {
         assert!(should_restore_rules(false, true));
         assert!(should_restore_rules(true, true));
         assert!(!should_restore_rules(false, false));
+    }
+
+    #[test]
+    fn new_connection_app_selections_are_rejected_but_legacy_ones_can_be_removed() {
+        let mut old = Policy::default();
+        let mut next = old.clone();
+        let app = |path: &str| nullora_policy::App {
+            name: path.into(),
+            path: path.into(),
+        };
+        next.bubbles[0].apps.push(app("Happ.exe"));
+        assert!(adds_connection_app(&old, &next));
+        old.bubbles[0].apps.push(app("Happ.exe"));
+        old.bubbles[0].apps.push(app("xray.exe"));
+        assert!(!adds_connection_app(&old, &next));
+        next.bubbles[0].apps.push(app("nullora.exe"));
+        assert!(adds_connection_app(&old, &next));
+        next = old.clone();
+        old.bubbles[0].enabled = false;
+        assert!(adds_connection_app(&old, &next));
     }
 
     #[test]

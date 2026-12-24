@@ -150,6 +150,8 @@ pub enum Rejected {
     Busy(Busy),
     #[error("not possible in state {0:?}")]
     NotNow(State),
+    #[error("network policy could not be changed")]
+    RulesFailed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -297,7 +299,7 @@ impl Machine {
         Ok(fx)
     }
 
-    fn preempt(&mut self, fx: &mut Vec<Effect>) {
+    fn discard_rules_check(&mut self, fx: &mut Vec<Effect>) -> bool {
         if self.busy.take() == Some(Busy::Rules) {
             fx.push(Effect::CancelTimer {
                 timer: Timer::RulesChange,
@@ -306,6 +308,13 @@ impl Machine {
             fx.push(Effect::Log {
                 code: LogCode::RulesReverted,
             });
+            return true;
+        }
+        false
+    }
+
+    fn preempt(&mut self, fx: &mut Vec<Effect>) {
+        if self.discard_rules_check(fx) {
             let back = self.prev;
             self.go(back, fx);
         }
@@ -317,9 +326,19 @@ impl Machine {
         match input {
             Input::CheckResult { ok } => self.on_check(ok, fx),
             Input::RouteLost | Input::HappExited => {
-                if st == S::Ok {
-                    self.fails = self.fails.max(self.speed().threshold);
-                    self.go(S::Down, fx);
+                self.ok_streak = 0;
+                match st {
+                    S::Ok | S::Checking => {
+                        self.fails = self.fails.max(self.speed().threshold);
+                        let next = if st == S::Checking && self.prev == S::Off {
+                            S::Off
+                        } else {
+                            S::Down
+                        };
+                        self.go(next, fx);
+                    }
+                    S::Breach | S::NoCtrl if self.prev == S::Ok => self.prev = S::Down,
+                    _ => {}
                 }
                 fx.push(Effect::ScheduleCheck {
                     after: self.speed().after_fail,
@@ -548,13 +567,21 @@ impl Machine {
         use State as S;
         if ok {
             self.fails = 0;
-            self.ok_streak += 1;
+            self.ok_streak = self.ok_streak.saturating_add(1);
         } else {
             self.ok_streak = 0;
-            self.fails += 1;
+            self.fails = self.fails.saturating_add(1);
         }
         match self.state {
             S::Ok if !ok && self.fails >= self.speed().threshold => self.go(S::Down, fx),
+            S::Checking if !ok && self.prev == S::Ok && self.fails >= self.speed().threshold => {
+                self.go(S::Down, fx);
+            }
+            S::Breach | S::NoCtrl
+                if !ok && self.prev == S::Ok && self.fails >= self.speed().threshold =>
+            {
+                self.prev = S::Down;
+            }
             S::Down | S::Off if ok && self.ok_streak >= self.cfg.ok_successes => self.go(S::Ok, fx),
             S::Portal if ok => {
                 fx.push(Effect::CancelTimer {
@@ -601,6 +628,11 @@ impl Machine {
         let cur = self.state;
         if cur == next {
             return;
+        }
+        // A route, controller, setup or readback event can interrupt verification.
+        // Never let its candidate or deadline outlive the checking state.
+        if cur == State::Checking {
+            self.discard_rules_check(fx);
         }
         if !cur.is_transient() {
             self.prev = cur;
@@ -654,7 +686,6 @@ impl Machine {
                 fx.push(Effect::Notify {
                     notice: Notice::Breach,
                 });
-                fx.push(Effect::KillBubble);
                 fx.push(Effect::ReapplyRules);
                 fx.push(Effect::RunCanary {
                     after: BREACH_RECHECK,
@@ -871,6 +902,68 @@ mod tests {
     }
 
     #[test]
+    fn route_loss_during_policy_check_discards_the_candidate_and_stays_down() {
+        for event in [Input::RouteLost, Input::HappExited] {
+            let mut m = booted();
+            m.step(Input::RulesChange).unwrap();
+            let fx = m.step(event).unwrap();
+            assert_eq!((m.state(), m.busy()), (State::Down, None));
+            assert!(has(&fx, Effect::DiscardPendingRules));
+            assert!(!has(&fx, Effect::ThawBubble));
+            m.step(Input::RulesTimer).unwrap();
+            assert_eq!(m.state(), State::Down);
+            assert!(!has(
+                &m.step(Input::CheckResult { ok: true }).unwrap(),
+                Effect::CommitPendingRules
+            ));
+        }
+    }
+
+    #[test]
+    fn an_interrupted_rules_check_never_leaves_a_busy_or_pending_candidate() {
+        for event in [
+            Input::Canary { leaked: true },
+            Input::BindingChanged,
+            Input::ControllerLost,
+            Input::SetupProblem(SetupReason::RulesUnconfirmed),
+        ] {
+            let mut m = booted();
+            m.step(Input::RulesChange).unwrap();
+            let fx = m.step(event).unwrap();
+            assert_eq!(m.busy(), None, "{event:?}");
+            assert!(has(&fx, Effect::DiscardPendingRules), "{event:?}");
+            assert!(has(
+                &fx,
+                Effect::CancelTimer {
+                    timer: Timer::RulesChange
+                }
+            ));
+            assert!(!has(&fx, Effect::ThawBubble), "{event:?}");
+        }
+    }
+
+    #[test]
+    fn route_loss_during_breach_cannot_recover_to_old_ok_on_filter_readback() {
+        let mut m = booted();
+        m.step(Input::Canary { leaked: true }).unwrap();
+        m.step(Input::RouteLost).unwrap();
+        assert_eq!(m.state(), State::Breach);
+        m.step(Input::Canary { leaked: false }).unwrap();
+        assert_eq!(m.state(), State::Down);
+    }
+
+    #[test]
+    fn failed_checks_during_policy_review_do_not_resurrect_stale_ok_at_timeout() {
+        let mut m = booted();
+        m.step(Input::RulesChange).unwrap();
+        for _ in 0..m.speed().threshold {
+            m.step(Input::CheckResult { ok: false }).unwrap();
+        }
+        m.step(Input::RulesTimer).unwrap();
+        assert_eq!((m.state(), m.busy()), (State::Down, None));
+    }
+
+    #[test]
     fn higher_priority_command_preempts_a_rules_change() {
         let mut m = booted();
         m.step(Input::RulesChange).unwrap();
@@ -922,7 +1015,7 @@ mod tests {
         assert_eq!(m.state(), State::Ok);
         let fx = m.step(Input::Canary { leaked: true }).unwrap();
         assert_eq!(m.state(), State::Breach);
-        assert!(has(&fx, Effect::ReapplyRules) && has(&fx, Effect::KillBubble));
+        assert!(has(&fx, Effect::ReapplyRules));
         assert!(has(
             &fx,
             Effect::Notify {

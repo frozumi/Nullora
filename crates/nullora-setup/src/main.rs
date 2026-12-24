@@ -206,12 +206,16 @@ fn worker(mode: Mode, opts: Options, from_account: Option<&str>) -> Result<(), u
         Mode::Install => {
             let files = package().map_err(|_| 2_u8)?;
             let own_exe = std::env::current_exe().map_err(|_| 1_u8)?;
-            let sid = match from_account {
-                Some(sid) => sid.to_string(),
-                None => identity::current_sid().map_err(|_| 5_u8)?,
-            };
-            identity::remember_controller(&sid).map_err(|_| 5_u8)?;
-            nullora_install::install(
+            let existing = host.service_exists().map_err(|_| 3_u8)?;
+            let added_controller = identity::controller().is_none();
+            if added_controller {
+                let sid = match from_account {
+                    Some(sid) => sid.to_string(),
+                    None => identity::current_sid().map_err(|_| 5_u8)?,
+                };
+                identity::remember_controller(&sid).map_err(|_| 5_u8)?;
+            }
+            let result = nullora_install::install(
                 &host,
                 &layout,
                 &files,
@@ -222,7 +226,15 @@ fn worker(mode: Mode, opts: Options, from_account: Option<&str>) -> Result<(), u
                     version: VERSION.into(),
                 },
                 &mut |_, _| {},
-            )
+            );
+            if result.is_err()
+                && added_controller
+                && !existing
+                && matches!(host.service_exists(), Ok(false))
+            {
+                identity::forget_controller().ok();
+            }
+            result
         }
         Mode::Uninstall => {
             if !layout.app_exe().is_file()
@@ -244,10 +256,7 @@ fn worker(mode: Mode, opts: Options, from_account: Option<&str>) -> Result<(), u
     };
     result.map_err(|failure| {
         eprintln!("{failure}");
-        STEPS
-            .iter()
-            .position(|&step| step == failure.step)
-            .map_or(1, |index| 10 + index as u8)
+        failure_code(mode, failure.step)
     })?;
     if mode == Mode::Uninstall && opts.checked {
         identity::forget_controller().map_err(|_| 14_u8)?;
@@ -317,6 +326,19 @@ fn execute_elevated(mode: Mode, opts: Options, on_started: impl FnOnce()) -> Res
     }
 }
 
+// Register/Links are post-commit only on installation. Never imply that a
+// failed uninstall left an installed/running service.
+fn failure_code(mode: Mode, step: Step) -> u8 {
+    match (mode, step) {
+        (Mode::Install, Step::Register) => 18,
+        (Mode::Install, Step::Links) => 19,
+        _ => STEPS
+            .iter()
+            .position(|&candidate| candidate == step)
+            .map_or(1, |index| 10 + index as u8),
+    }
+}
+
 fn error_key(code: u32) -> &'static str {
     match code {
         2 => "package",
@@ -325,6 +347,8 @@ fn error_key(code: u32) -> &'static str {
         5 => "elevation",
         6 => "consent",
         10..=17 => STEPS[code as usize - 10].id(),
+        18 => "installedRegister",
+        19 => "installedLinks",
         _ => "internal",
     }
 }
@@ -527,5 +551,28 @@ fn main() -> std::process::ExitCode {
             ExitCode::SUCCESS
         }
         Err(_) => fallback(mode, purge),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_post_commit_install_errors_offer_install_repair() {
+        for (step, key) in [
+            (Step::Register, "installedRegister"),
+            (Step::Links, "installedLinks"),
+        ] {
+            assert_eq!(error_key(failure_code(Mode::Install, step).into()), key);
+            assert_eq!(
+                error_key(failure_code(Mode::Uninstall, step).into()),
+                step.id()
+            );
+        }
+        assert_eq!(
+            error_key(failure_code(Mode::Install, Step::Service).into()),
+            "service"
+        );
     }
 }

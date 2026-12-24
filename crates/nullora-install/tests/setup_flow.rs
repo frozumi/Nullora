@@ -39,6 +39,9 @@ struct TestHost {
     running: Cell<bool>,
     fail_start: Cell<bool>,
     fail_release: Cell<bool>,
+    fail_register: Cell<bool>,
+    fail_link: Cell<bool>,
+    registered_version: RefCell<Option<String>>,
     registration: RefCell<Option<String>>,
 }
 
@@ -47,6 +50,10 @@ impl Host for TestHost {
 
     fn service_exists(&self) -> Result<bool> {
         Ok(self.service.get())
+    }
+
+    fn service_was_running(&self) -> Result<bool> {
+        Ok(self.running.get())
     }
 
     fn stop_service(&self) -> Result<()> {
@@ -90,17 +97,26 @@ impl Host for TestHost {
     }
 
     fn register(&self, entry: &Registration) -> Result<()> {
+        self.registered_version.replace(Some(entry.version.clone()));
+        if self.fail_register.replace(false) {
+            return Err(io::Error::other("test registration failure"));
+        }
         self.registration
             .replace(Some(entry.uninstall_command.clone()));
         Ok(())
     }
 
     fn unregister(&self) -> Result<()> {
+        self.registered_version.replace(None);
         self.registration.replace(None);
         Ok(())
     }
 
     fn link(&self, link: &Path, spec: &LinkSpec<'_>) -> Result<()> {
+        if self.fail_link.get() && link.file_name() != Some(std::ffi::OsStr::new("Nullora.lnk")) {
+            self.fail_link.set(false);
+            return Err(io::Error::other("test shortcut failure"));
+        }
         fs::create_dir_all(link.parent().unwrap())?;
         fs::write(link, spec.target.to_string_lossy().as_bytes())
     }
@@ -222,6 +238,87 @@ fn failed_update_restores_files_and_restarts_the_previous_service() {
 }
 
 #[test]
+fn rollback_does_not_start_a_previously_stopped_service() {
+    let temp = TestDir::new("update-stopped");
+    let layout = Layout::under(&temp.0);
+    let host = TestHost {
+        service: Cell::new(true),
+        fail_start: Cell::new(true),
+        ..Default::default()
+    };
+    fs::create_dir_all(&layout.install_dir).unwrap();
+    fs::write(layout.service_exe(), b"old service").unwrap();
+    let error = install(
+        &host,
+        &layout,
+        &files(),
+        &temp.setup(),
+        &options(),
+        &mut |_, _| {},
+    )
+    .unwrap_err();
+    assert_eq!(error.step, Step::Service);
+    assert!(host.service.get());
+    assert!(!host.running.get());
+    assert_eq!(fs::read(layout.service_exe()).unwrap(), b"old service");
+}
+
+#[test]
+fn shortcut_destination_is_preflighted_before_installing_or_stopping_the_app() {
+    let temp = TestDir::new("shortcut-occupied");
+    let layout = Layout::under(&temp.0);
+    let host = TestHost::default();
+    fs::create_dir_all(layout.desktop_link()).unwrap();
+    let error = install(
+        &host,
+        &layout,
+        &files(),
+        &temp.setup(),
+        &options(),
+        &mut |_, _| {},
+    )
+    .unwrap_err();
+    assert_eq!(error.step, Step::Prepare);
+    assert!(!layout.install_dir.exists());
+    assert!(!layout.data_dir.exists());
+    assert!(layout.desktop_link().is_dir());
+    assert!(host.registration.borrow().is_none());
+    assert!(!host.service.get());
+}
+
+#[test]
+fn late_registration_or_shortcut_errors_leave_a_retryable_install() {
+    for (name, stage) in [("arp-retry", Step::Register), ("links-retry", Step::Links)] {
+        let temp = TestDir::new(name);
+        let layout = Layout::under(&temp.0);
+        let host = TestHost::default();
+        let setup = temp.setup();
+        fs::create_dir_all(&layout.data_dir).unwrap();
+        let policy = layout.data_dir.join("policy.json");
+        fs::write(&policy, b"preserve my settings").unwrap();
+        host.fail_register.set(stage == Step::Register);
+        host.fail_link.set(stage == Step::Links);
+        let error =
+            install(&host, &layout, &files(), &setup, &options(), &mut |_, _| {}).unwrap_err();
+        assert_eq!(error.step, stage);
+        assert!(host.running.get());
+        assert!(layout.uninstaller().is_file());
+        assert!(!layout.desktop_link().exists());
+        assert_eq!(host.registered_version.borrow().as_deref(), Some("0.1.0"));
+        assert_eq!(host.registration.borrow().is_some(), stage == Step::Links);
+        assert_eq!(
+            layout.menu_dir.join("Nullora.lnk").exists(),
+            stage == Step::Links
+        );
+        install(&host, &layout, &files(), &setup, &options(), &mut |_, _| {}).unwrap();
+        assert!(host.running.get());
+        assert!(host.registration.borrow().is_some());
+        assert!(layout.desktop_link().is_file());
+        assert_eq!(fs::read(policy).unwrap(), b"preserve my settings");
+    }
+}
+
+#[test]
 fn emergency_release_waits_for_closed_apps_and_keeps_rules_if_closing_fails() {
     let temp = TestDir::new("emergency");
     let layout = Layout::under(&temp.0);
@@ -274,6 +371,10 @@ fn failed_rules_removal_preserves_setup_for_retry_and_purge_is_explicit() {
     assert!(host.running.get());
     assert!(layout.uninstaller().exists());
     assert!(flag.exists());
+    host.running.set(false);
+    let error = uninstall(&host, &layout, &names(), &opts, &mut |_, _| {}).unwrap_err();
+    assert_eq!(error.step, Step::Rules);
+    assert!(!host.running.get());
     host.fail_release.set(false);
     uninstall(&host, &layout, &names(), &opts, &mut |_, _| {}).unwrap();
     assert!(!layout.data_dir.exists());

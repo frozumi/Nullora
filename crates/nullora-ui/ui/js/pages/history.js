@@ -1,5 +1,6 @@
 import { normalize } from '../catalog.js';
 import { getLang, t } from '../i18n.js';
+import { groupJournal, inPeriod } from '../journal-filters.js';
 import { icon } from '../icons.js';
 import { copyHistory, on, store } from '../store.js';
 import { copyIcon, debounce, el, esc } from '../ui.js';
@@ -35,6 +36,7 @@ const COMMANDS = [
 
 const FILTERS = ['all', 'issues', 'protection', 'vpn', 'apps'];
 const PAGE_SIZE = 50;
+const PERIODS = ['all', 'today', 'yesterday', '7d', '30d'];
 
 function eventLevel(event) {
   if (event.level === 'alarm') return 'alarm';
@@ -57,6 +59,7 @@ const EVENT_LABELS = {
   'diagnose': 'diagnose',
   'emergency.apps': 'appsOpen',
   'emergency.release': 'release',
+  'learned.excluded': 'connectionExcluded',
 };
 
 function eventLabel(event) {
@@ -153,7 +156,14 @@ export function mount(root, params = {}) {
     <header class="page-head"><div><h1>${esc(t('nav.history'))}</h1><p>${esc(t('history.lead'))}</p></div></header>
     <div class="history-tools">
       <label class="search">${icon('search')}<input type="search" placeholder="${esc(t('history.search'))}" aria-label="${esc(t('history.search'))}"></label>
-      <div class="chips" role="group" aria-label="${esc(t('history.filter'))}"></div>
+      <div class="history-filter-row">
+        <div class="chips" role="group" aria-label="${esc(t('history.filter'))}"></div>
+        <label class="history-period-label">${esc(t('history.period'))}
+          <select class="field history-period">
+            ${PERIODS.map((choice) => `<option value="${choice}">${esc(t(`history.period.${choice}`))}</option>`).join('')}
+          </select>
+        </label>
+      </div>
     </div>
     <div class="history-summary"><p role="status"></p><div class="history-actions">
       <button class="btn" type="button" data-copy>${copyIcon()}${esc(t('history.copy'))}</button>
@@ -166,6 +176,7 @@ export function mount(root, params = {}) {
   root.querySelector('.page-footer').append(legalFooter());
   const input = root.querySelector('[type=search]');
   const filters = root.querySelector('.history-tools .chips');
+  const periodSelect = root.querySelector('.history-period');
   const count = root.querySelector('.history-summary p');
   const offline = root.querySelector('.history-offline');
   const box = root.querySelector('.timeline');
@@ -175,6 +186,7 @@ export function mount(root, params = {}) {
   const clock = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const date = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' });
   let filter = FILTERS.includes(params.filter) ? params.filter : 'all';
+  periodSelect.value = PERIODS.includes(params.period) ? params.period : 'all';
   let limit = PAGE_SIZE;
   let visible = [];
   const expanded = new Set();
@@ -188,25 +200,30 @@ export function mount(root, params = {}) {
 
   const render = () => {
     const words = normalize(input.value).split(/\s+/).filter(Boolean);
+    const now = Date.now();
     const events = [];
     for (const event of store.log.toReversed()) {
-      if (event.code === 'machine' || !matchesFilter(event, filter)) continue;
+      if (event.code === 'machine' || !matchesFilter(event, filter) ||
+          !inPeriod(event.t, periodSelect.value, now)) continue;
       const label = humanize(event);
       const search = normalize(`${label} ${event.text} ${t(`history.level.${eventLevel(event)}`)}`);
       if (words.every((word) => search.includes(word))) events.push({ event, label });
     }
-    visible = events.slice(0, limit);
+    const grouped = groupJournal(events);
+    const page = grouped.slice(0, limit);
+    visible = page.flat();
     count.textContent = t('history.count', { shown: visible.length, total: events.length });
-    more.hidden = limit >= events.length;
+    more.hidden = limit >= grouped.length;
     copy.disabled = visible.length === 0;
     offline.hidden = !store.offline;
     if (!visible.length) {
-      const message = words.length || filter !== 'all' ? 'history.noMatches' : 'history.empty';
+      const message = words.length || filter !== 'all' || periodSelect.value !== 'all' ? 'history.noMatches' : 'history.empty';
       box.replaceChildren(el(`<div class="empty"><p>${esc(t(message))}</p></div>`));
       if (message === 'history.noMatches') {
         const reset = el(`<button class="btn" type="button">${esc(t('history.reset'))}</button>`);
         reset.addEventListener('click', () => {
           input.value = '';
+          periodSelect.value = 'all';
           select('all');
           input.focus();
         });
@@ -218,13 +235,15 @@ export function mount(root, params = {}) {
     const activeEntry = box.contains(document.activeElement)
       ? document.activeElement.closest('.event details')?.dataset.eventId
       : null;
-    const today = new Date();
-    const yesterday = new Date();
+    const today = new Date(now);
+    const yesterday = new Date(now);
     yesterday.setDate(today.getDate() - 1);
     const groups = [];
     let rows;
     let day;
-    for (const { event, label } of visible) {
+    for (const entries of page) {
+      const { event, label } = entries[0];
+      const last = entries.at(-1).event;
       const when = new Date(event.t);
       if (!Number.isFinite(when.getTime())) continue;
       const dayKey = when.toDateString();
@@ -236,16 +255,34 @@ export function mount(root, params = {}) {
         groups.push(group);
         rows = group.querySelector('ul');
       }
-      const level = eventLevel(event);
-      const detail = eventDetail(event);
-      rows.append(el(`<li class="event ${level}"><details data-event-id="${esc(event.id)}"${expanded.has(event.id) ? ' open' : ''}>
+      const level = entries.some(({ event }) => eventLevel(event) === 'alarm') ? 'alarm' :
+        entries.some(({ event }) => eventLevel(event) === 'warn') ? 'warn' : 'info';
+      const repeated = entries.length > 1;
+      const title = repeated ? (
+        entries.every((entry) => entry.label === label)
+          ? t('history.repeat', { label, count: entries.length })
+          : t('history.vpnGroup', { count: entries.length })
+      ) : label;
+      // Use the oldest ID for the grouping key, so a newer repetition does not close the disclosure.
+      const id = last.id;
+      const time = repeated
+        ? `<span class="history-repeat-range"><time datetime="${new Date(last.t).toISOString()}">${esc(clock.format(new Date(last.t)))}</time><span aria-hidden="true">–</span><time datetime="${when.toISOString()}">${esc(clock.format(when))}</time></span>`
+        : `<time datetime="${when.toISOString()}">${esc(clock.format(when))}</time>`;
+      const details = entries.map(({ event: child, label: childLabel }) => {
+        const detail = eventDetail(child);
+        const description = `<p>${esc(detail.text)}</p>${detail.transition ? `<p>${esc(detail.transition)}</p>` : ''}`;
+        if (!repeated) return description;
+        const at = new Date(child.t);
+        return `<div class="history-repeat-entry"><p class="history-repeat-heading"><time datetime="${at.toISOString()}">${esc(clock.format(at))}</time> · ${esc(childLabel)} · ${esc(t(`history.level.${eventLevel(child)}`))}</p>${description}</div>`;
+      }).join('');
+      rows.append(el(`<li class="event ${level}"><details data-event-id="${esc(id)}"${expanded.has(id) ? ' open' : ''}>
         <summary class="event-summary">
-          <time datetime="${when.toISOString()}">${esc(clock.format(when))}</time>
-          <span class="what">${esc(label)}</span>
+          ${time}
+          <span class="what">${esc(title)}</span>
           <span class="event-level"><span class="dot" aria-hidden="true"></span>${esc(t(`history.level.${level}`))}</span>
           <span class="event-disclosure" aria-hidden="true">${icon('down')}</span>
         </summary>
-        <div class="event-detail"><p>${esc(detail.text)}</p>${detail.transition ? `<p>${esc(detail.transition)}</p>` : ''}</div>
+        <div class="event-detail">${details}</div>
       </details></li>`));
     }
     box.replaceChildren(...groups);
@@ -268,11 +305,15 @@ export function mount(root, params = {}) {
     limit = PAGE_SIZE;
     render();
   }, 100));
+  periodSelect.addEventListener('change', () => {
+    limit = PAGE_SIZE;
+    render();
+  });
   more.addEventListener('click', () => {
     limit += PAGE_SIZE;
     render();
   });
-  copy.addEventListener('click', () => copyHistory(visible.map(({ event, label }) => ({ ...event, text: label })), copy));
+  copy.addEventListener('click', () => copyHistory(visible.map(({ event }) => event), copy));
   root.querySelector('[data-report]').addEventListener('click', openReport);
   render();
   return on((what) => {

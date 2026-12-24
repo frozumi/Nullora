@@ -7,6 +7,7 @@ pub const DRY_PIPE: &str = "nullora-dry";
 pub const MAX_PAUSE_MIN: u32 = 24 * 60;
 pub const ACCESS_DENIED: &str = "access denied: Windows account";
 pub const BUBBLE_CLOSE_CONFIRM: &str = "bubble:close-confirmation-required";
+pub const BUBBLE_CONNECTION_APP: &str = "bubble:connection-app";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "camelCase", deny_unknown_fields)]

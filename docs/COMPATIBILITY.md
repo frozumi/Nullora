@@ -1,10 +1,10 @@
 # Совместимость
 
-Программа рассчитана на Windows 10 и 11 x64. Для окна нужен Microsoft Edge WebView2 Runtime, а для установки нужны права администратора. Доступность обновлений Windows зависит от редакции и поддержки Microsoft.
+Программа рассчитана на Windows 10 и 11 x64. Установщик и основное приложение требуют заранее установленной и зарегистрированной для текущего пользователя или всей системы среды Microsoft Edge WebView2 Runtime. Если запуск сообщает об отсутствии WebView2, наличие папки runtime ещё не подтверждает регистрацию. Для автономной установки среды используйте официальный бесплатный [Evergreen Standalone Installer (x64)](https://developer.microsoft.com/microsoft-edge/webview2/); Nullora не загружает и не устанавливает среду автоматически. Для установки самой Nullora необходимы права администратора. Доступность обновлений Windows зависит от редакции и поддержки Microsoft.
 
 | Конфигурация | Статус |
 | --- | --- |
-| Happ/Xray в режиме системного туннеля | Основной сценарий проекта. Статус проверки обрыва указан в отчёте испытаний |
+| Happ/Xray в режиме системного туннеля | В 1.3.0 на одной Windows 11 измерили обрыв для IPv4 HTTPS: выбранное приложение потеряло доступ к двум адресам, контрольное сохранило его. Это не результат для других версий, IPv6, DNS, UDP или QUIC |
 | Режим «Весь ПК» | Нужен системный туннель и точные параметры соединений VPN по TCP или UDP. План правил проверяется отдельно от реального обрыва |
 | Клиенты на базе sing-box или Xray с отдельным туннелем | Туннель может быть распознан. Требуется проверка на своей конфигурации |
 | WireGuard, OpenVPN и другие клиенты | Совместимость при обрыве не подтверждена |
@@ -22,11 +22,11 @@
 
 # Compatibility
 
-The program targets Windows 10 and 11 x64. The window needs Microsoft Edge WebView2 Runtime and setup needs administrator rights. Windows update availability depends on the edition and Microsoft's support lifecycle.
+The program targets Windows 10 and 11 x64. Both setup and the app require Microsoft Edge WebView2 Runtime, installed and registered for the current Windows user or the machine before launch. If startup reports that WebView2 is missing, a runtime folder alone does not establish registration. Microsoft's free official [Evergreen Standalone Installer (x64)](https://developer.microsoft.com/microsoft-edge/webview2/) supports offline runtime installation; Nullora does not download or install the runtime automatically. Installing Nullora itself requires administrator rights. Windows update availability depends on the edition and Microsoft's support lifecycle.
 
 | Configuration | Status |
 | --- | --- |
-| Happ/Xray in system tunnel mode | The project's primary scenario. See test results for the current status of live interruption testing |
+| Happ/Xray in system tunnel mode | In 1.3.0 on one Windows 11 installation, the selected app lost IPv4 HTTPS access to two destinations during a drop; the control app retained access. This does not establish results for other releases, IPv6, DNS, UDP or QUIC |
 | Whole PC mode | Requires a system tunnel and the exact TCP or UDP VPN connections. Rule planning and live interruption are tested separately |
 | Clients based on sing-box or Xray with a separate tunnel | A tunnel may be recognized. Verify your individual configuration |
 | WireGuard, OpenVPN and other clients | Behavior during a VPN drop is unconfirmed |

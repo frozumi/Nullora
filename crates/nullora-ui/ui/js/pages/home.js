@@ -5,7 +5,8 @@ import { icon } from '../icons.js';
 import { feed } from '../scene.js';
 import { Stage } from '../stage.js';
 import { command, loadPolicy, on, refresh, savePolicy, store } from '../store.js';
-import { verdict } from '../verdict.js';
+import { ruleEvidence, scopeUnconfirmed, verdict } from '../verdict.js';
+import { resolveCoverageTarget } from '../coverage-evidence.js';
 import { dialog, el, esc, menu, toast } from '../ui.js';
 import { startOnboarding } from './onboarding.js';
 import { confirmRecovery } from './recovery.js';
@@ -18,6 +19,7 @@ const RECOVERY_ERRORS = {
   'emergency:apps-running': 'home.recovery.apps',
   'emergency:policy-unavailable': 'home.recovery.policy',
   'emergency:cancelled': 'home.recovery.cancelled',
+  'emergency:outcome-unknown': 'home.recovery.unknown',
   'busy:emergency': 'home.recovery.busy',
 };
 
@@ -25,10 +27,12 @@ async function releaseAfterConfirmation() {
   try {
     return await emergencyRelease();
   } catch (error) {
-    if (String(error?.message ?? error) !== 'emergency:apps-running') throw error;
+    const code = String(error?.message ?? error);
+    const appsRunning = code === 'emergency:apps-running';
+    if (!appsRunning && code !== 'emergency:needs-admin') throw error;
     const retry = await dialog({
-      title: t('home.recovery.appsTitle'),
-      lead: t('home.recovery.appsHelp'),
+      title: t(appsRunning ? 'home.recovery.appsTitle' : 'home.recovery.retryAsAdmin'),
+      lead: t(appsRunning ? 'home.recovery.appsHelp' : 'home.recovery.adminHelp'),
       actions: [
         { label: t('btn.done'), value: false },
         { label: t('home.recovery.retryAsAdmin'), value: true, kind: 'solid' },
@@ -41,13 +45,15 @@ async function releaseAfterConfirmation() {
 function wholePcStatus(status) {
   if (store.policyPending) return 'home.whole.applying';
   if (!status || store.forbidden) return 'home.whole.unavailable';
+  if (scopeUnconfirmed({ ...store, status })) return 'home.whole.unconfirmed';
   if (status.mode !== 'whole') return 'home.whole.configure';
   if (status.dryRun) return 'home.whole.test';
-  if (status.state === 'PAUSED') return 'home.whole.paused';
+  if (status.state === 'PAUSED' || status.state === 'PORTAL') return 'home.whole.paused';
   if (status.lastFailure || status.canary?.leaked) return 'home.whole.unconfirmed';
-  if (status.state === 'LOCKDOWN') return 'home.whole.quarantine';
-  if (status.rules?.filters > 0) return 'home.whole.on';
-  return 'home.whole.off';
+  const rules = ruleEvidence(status);
+  if (rules.state !== 'ok') return rules.note === 'off' ? 'home.whole.off' : 'home.whole.unconfirmed';
+  if (status.state === 'LOCKDOWN' && status.rules.set === 'lockdown') return 'home.whole.quarantine';
+  return status.rules.set === 'normal' ? 'home.whole.on' : 'home.whole.unconfirmed';
 }
 
 async function openWholePc(button) {
@@ -162,8 +168,9 @@ async function showClosedPrograms() {
   const status = store.offline ? null : store.status;
   const apps = status?.outageApps || [];
   if (!apps.length) return;
-  const ready = status.state === 'OK' && status.tunnel && status.rules?.filters > 0;
-  const available = ready ? apps.filter((app) => app.canReopen) : [];
+  const available = status.state === 'OK' && ruleEvidence(status).state === 'ok'
+    ? apps.filter((app) => app.canReopen === true) : [];
+  const ready = available.length > 0;
   const body = el('<ul class="closed-apps outage-apps"></ul>');
   for (const app of apps) {
     const index = available.indexOf(app);
@@ -275,7 +282,10 @@ function proofLabel(r) {
       return t(r.state === 'ok' ? 'ev.check.ok' : 'ev.check.old', { ms: r.value.ms });
     case 'rules':
       if (r.state === 'ok') return t('ev.rules.ok');
-      return t(r.state === 'warn' ? 'ev.rules.dry' : 'ev.rules.bad');
+      if (r.note === 'dry') return t('ev.rules.dry');
+      if (r.note === 'coverage') return t('v.partial.rules');
+      if (r.note === 'unverified') return t('ev.rules.unverified');
+      return t('ev.rules.bad');
     default:
       return '';
   }
@@ -293,19 +303,43 @@ function setText(node, text) {
   if (node.textContent !== text) node.textContent = text;
 }
 
-function showDetails() {
+function safeCoverageName(value) {
+  const name = typeof value==='string' ? value.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g,'').trim() : '';
+  if (!name || /[\\/]|[\w]+:\/\/|\b(?:\d{1,3}\.){3}\d{1,3}\b|(?:[\da-f]*:){2,}[\da-f]*/i.test(name)) return '';
+  return [...name].slice(0,60).join('');
+}
+const coverageParams = target => ({
+  bubble:safeCoverageName(target.bubbleName) || t('coverage.unnamedBubble'),
+  app:safeCoverageName(target.appName) || safeCoverageName(target.appPath?.split(/[\\/]/).at(-1)) || t('coverage.unnamedApp'),
+});
+function openCoverage(requested) {
+  // The destination rechecks the exact issue; never silently redirect to a new
+  // issue or use a basename to recover a missing target.
+  if (store.prefs.size === 'mini') changeWindowSize('compact');
+  go('bubbles', requested ? {coverageTarget:requested} : {});
+}
+
+async function showDetails() {
   const status = store.offline ? null : store.status;
-  const v = verdict({ status, offline: store.offline, policy: store.policy });
+  const v = verdict({...store,status});
+  const target = v.coverageTarget;
   const body = el(`<div class="proof">${v.evidence.map((row) => `<div class="proof-row ${row.state}">
     <span class="glyph" aria-hidden="true">${GLYPH[row.state] ? icon(GLYPH[row.state]) : ''}</span>
     <span class="label">${esc(proofLabel(row))}</span><span class="when">${esc(proofWhen(row))}</span></div>`).join('')}</div>`);
   if (v.compat && v.compat !== 'confirmed' && status?.tunnel) {
     body.append(el(`<p class="proof-note">${esc(t(`compat.${v.compat}`, { name: status.tunnel.alias }))}</p>`));
   }
-  return dialog({
+  if (target) {
+    const note = el('<p class="coverage-detail"></p>');
+    note.textContent = t(`coverage.reason.${target.reason}`, coverageParams(target));
+    body.append(note);
+  }
+  const choice = await dialog({
     title: titleOf(v), lead: store.forbidden ? t('security.accessText') : textOf(v, status), body,
-    actions: [{ label: t('btn.done'), value: true }],
+    actions: [{ label: t('btn.done'), value: 'done' },
+      ...(target ? [{label:t('coverage.open'),value:'coverage',kind:'solid'}] : [])],
   });
+  if (choice==='coverage') openCoverage(target);
 }
 
 export function mount(root, params = {}) {
@@ -316,7 +350,7 @@ export function mount(root, params = {}) {
       <section class="story">
         <h1 class="state-title" aria-live="polite"></h1>
         <p class="state-text"></p>
-        <button type="button" class="btn quiet home-details" aria-haspopup="dialog">${icon('info')}${esc(t('home.details'))}</button>
+        <button type="button" class="btn quiet home-details" aria-haspopup="dialog">${icon('info')}<span class="home-details-default">${esc(t('home.details'))}</span><span class="home-details-coverage-label"></span></button>
         <p class="home-quick-result" role="status" aria-live="polite"></p>
       </section>
     </div>
@@ -330,7 +364,7 @@ export function mount(root, params = {}) {
           <span>${esc(t('home.quick.action'))}</span>
         </button>
         <div class="actions-main"></div>
-        <button type="button" class="btn home-bubbles" data-go>${icon('bubble')}<span>${esc(t('home.bubbles'))}</span><span class="home-bubble-count" hidden><span class="count-value"></span><span class="count-outgoing" aria-hidden="true"></span></span></button>
+        <button type="button" class="btn home-bubbles" data-go>${icon('bubble')}<span class="home-bubbles-label">${esc(t('home.bubbles'))}</span><span class="home-bubble-count" hidden><span class="count-value"></span><span class="count-outgoing" aria-hidden="true"></span></span></button>
       </div>
       <div class="home-shortcuts">
         <button type="button" class="btn home-shortcut home-whole" aria-haspopup="dialog">
@@ -346,8 +380,12 @@ export function mount(root, params = {}) {
   const bubbleCount = bubblesButton.querySelector('.home-bubble-count');
   const countValue = bubbleCount.firstElementChild;
   const countOutgoing = bubbleCount.lastElementChild;
-  bubblesButton.addEventListener('click', () => go('bubbles'));
-  root.querySelector('.home-details').addEventListener('click', showDetails);
+  const bubblesLabel = bubblesButton.querySelector('.home-bubbles-label');
+  let shownCoverage = null;
+  bubblesButton.addEventListener('click', () => openCoverage(shownCoverage));
+  const detailsButton = root.querySelector('.home-details');
+  const compactDetail = detailsButton.querySelector('.home-details-coverage-label');
+  detailsButton.addEventListener('click', showDetails);
   const whole = root.querySelector('.home-whole');
   whole.addEventListener('click', () => openWholePc(whole));
   const recovery = root.querySelector('.home-recovery');
@@ -420,7 +458,7 @@ export function mount(root, params = {}) {
 
   const update = () => {
     const s = store.offline ? null : store.status;
-    const v = verdict({ status: s, offline: store.offline, policy: store.policy });
+    const v = verdict({...store,status:s});
     const list = store.policy?.bubbles || [];
     const left = s?.pauseLeftS ?? s?.portalLeftS ?? null;
     pauseTotal = left == null ? 0 : Math.max(pauseTotal, left);
@@ -441,7 +479,18 @@ export function mount(root, params = {}) {
     const brief = store.forbidden ? 'access'
       : v.id === 'active' && v.whole ? 'whole'
         : v.id === 'partial' && v.waitingServers ? 'waitingServers' : v.id;
-    setText(text, t(`home.brief.${brief}`));
+    shownCoverage = v.coverageTarget && resolveCoverageTarget(store,v.coverageTarget);
+    const detailParams = shownCoverage && coverageParams(shownCoverage);
+    const briefText = shownCoverage ? t(`coverage.home.${shownCoverage.reason}`, detailParams) : t(`home.brief.${brief}`);
+    setText(text,briefText);
+    text.classList.toggle('coverage-home-text',Boolean(shownCoverage));
+    text.title = shownCoverage ? t(`coverage.reason.${shownCoverage.reason}`,detailParams) : '';
+    detailsButton.toggleAttribute('data-coverage-target',Boolean(shownCoverage));
+    setText(compactDetail, shownCoverage ? t('coverage.detailsCompact',{name:shownCoverage.kind==='app'?detailParams.app:detailParams.bubble}) : '');
+    if (shownCoverage) detailsButton.setAttribute('aria-label',`${t('home.details')}: ${text.title}`);
+    else detailsButton.removeAttribute('aria-label');
+    bubblesButton.toggleAttribute('data-coverage-target', Boolean(shownCoverage));
+    setText(bubblesLabel, t(shownCoverage ? 'coverage.openCompact' : 'home.bubbles'));
     const seal = t(`cap.${v.id}`);
     setText(caption, seal.charAt(0).toUpperCase() + seal.slice(1));
     const wholeStatus = wholePcStatus(s);
@@ -449,7 +498,11 @@ export function mount(root, params = {}) {
     whole.setAttribute('aria-busy', String(store.policyPending));
     whole.title = t(wholeStatus);
     showBubbleCount(enabled.length, list.length);
-    bubblesButton.title = t('home.bubbleCount', { enabled: enabled.length, total: list.length });
+    const countTitle = t('home.bubbleCount', { enabled: enabled.length, total: list.length });
+    const targetTitle = shownCoverage ? t(`coverage.open.${shownCoverage.reason}`) + ': ' + (shownCoverage.kind==='app' ? `${detailParams.app} (${detailParams.bubble})` : detailParams.bubble) : '';
+    bubblesButton.title = targetTitle || countTitle;
+    if (shownCoverage) bubblesButton.setAttribute('aria-label', targetTitle);
+    else bubblesButton.removeAttribute('aria-label');
 
     const closedCount = s?.outageApps?.length || 0;
     const nextActions = `${v.id}|${store.prefs.lang}|${closedCount}`;

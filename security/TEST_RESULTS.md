@@ -1,3 +1,105 @@
+# Проверки локального кандидата 1.7.0 / Local candidate 1.7.0 checks
+
+24 декабря 2026 г. / December 24, 2026. Base source candidate `85cfc9418533ede150d4503fc64c69b63d0315f2` (1.6.0; its hosted CI was green, not native live acceptance).
+
+- Final independent Node: 122/122 UI; 6/6 setup; rustfmt and Git whitespace checks passed. All ten workspace packages and corresponding lockfile/config/preview versions agree on 1.7.0. Exact pure parser/plan 8 groups, exact store 25 Node cases, coverage/diagnostic/verdict/report/i18n scoped regression 35/35 before final all-tests rerun.
+- Real local isolated browser fixture: settings profile source/export 5/5 paths; independent actual Import→preview→apply and Home→target integration 16/16 (including Cancel, individual/all collision semantics, default Keep, explicit legacy confirmation, fresh/stale/denied/pending/rollback, hold cancellation with no confirmed request, verified exact app focus, stale target and no writes). These are synthetic browser/backend responses, not installed app IPC.
+- Designer review geometry 15 states across 380×320 / RU 130%, 420×640 / EN 130%, desktop normal; initial compact blocker fixed and final compact 5/5, other viewport 10/10. Independent visual review confirmed safe default Apply disabled/Cancel focus, conflict text wraps, no horizontal overflow. Coverage 3/3 synthetic functional scenarios and final compact rerun passed, including stronger actual text geometry, no Home scroll/caption overlap and critical dock controls visible. Independent coverage 2/2.
+- Import envelope bound 512 KiB, raw/merged policy bound 256 KiB measured in bytes; near-cap roundtrip tested, no silent defaulting of incomplete raw backup. Old omitted boolean defaults normalized; explicit false preserved. Fresh pre/post authoritative mock read required before applying preferences; no automatic retry or atomic backend CAS guarantee. Exact coverage only from current, coherent, explicit evidence; contradictory/absent maps suppress target and stale positive.
+- No live native application, real profile, process scan, settings writes, VPN/WFP or network probes used. No local release build of 1.7 performed; hosted CI pending at source-candidate preparation. Previous 1.6/1.5 evidence below pertains to those exact versions only.
+
+---
+
+# Проверки локального кандидата 1.6.0 / Local candidate 1.6.0 checks
+
+24 декабря 2026 г. / December 24, 2026. Base source candidate `e82f0f1549806adc8ebc9cda3f5eef0a2b49c19b` (1.5.0). The previous candidate's successful GitHub CI does not establish this version's acceptance.
+
+## Source and isolated UI
+
+- 98/98 Node UI tests (including 18 real store module deferred-IPC cases, 15 policy review model cases, 6 onboarding scan cases and 9 diagnostic result cases), 6/6 Node setup tests. All 10 workspace package versions, lockfile, both Tauri config versions and version-dependent preview fixtures agree on 1.6.0. Rust formatting and Git diff whitespace checks passed.
+- Review: designer's actual CSS/dialog component isolated browser checks passed 24/24 states at EN/RU 100%/130%, light/dark, 380×320 to 1100×720. The latest compact-copy check passed 6/6. An independent screenshot review confirmed visible warnings, Cancel focus and reachable actions. No absolute configuration paths in the dialog.
+- Integrated Bubbles review fixture: three assertion paths passed (Enter cancels without a confirmed retry; explicit Apply sends one confirmed retry with the reviewed immutable draft; a synthetic changed service policy prevents retry and reloads). The browser cleanup stalled under host contention after all three assertions; the runner was stopped, so this is not a clean process-exit assertion. Exact fixture: `tests/preview-policy-review-functional.py`.
+- Onboarding: 7/7 isolated Edge paths passed (error, genuinely empty/unknown, stale generations, retry, skip, compact EN/RU and larger layout). Malformed and thrown scan responses do not appear as “no VPN”. A generic error is now returned by the native scanner on process/interface enumeration failure; this version's native Rust compile and actual OS enumeration were not run locally.
+- Diagnostics: 3/3 initial isolated Edge render/behavior scenarios and final compact RU130 overflow scenario passed; pure diagnostic tests cover missing, malformed, contradictory, optional and stale evidence. Latest 98-test Node suite passed after all changes. The repeat broad previous-browser suite was interrupted to release machine load from the concurrent 1.5.0 package; a full clean repeat remains pending.
+- No live native UI/IPC, Windows configuration changes, WFP filter changes, VPN disconnect, installation or internet probes in this version. Tests simulate service data and block external browser routes. No compare-and-set revision is added to the service protocol: the fresh policy re-read catches observed changes before confirmation, not an atomic guarantee against another concurrent controller. The previous service safety gate and existing explicit hold confirmations are preserved.
+
+## Статус
+
+98/98 Node приложения, 6/6 Node установщика, форматирование и diff-check пройдены; 24/24 визуальных сценария диалога + 6/6 финальных компактных, 7/7 сценариев мастера, 3/3 диагностики и отдельная компактная проверка. В реальном интерфейсе браузерного mock три сценария предпросмотра подтвердили отмену, один подтверждённый повтор и отказ при устаревших настройках; после assertions закрытие браузера задержалось, runner остановлен. Нативная Rust сборка актуального сканера, повтор полного браузерного набора, WebView2, установка и независимая VPN/WFP-приёмка пока не проверены. Результаты прежних версий ниже относятся только к их исходным сборкам.
+- Follow-up P0: previous false-active verdicts for pending policy, mismatching bubble/Whole PC scopes and missing status scope were reproduced. Shared verdict, cards, report and announcements now decline a green verdict until scope is consistent and settled; known actual alarms still remain alarms. Targeted verdict/report 14/14 and full Node 98/98 passed.
+
+---
+
+# Проверки локального кандидата 1.5.0 / Local candidate 1.5.0 checks
+
+24 декабря 2026 года / December 24, 2026. Windows x64, исходная база / baseline `aa1cba6` (1.4.1). Локальная неподписанная сборка, не опубликованный выпуск. / Local unsigned candidate, not a public release.
+
+- Изменения интерфейса и упаковки не меняют план WFP, работу установленной службы, VPN, автозагрузку и конфигурацию Windows. В текущем исходном коде добавлена отдельная проверка объёма **нового** профиля до сохранения. Загрузка существующего профиля не изменена. / The UI and packaging changes do not modify WFP planning or the running service, VPN, Windows startup, or machine configuration. A guard for oversized **new** profile submissions is added before saving; existing profile loading is unchanged.
+- В старом сохранённом коде воспроизводился выход диалога аварийного отключения за пределы компактного окна при 130%, перекрытие нижних действий уведомлением, исчезновение панели настроек при малой высоте. Исправления проверялись на инертном preview в headless Microsoft Edge с подменёнными данными и блокировкой всех внешних запросов. Это настоящий браузерный рендер, но не WebView2 установленного приложения. / The original preview reproduced overflow of the emergency dialog at 130% scale, toast obstruction and settings navigation collision in the smallest window. Fixes were checked in headless Edge using synthetic, non-Tauri data and intercepted requests. This is browser rendering, not the installed program's WebView2.
+- Rust: 64 чистых теста core/policy (38+26), `cargo check --locked --offline -p nullora-svc` и `cargo clippy --locked --offline -p nullora-policy -p nullora-svc -- -D warnings` пройдены. Все 10 локальных crates согласованы на 1.5.0. / Rust: 64 pure tests passed, service compilation check and scoped Clippy passed. All ten workspace packages resolve to 1.5.0.
+- Живое применение WFP, реальные сетевые переходы, DNS/UDP/IPv6, VPN, открытие установщика для установки, права ACL, HKCU, перезапуск, удаление, независимая проверка и подпись не проверялись в текущей версии; результаты прошлых версий ниже относятся только к тем версиям. / Live WFP, VPN transitions, DNS/UDP/IPv6, installer lifecycle, ACL/HKCU, reboot, independent network acceptance and signing were not run for this candidate. Earlier evidence below applies only to its original versions.
+- Integrated regression run: 40/40 Node application tests; 6/6 Node installer regression tests; 13/13 Python packaging tests; 8/8 functional isolated browser paths; history browser integration passed; 20 visual scenarios, 70 browser captures, 0 failures; 6/6 responsive installer previews passed. EN/RU at 100%/130%, light/dark, 380×320 through 1360×860, synthetic dense bubbles and critical states. `cargo fmt --all -- --check` and `git diff --check` passed. The former 420×330/130% emergency modal ended at y=397.8; after correction it ended at y=317 (visible). At 380×320 the first-run actions now end around y=309.61, previously y=376.95.
+- Независимая повторная проверка: 40/40 Node приложения, 6/6 Node установщика, 13/13 Python упаковки, 8/8 браузерных функциональных сценариев, отдельный браузерный сценарий журнала, 20 визуальных сценариев/70 кадров/0 ошибок, 6/6 адаптивных сценариев установщика. Форматирование Rust и проверка diff пройдены. Включая исправление устаревшей диагностики при разрыве соединения: прежний успешный результат теперь недоступен как актуальная диагностика. Тесты не задействовали реальный сетевой интерфейс или действующую службу.
+
+- Additional 1.5.0 update-center cycle: 6 isolated Rust metadata-parser test groups (exact production metadata.rs included by path, pinned serde/serde_json; not a native Tauri/WinHTTP integration test); 48/48 Node application tests and 6/6 Node setup tests; 21/21 full Python packaging tests, including wrong workspace/Tauri/SBOM/provenance versions and missing program files; 4/4 isolated browser Update Center functional scenarios; 4 additional visual viewports with 104 captures and 0 failures (English/Russian, 100%/130%, dark/light, 380×320 to 1360×860). Verified no automatic check on entry; pinned repository/strict version and release tag; official release link only via explicit action; errors clear stale release; plain bounded notes. All browser calls were simulated with external traffic blocked. Real native GitHub request, operating system browser launch, installed WebView2, service and VPN/WFP remain untested. A separate read-only GitHub CLI repository query confirmed the public stable v1.3.1; this is not a native updater test.
+- Дополнительный цикл центра обновлений: 6 групп чистых Rust-тестов точного модуля разбора release metadata, 48/48 Node приложения, 6/6 Node установщика, 21/21 Python упаковки, 4/4 функциональных браузерных сценария центра и 104 кадра без ошибок в 4 размерах/темах/локалях. Метаданные получены только из имитированного ответа при тестировании. Реальные нативные запросы и действия системы не выполнялись.
+
+---
+
+# Проверки кандидата 1.4.1 / Candidate 1.4.1 checks
+
+Изменения 1.4.1 включают офлайн-справку в установщике и Windows ZIP. Результаты для 1.4.0 ниже относятся только к той сборке. Дополнение к записи от 22 декабря: две отложенные фикстуры HKCU затем прошли отдельно; итог 1.4.0 — 193 Rust + 20 Node + 7 Python. Это не результат повторного прогона 1.4.1. Для нового кандидата сверяйте версию, commit и SHA-256 с отдельным протоколом приёмки. Автотесты не заменяют проверки в изолированной Windows и независимое измерение трафика.
+
+Version 1.4.1 changes the offline help delivered in setup and in the Windows ZIP. The 1.4.0 results below apply to its original bytes only. The two HKCU fixtures deferred on December 22 subsequently passed in a separate run (1.4.0 total: 193 Rust + 20 Node + 7 Python). Do not carry these counts forward as 1.4.1 results. Match any new acceptance evidence to the candidate’s version, commit and SHA-256. Automated tests are not evidence of live Windows installation or network isolation.
+
+23 декабря 2026 г., Windows x64, проверка исходников 1.4.1: 192 из 193 Rust-тестов прошли (186 в общем прогоне и 6 отдельно: два временных HKCU-ключа, три сценария локального обмена и чтение состояния служб). Временные ключи отсутствовали после каждого запуска. Тест TCP через localhost не выполнялся. Пройдены 29 тестов Node, 9 тестов упаковки Python, rustfmt и Clippy. Для диалогов проверена модель клавиатурного фокуса, не фактический WebView. Установка 1.4.1, проверка VPN, подписание и публичный выпуск этими результатами не подтверждаются.
+
+December 23, 2026, Windows x64 source checks for 1.4.1: 192 of 193 Rust tests passed (186 in the main run and six separately: two temporary HKCU fixtures, three local IPC cases and a read-only service-state check). Fixture keys were absent after each run. The localhost TCP test was not run. All 29 Node and nine Python packaging tests passed, as did rustfmt and Clippy. Modal keyboard behavior was checked in a model, not an actual WebView. These results do not establish installation of 1.4.1, live VPN behavior, signing or readiness for a public release.
+
+23 декабря отдельный тест исходного установщика 1.4.0 в Windows Sandbox остановился до установки: WebView2 Runtime не удалось обнаружить, хотя папка среды присутствовала. Полноценная установка 1.4.0 в госте и повторная проверка 1.4.1 не выполнены. Документация дополнена требованием зарегистрированной среды для запуска установщика и приложения; оно не является результатом успешной установки.
+
+On December 23, a separate Windows Sandbox trial of the original 1.4.0 setup stopped before installation: WebView2 Runtime could not be detected even though its folder existed. A completed 1.4.0 guest installation and a 1.4.1 guest retest remain unverified. Documentation now clarifies the registered-runtime prerequisite for launching both setup and app; this is not evidence of a successful installation.
+
+## Методика приёмки
+
+Запишите версию Windows и точный хеш установщика, ожидаемое поведение и наблюдаемый результат. Для установки используйте отдельную Windows; для сети нужен независимый наблюдатель. Сетевой сценарий без измерений оставьте непроверенным. Полная инструкция: `docs/TESTING.md` от корня архива исходников или Windows ZIP; в установленной 1.4.1 — `NLR-HELP-TESTING.md` рядом с приложением. Если скачан только этот отчёт, инструкции находятся в соответствующем архиве той же версии.
+
+## Acceptance method
+
+Record the Windows version, exact installer hash, expected behavior and independent observations. Use a separate Windows guest for installation and an independent observer for network tests. Leave unmeasured scenarios unverified. In the source or Windows ZIP open `docs/TESTING.md` from the archive root; in an installed 1.4.1 copy open `NLR-HELP-TESTING.md` next to the executable. If you have only this report, the full guide is in the matching archive.
+
+---
+
+# Проверки локальной инженерной сборки 1.4.0 / Local engineering build checks
+
+22 декабря 2026 г. / December 22, 2026. Windows x64, исходная база / baseline `3818b6ee5b084cd38563b7cb07757c77ec678d0b` (1.3.3). Это не стабильный публичный релиз и не независимая сетевая приёмка. / This is not a stable public release or independent network acceptance.
+
+- Rust: 186 проверок в изолированном прогоне и 5 отдельных проверок локального IPC, loopback и чтения состояния Windows прошли на тех же скомпилированных тестах (191 результат). Две фикстуры записи HKCU намеренно не запускались на рабочем компьютере. Первый запуск пяти системных фикстур в ограниченной среде вернул ошибки доступа; повтор с разрешённым доступом подтвердил все пять. / 186 isolated Rust tests and 5 separate local IPC, loopback and read-only Windows status fixtures passed (191 results). Two HKCU-mutating fixtures were deliberately deferred. Initial sandbox access failures for five fixtures were resolved by rerunning the same test binary with permitted access.
+- 20 проверок интерфейса Node, 7 проверок упаковки Python, rustfmt и Clippy с `-D warnings` прошли. Проверены 234 локальные ссылки и изображения в 27 Markdown-файлах, четыре двуязычных редакции и сведения о лицензиях шрифтов. / 20 frontend tests, 7 packaging tests, formatting and Clippy passed. Verified 234 local links/images across 27 Markdown files, four bilingual document scopes and font notices.
+- Cargo-deny 0.22.3 без доступа к сети: advisories, bans, licenses, sources — exit 0; пять предупреждений о дублировании версий и три о неиспользуемых допустимых лицензиях. База RustSec от 17 декабря 2026 г., не свежая онлайн-проверка. / Offline dependency checks passed using a December 17 advisory database, with five duplicate and three unused-license warnings; not a current online vulnerability guarantee.
+- Незавершённые проверки политики при обрыве, просроченные IPC-команды, проба после переподключения, атрибуция TCP, неопределённые правила и результаты восстановления, предпросмотр обезличенных отчётов, частичные ошибки установки и согласованность комплекта проверялись в синтетических сценариях. / Synthetic cases cover interrupted policy verification, expired IPC requests, stale probe results, TCP attribution, unverified rules, uncertain recovery, redacted reports, partial setup and release consistency.
+- Реальные WFP-фильтры, VPN, служба и установка на рабочем компьютере не менялись. Сетевая матрица (IPv4/IPv6, TCP/UDP/DNS и переходы), разные Windows SID, UAC, сбои установки, перезагрузка, чистое удаление, независимые наблюдения приватности и проверка конечного установщика на чистой Windows остаются требуемыми. / Live filtering, network transitions, different Windows users, installer lifecycle, reboot, independent privacy monitoring and clean-VM acceptance are pending. Do not treat source tests as network safety proof.
+
+Материалы ранних версий ниже сохранены для истории; их результаты не следует переносить на 1.4.0. / Earlier evidence below is historical and does not carry over automatically.
+
+---
+
+# Проверки локальной сборки 1.3.3
+
+В этой версии добавлены автономные сценарии восстановления старого списка вспомогательных файлов. Тестируются исключение Happ, службы Happ, Xray, указанного VPN-клиента и службы Nullora до применения правил, сохранение правил для выбранных файлов и проверка времени запуска дочерних процессов. Полная перезагрузка Windows с установленной 1.3.3 и живой обрыв VPN требуют отдельной приёмки.
+
+This version adds offline tests for restoring previously learned helper files. They cover excluding Happ, the Happ background service, Xray, the configured VPN executable and the Nullora service before applying rules, keeping the selected app's rules and checking child-process creation times. Reboot and live VPN interruption with an installed 1.3.3 build require separate acceptance testing.
+
+Впоследствии локальное обновление с 1.3.1 на 1.3.3 завершилось на одной Windows 11 при уже подключённом Happ. Сохранились два пузыря; служба сообщила о правилах для трёх явно выбранных файлов. Это не измерение трафика этих программ. Независимые и общие вспомогательные процессы не считаются автоматически покрытыми. Холодный старт, обрыв и восстановление связи на этой версии отдельно не измерены.
+
+A subsequent local upgrade from 1.3.1 to 1.3.3 completed on one Windows 11 installation with Happ already connected. Two bubbles were retained and the service reported rules for three explicitly selected executables. This was not a traffic measurement of those applications. Coverage does not automatically extend to independent or shared helper processes. Cold boot, interruption and recovery were not separately measured for this build.
+
+# Проверки локальной сборки 1.3.2
+
+18 декабря 2026 года автономные тесты Rust и интерфейса выполнены на Windows 11 Pro x64, build 26300.10251. Испытания охватили модель сетевых правил, поведение при отказах службы, синтетические настройки и локальный обмен по именованному каналу. Живые испытания VPN, установки, обновления, перезагрузки и восстановления на отдельной Windows для этой версии ожидаются.
+
+On December 18, 2026, self-contained Rust and frontend tests ran on Windows 11 Pro x64, build 26300.10251. They covered the filter plan, service error handling, synthetic settings and local named-pipe exchange. Live VPN, setup, upgrade, reboot and recovery tests on a dedicated Windows environment are pending for this build.
+
 # Испытания 1.3.1
 
 В 1.3.1 обновились подготовка выпуска и документация. Правила сетевой защиты и закрытия программ используют тот же код, что и в 1.3.0. Ниже приведены результаты живого теста предыдущей сборки.
@@ -8,7 +110,7 @@
 
 Во втором прогоне включили закрытие программ с отдельным подтверждением. При обрыве завершились тестовая программа и её дочерний процесс. Независимый контрольный процесс продолжил работать. После возврата адаптера Happ переподключили вручную и подтвердили успешный HTTPS-запрос через туннель. По завершении восстановили исходные настройки Nullora.
 
-Владелец проекта подтвердил работу режима «Весь ПК» и восстановления на своём компьютере. Измерения IPv6, DNS, UDP и QUIC в описанных прогонах не проводились. Порядок проверок для других конфигураций приведён в [методике приёмки](../docs/TESTING.md).
+Владелец проекта подтвердил работу режима «Весь ПК» и восстановления на своём компьютере. Измерения IPv6, DNS, UDP и QUIC в описанных прогонах не проводились. Порядок проверок для других конфигураций приведён в [методике приёмки](#методика-приёмки).
 
 ## Испытания 1.2.3
 
@@ -24,13 +126,13 @@
 
 В режиме пузырей проверен набор правил для IPv4 и IPv6 при недоступном туннеле. Он ограничивает указанные исполняемые файлы. Сценарий закрытия программ проверен на тестовых данных. Для включения требуется полное удержание кнопки, а отключённые пузыри исключаются из списка целей.
 
-Сравнение с архивной версией при одинаковом размере сцены подтвердило форму оригинального щита, орбиты, градиент и параметры движения. Главная с 32 тестовыми пузырями помещается в обычном, компактном и мини-окне на обоих языках. Отдельный сетевой прогон на чистой Windows остаётся частью [приёмки](../docs/TESTING.md).
+Сравнение с архивной версией при одинаковом размере сцены подтвердило форму оригинального щита, орбиты, градиент и параметры движения. Главная с 32 тестовыми пузырями помещается в обычном, компактном и мини-окне на обоих языках. Отдельный сетевой прогон на чистой Windows остаётся частью [приёмки](#методика-приёмки).
 
 ## Испытания 1.1.1
 
 Результаты публикуются по версии программы и описывают наблюдаемое поведение. Автоматические тесты проверяют обработку настроек, состояния защиты и сценарии установки на тестовых данных. Открытие окна и успешный запуск диагностического запроса не подтверждают отсутствие сетевых утечек.
 
-Независимый прогон с реальным обрывом VPN и проверкой IPv4, IPv6, DNS и UDP для этого выпуска пока не приложен. Цифровую подпись надо сверять у скачанного файла, а независимую проверку — по опубликованному отчёту. Методика приёмки описана в [TESTING.md](../docs/TESTING.md).
+Независимый прогон с реальным обрывом VPN и проверкой IPv4, IPv6, DNS и UDP для этого выпуска пока не приложен. Цифровую подпись надо сверять у скачанного файла, а независимую проверку — по опубликованному отчёту. Методика приёмки описана в [TESTING.md](#методика-приёмки).
 
 ## Что подтверждают материалы испытаний
 
@@ -50,7 +152,7 @@
 
 5 декабря 2026 года на Windows 11 x64, сборка 26300, отдельно проверили ранее установленную Nullora 0.2.0 с работающим Happ. Во всех пяти чтениях за 16 секунд служба сообщала о включённой защите и успешном ответе проверочного адреса через туннель. Для одной программы было настроено 20 правил. Сама программа в это время была закрыта. Дополнительные сетевые запросы вручную не запускали.
 
-Проверили права службы и локального управления. Доступ соответствовал учётной записи, которой его предоставили при установке, и системным правам. Независимая сверка правил Windows и проверка входа под другой обычной учётной записью остаются в приёмке на отдельной машине. [Сценарии приёмки](../docs/TESTING.md).
+Проверили права службы и локального управления. Доступ соответствовал учётной записи, которой его предоставили при установке, и системным правам. Независимая сверка правил Windows и проверка входа под другой обычной учётной записью остаются в приёмке на отдельной машине. [Сценарии приёмки](#методика-приёмки).
 
 16 декабря 2026 года повторно прошли автоматические проверки на Windows x64. Отдельные тесты открыли локальные соединения IPv4 и IPv6 и подтвердили, что Nullora читает их адреса и порты. Тестовый процесс проверил приостановку, возобновление и закрытие. Другие программы при этих проверках не закрывались. Это не испытание на утечки с обрывом VPN. Системное уведомление и переход из него входят в ручную приёмку установленной сборки.
 
@@ -68,7 +170,7 @@ On December 17, 2026 we upgraded Nullora 1.2.3 to 1.3.0 on Windows 11 Pro x64, b
 
 For the second run, app closure was enabled with its separate confirmation. The disconnect closed the test app and its child process. The independent control process kept running. After the adapter returned, Happ was reconnected manually and an HTTPS request over the tunnel succeeded. The original Nullora settings were restored.
 
-The project owner confirmed Whole PC mode and recovery on his PC. These runs did not measure IPv6, DNS, UDP or QUIC. The [acceptance guide](../docs/TESTING.md) covers testing other configurations.
+The project owner confirmed Whole PC mode and recovery on his PC. These runs did not measure IPv6, DNS, UDP or QUIC. The [acceptance guide](#acceptance-method) covers testing other configurations.
 
 ## 1.2.3 test results
 
@@ -84,13 +186,13 @@ Checked button feedback, bubble switches, search, menus, copy buttons and the bu
 
 Checked the IPv4 and IPv6 rules produced in Bubbles mode when the tunnel is unavailable. The rules target selected executables. Sample data confirmed that enabling app closure requires a full hold and that disabled bubbles are excluded from closure targets.
 
-At matching scene widths, the archived and current builds used the same shield, orbit geometry, gradient and motion parameters. Home fit 32 sample bubbles in regular, compact and mini windows in both languages. A live network run on clean Windows remains part of [acceptance testing](../docs/TESTING.md).
+At matching scene widths, the archived and current builds used the same shield, orbit geometry, gradient and motion parameters. Home fit 32 sample bubbles in regular, compact and mini windows in both languages. A live network run on clean Windows remains part of [acceptance testing](#acceptance-method).
 
 ## 1.1.1 test results
 
 Results are published per version and describe observed behavior. Automated tests cover handling settings, protection states and installation flows with test data. Opening the window and receiving a diagnostic response do not establish that the network is free of leaks.
 
-An independent live VPN drop test covering IPv4, IPv6, DNS and UDP is not attached for this version. Verify the signature on the file you actually downloaded and consult the independent report when one is published. See [TESTING.md](../docs/TESTING.md) for the acceptance procedure.
+An independent live VPN drop test covering IPv4, IPv6, DNS and UDP is not attached for this version. Verify the signature on the file you actually downloaded and consult the independent report when one is published. See [TESTING.md](#acceptance-method) for the acceptance procedure.
 
 ## What the evidence covers
 
@@ -110,7 +212,7 @@ An independent live VPN drop test covering IPv4, IPv6, DNS and UDP is not attach
 
 On 5 December 2026, we inspected an earlier installation of Nullora 0.2.0 on Windows 11 x64, build 26300, with Happ running. Across five status reads over 16 seconds, the service reported active protection and a successful connectivity probe through the tunnel. It reported 20 rules for one selected program. The selected program was closed during observation. We issued no additional network probes.
 
-We inspected permissions for the service and its local controls. Access matched the Windows account authorized during setup and the system roles. An independent check of the Windows rules and an access test from a second standard account remain part of acceptance on a separate machine. [Acceptance scenarios](../docs/TESTING.md).
+We inspected permissions for the service and its local controls. Access matched the Windows account authorized during setup and the system roles. An independent check of the Windows rules and an access test from a second standard account remain part of acceptance on a separate machine. [Acceptance scenarios](#acceptance-method).
 
 On 16 December 2026 the automated checks passed again on Windows x64. Dedicated tests opened local IPv4 and IPv6 connections and verified that Nullora can read their addresses and ports. A dedicated process was suspended, resumed and closed. Other apps were outside the test. These results cover local behavior. A live VPN drop test and clicking through a Windows notification on the installed build remain part of acceptance.
 

@@ -8,3 +8,7 @@
 /crates/nullora-setup/gen/
 /dist/
 /notes-local/
+/graphify-out/
+__pycache__/
+*.pyc
+.pytest_cache/

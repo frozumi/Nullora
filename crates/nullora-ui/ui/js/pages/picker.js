@@ -12,41 +12,75 @@ function stem(name) {
   return name.replace(/\.exe$/i, '');
 }
 
-function addApps(bubbleId, apps) {
-  const bubble = store.policy.bubbles.find((b) => b.id === bubbleId);
-  if (!bubble) return Promise.resolve(false);
-  const have = new Set(bubble.apps.map((a) => a.path.toLowerCase()));
-  const fresh = apps
-    .map((a) => ({ name: a.name.slice(0, 80), path: a.path.length <= 260 ? a.path : a.path.split(/[\\/]/).pop() }))
-    .filter((a) => !have.has(a.path.toLowerCase()));
-  if (!fresh.length) return Promise.resolve(true);
-  const next = { ...bubble, apps: [...bubble.apps, ...fresh] };
-  return savePolicy(
-    { ...store.policy, bubbles: store.policy.bubbles.map((b) => (b.id === bubbleId ? next : b)) },
-    { quiet: true },
-  ).then((ok) => {
-    if (ok) toast(t('pick.added', { name: fresh.map((a) => a.name).join(', ') }), 'ok');
-    return ok;
-  });
+let adding = false;
+function requestedApps(apps) {
+  return apps.map((a) => ({ name: a.name.slice(0, 80), path: a.path.length <= 260 ? a.path : a.path.split(/[\\/]/).pop() }));
 }
 
-function result({ name, path, badge, sub }, onPick) {
+const pathKey = (path) => path.replaceAll('/', '\\').toLowerCase();
+
+function configured(known, path, matchNames = false) {
+  const key = pathKey(path);
+  return known.has(key) || (matchNames && [...known].some((other) =>
+    (!other.includes('\\') || !key.includes('\\')) && other.split('\\').at(-1) === key.split('\\').at(-1)
+  ));
+}
+
+function alreadyAdded(bubbleId, apps, matchNames = false) {
+  const bubble = store.policy?.bubbles?.find((b) => b.id === bubbleId);
+  const known = new Set(bubble?.apps.map((a) => pathKey(a.path)) || []);
+  return apps.length > 0 && requestedApps(apps).every((a) => configured(known, a.path, matchNames));
+}
+
+async function addApps(bubbleId, apps, { matchNames = false } = {}) {
+  const bubble = store.policy?.bubbles?.find((b) => b.id === bubbleId);
+  if (!bubble || store.offline || store.policyPending || adding) {
+    toast(t(adding || store.policyPending ? 'err.busy' : 'err.offline'), 'warn');
+    return false;
+  }
+  const have = new Set(bubble.apps.map((a) => pathKey(a.path)));
+  const fresh = requestedApps(apps)
+    .filter((a) => {
+      const key = pathKey(a.path);
+      if (configured(have, key, matchNames)) return false;
+      have.add(key);
+      return true;
+    });
+  if (!fresh.length) return true;
+  const next = { ...bubble, apps: [...bubble.apps, ...fresh] };
+  adding = true;
+  try {
+    const ok = await savePolicy(
+      { ...store.policy, bubbles: store.policy.bubbles.map((b) => (b.id === bubbleId ? next : b)) },
+      { quiet: true },
+    );
+    if (ok) toast(t('pick.added', { name: fresh.map((a) => a.name).join(', ') }), 'ok');
+    return ok;
+  } finally { adding = false; }
+}
+
+function result({ name, path, badge, sub, selected = false }, onPick) {
   const detail = sub || path || '';
   const b = el(`<button class="pick" type="button"><span class="text"><span class="name">${esc(name)}</span><span class="path" title="${esc(detail)}">${esc(detail)}</span></span>
     <span class="tag ${badge === t('pick.running') ? 'live' : ''}">${esc(badge)}</span></button>`);
   b.prepend(appIcon(name, path));
+  const paint = () => {
+    b.classList.add('chosen');
+    b.querySelector('.tag').textContent = t('pick.inBubble');
+  };
+  if (selected) paint();
   b.addEventListener('click', async () => {
-    if (await onPick()) {
-      b.classList.add('chosen');
-      b.querySelector('.tag').textContent = t('pick.inBubble');
-    }
+    if (b.classList.contains('chosen')) return;
+    b.disabled = true;
+    try { if (await onPick()) paint(); }
+    finally { b.disabled = false; }
   });
   return b;
 }
 
 export function openPicker(bubbleId) {
   const bubble = store.policy?.bubbles?.find((b) => b.id === bubbleId);
-  if (!bubble) return;
+  if (!bubble || store.offline) return;
   scanPresets();
   const body = el(`<div>
     <div class="search">${icon('search')}<input type="search" placeholder="${esc(t('pick.placeholder'))}" aria-label="${esc(t('pick.title'))}"></div>
@@ -70,7 +104,7 @@ export function openPicker(bubbleId) {
     const presets = matchPresets(q);
     let found = await discover(q).catch(() => []);
     if (!found.length && /[а-яё]/i.test(q)) found = await discover(swapLayout(normalize(q))).catch(() => []);
-    if (my !== seq) return;
+    if (my !== seq || !body.isConnected) return;
     const nodes = [];
     const groups = new Map([
       ['running', []],
@@ -78,13 +112,9 @@ export function openPicker(bubbleId) {
       ['catalog', []],
     ]);
     for (const p of presets) {
+      const apps = p.exes.map((exe, i) => ({ name: i ? stem(exe) : p.name, path: i === 0 && foundPath(p.id) ? foundPath(p.id) : exe }));
       groups.get('catalog').push(
-        result({ name: p.name, path: foundPath(p.id), badge: t('pick.catalog'), sub: p.exes.join(', ') }, () =>
-          addApps(
-            bubbleId,
-            p.exes.map((exe, i) => ({ name: i ? stem(exe) : p.name, path: i === 0 && foundPath(p.id) ? foundPath(p.id) : exe })),
-          ),
-        ),
+        result({ name: p.name, path: foundPath(p.id), badge: t('pick.catalog'), sub: p.exes.join(', '), selected: alreadyAdded(bubbleId, apps, true) }, () => addApps(bubbleId, apps, { matchNames: true })),
       );
     }
     const presetExes = new Set(presets.flatMap((p) => p.exes.map((e) => e.toLowerCase())));
@@ -93,7 +123,7 @@ export function openPicker(bubbleId) {
       const source = c.source === 'running' ? 'running' : 'installed';
       groups.get(source).push(
         result(
-          { name: c.name, path: c.path, badge: t(`pick.${source}`) },
+          { name: c.name, path: c.path, badge: t(`pick.${source}`), selected: alreadyAdded(bubbleId, [c]) },
           () => addApps(bubbleId, [{ name: c.name, path: c.path }]),
         ),
       );
@@ -107,7 +137,12 @@ export function openPicker(bubbleId) {
     list.scrollTop = 0;
   };
 
-  input.addEventListener('input', debounce(search, 160));
+  const delayedSearch = debounce(() => { if (body.isConnected) search(); }, 160);
+  input.addEventListener('input', () => {
+    seq += 1;
+    list.replaceChildren();
+    delayedSearch();
+  });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -139,7 +174,7 @@ export function openPicker(bubbleId) {
     const save = () => {
       const v = field.value.trim();
       if (!EXE.test(v)) return toast(t('pick.badName'), 'alarm');
-      addApps(bubbleId, [{ name: stem(v), path: v }]).then(() => (field.value = ''));
+      addApps(bubbleId, [{ name: stem(v), path: v }]).then((ok) => { if (ok) field.value = ''; });
     };
     ai.querySelector('button').addEventListener('click', save);
     field.addEventListener('keydown', (e) => e.key === 'Enter' && save());
@@ -154,13 +189,14 @@ export function openPicker(bubbleId) {
       <div class="learn-note ai-state" style="margin:0 0 8px">${esc(t('pick.aiNone'))}</div><div class="chips"></div>
       <button class="btn solid" data-add hidden style="margin-top:10px">${esc(t('pick.addSelected'))}</button>`;
     ai.querySelector('[data-copy]').addEventListener('click', () =>
-      navigator.clipboard.writeText(prompt).then(() => toast(t('pick.copied'), 'ok')),
+      navigator.clipboard.writeText(prompt).then(() => toast(t('pick.copied'), 'ok'), () => toast(t('pick.copyError'), 'warn')),
     );
     const chips = ai.querySelector('.chips');
     const addBtn = ai.querySelector('[data-add]');
     ai.querySelector('textarea').addEventListener(
       'input',
       debounce((e) => {
+        if (!e.target.isConnected) return;
         const names = exeNames(e.target.value).slice(0, 30);
         ai.querySelector('.ai-state').textContent = names.length ? t('pick.aiFound') : t('pick.aiNone');
         chips.replaceChildren(
@@ -182,13 +218,14 @@ export function openPicker(bubbleId) {
   body.querySelector('[data-way="name"]').addEventListener('click', showName);
   body.querySelector('[data-way="ai"]').addEventListener('click', showAi);
 
-  search();
-  dialog({
+  const closed = dialog({
     title: t('pick.title'),
     lead: t('pick.into', { name: bubble.name }),
     body,
     wide: true,
     actions: [{ label: t('btn.done'), value: true, kind: 'solid' }],
   });
-  setTimeout(() => input.focus(), 50);
+  search();
+  closed.then(() => { seq += 1; });
+  setTimeout(() => { if (input.isConnected && !input.closest('[inert]')) input.focus(); }, 50);
 }

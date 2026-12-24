@@ -326,7 +326,7 @@ mod tests {
             .to_lowercase();
         assert!(groups
             .iter()
-            .all(|g| g["path"].as_str().map_or(true, |p| p.to_lowercase() != me)));
+            .all(|g| g["path"].as_str().is_none_or(|p| p.to_lowercase() != me)));
         let windir = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
         let info = inspect(&format!(r"{windir}\System32\notepad.exe"));
         assert_eq!(info["exists"], true);

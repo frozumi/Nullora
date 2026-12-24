@@ -18,7 +18,7 @@ pub const EMERGENCY_SCRIPT: &str = "emergency-release.ps1";
 pub const UNINSTALLER: &str = "Uninstall-Nullora.exe";
 pub const REQUIRED: [&str; 4] = [APP_EXE, SERVICE_EXE, CLI_EXE, EMERGENCY_SCRIPT];
 pub const LEGACY_FILES: [&str; 3] = ["install.ps1", "uninstall.ps1", "release-rules.cmd"];
-pub const SHIPPED_FILES: [&str; 20] = [
+pub const SHIPPED_FILES: [&str; 34] = [
     APP_EXE,
     SERVICE_EXE,
     CLI_EXE,
@@ -36,6 +36,20 @@ pub const SHIPPED_FILES: [&str; 20] = [
     "DATA_FLOW.md",
     "COMPATIBILITY.md",
     "KNOWN_ISSUES.md",
+    "NLR-HELP-BUILD.md",
+    "NLR-HELP-CHANGELOG.md",
+    "NLR-HELP-CODE_OF_CONDUCT.md",
+    "NLR-HELP-CONTRIBUTING.md",
+    "NLR-HELP-FAQ.md",
+    "NLR-HELP-RELEASE.md",
+    "NLR-HELP-ROADMAP.md",
+    "NLR-HELP-SECURITY_AUDIT.md",
+    "NLR-HELP-SUPPORT.md",
+    "NLR-HELP-TESTING.md",
+    "NLR-HELP-TEST_RESULTS.md",
+    "NLR-HELP-AVATAR.png",
+    "NLR-HELP-HOME.png",
+    "NLR-HELP-BUBBLES.png",
     "LICENSES.zip",
     "SBOM.cdx.json",
     "BUILD-INFO.json",
@@ -137,6 +151,24 @@ pub fn ensure_plain_tree(dir: &Path) -> Result<()> {
     Ok(())
 }
 
+pub fn ensure_plain_ancestors(path: &Path) -> Result<()> {
+    if !path.is_absolute() {
+        return Err(Error::new(
+            ErrorKind::InvalidInput,
+            "expected an absolute setup path",
+        ));
+    }
+    for ancestor in path.ancestors() {
+        if existing_metadata(ancestor)?.is_some_and(|meta| !meta.is_dir()) {
+            return Err(Error::new(
+                ErrorKind::InvalidInput,
+                "setup requires a plain directory path",
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub fn remove_owned_dir(dir: &Path) -> Result<()> {
     if dir.file_name().and_then(|n| n.to_str()) != Some(OWNED_DIR) || dir.parent().is_none() {
         return Err(Error::new(
@@ -145,6 +177,7 @@ pub fn remove_owned_dir(dir: &Path) -> Result<()> {
         ));
     }
     ensure_plain_tree(dir)?;
+    ensure_plain_ancestors(dir)?;
     match std::fs::remove_dir_all(dir) {
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
         other => other,

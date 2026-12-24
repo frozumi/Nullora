@@ -16,8 +16,7 @@ const STOPPED: u32 = 1;
 const ACCEPT_STOP_SHUTDOWN: u32 = 0x1 | 0x4;
 const CONTROL_STOP: u32 = 1;
 const CONTROL_SHUTDOWN: u32 = 5;
-const SC_MANAGER_ALL_ACCESS: u32 = 0xF003F;
-const SERVICE_ALL_ACCESS: u32 = 0xF01FF;
+const SERVICE_DELETE: u32 = 0x0001_0000;
 const AUTO_START: u32 = 2;
 const ERROR_NORMAL: u32 = 1;
 const CONFIG_DESCRIPTION: u32 = 1;
@@ -128,22 +127,22 @@ impl Drop for Sc {
     }
 }
 
-fn manager() -> std::io::Result<Sc> {
-    let h = unsafe { OpenSCManagerW(null(), null(), SC_MANAGER_ALL_ACCESS) };
+fn manager(access: u32) -> std::io::Result<Sc> {
+    let h = unsafe { OpenSCManagerW(null(), null(), access) };
     if h.is_null() {
         return Err(last());
     }
     Ok(Sc(h))
 }
 
-fn open(name: &str) -> std::io::Result<(Sc, Sc)> {
-    let m = manager()?;
+fn open(name: &str, access: u32) -> std::io::Result<Sc> {
+    let m = manager(SC_MANAGER_CONNECT)?;
     let n = wide(name);
-    let h = unsafe { OpenServiceW(m.0, n.as_ptr(), SERVICE_ALL_ACCESS) };
+    let h = unsafe { OpenServiceW(m.0, n.as_ptr(), access) };
     if h.is_null() {
         return Err(last());
     }
-    Ok((m, Sc(h)))
+    Ok(Sc(h))
 }
 
 pub fn process_id() -> std::io::Result<Option<u32>> {
@@ -179,13 +178,64 @@ pub fn process_id() -> std::io::Result<Option<u32>> {
     Ok((status.dwProcessId != 0 && status.dwCurrentState == RUNNING).then_some(status.dwProcessId))
 }
 
+pub fn registered_as(name: &str, expected: &str) -> std::io::Result<bool> {
+    use std::io::{Error, ErrorKind};
+    use windows_sys::Win32::Foundation::ERROR_SERVICE_DOES_NOT_EXIST;
+
+    let m = manager(SC_MANAGER_CONNECT)?;
+    let name = wide(name);
+    // SAFETY: name is NUL terminated; the returned handle is owned by Sc.
+    let handle = unsafe { OpenServiceW(m.0, name.as_ptr(), SERVICE_QUERY_CONFIG) };
+    if handle.is_null() {
+        let error = last();
+        return if error.raw_os_error() == Some(ERROR_SERVICE_DOES_NOT_EXIST as i32) {
+            Ok(false)
+        } else {
+            Err(error)
+        };
+    }
+    let handle = Sc(handle);
+    const CAPACITY: usize = 8 * 1024;
+    let mut buffer = vec![0usize; CAPACITY / std::mem::size_of::<usize>()];
+    let mut needed = 0;
+    let config = buffer.as_mut_ptr().cast::<QUERY_SERVICE_CONFIGW>();
+    // SAFETY: the aligned writable buffer holds up to the API's documented 8 KiB maximum.
+    if unsafe { QueryServiceConfigW(handle.0, config, CAPACITY as u32, &mut needed) } == 0 {
+        return Err(last());
+    }
+    let start = buffer.as_ptr().addr();
+    let end = start + CAPACITY;
+    let command = unsafe { (*config).lpBinaryPathName };
+    if !(start..end).contains(&command.addr()) || command.addr() % std::mem::align_of::<u16>() != 0
+    {
+        return Err(ErrorKind::InvalidData.into());
+    }
+    // SAFETY: the pointer and maximum length have been checked against the live buffer.
+    let command = unsafe { std::slice::from_raw_parts(command, (end - command.addr()) / 2) };
+    let length = command
+        .iter()
+        .position(|&word| word == 0)
+        .ok_or(ErrorKind::InvalidData)?;
+    let actual = String::from_utf16(&command[..length]).map_err(|_| ErrorKind::InvalidData)?;
+    if actual.eq_ignore_ascii_case(expected)
+        && unsafe { (*config).dwServiceType } == SERVICE_WIN32_OWN_PROCESS
+    {
+        Ok(true)
+    } else {
+        Err(Error::new(
+            ErrorKind::PermissionDenied,
+            "another service is registered under the Nullora name",
+        ))
+    }
+}
+
 pub fn install(
     name: &str,
     display: &str,
     description: &str,
     command_line: &str,
 ) -> std::io::Result<()> {
-    let m = manager()?;
+    let m = manager(SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE)?;
     let (n, d, cmd) = (wide(name), wide(display), wide(command_line));
     let deps: Vec<u16> = "BFE\0\0".encode_utf16().collect();
     let h = unsafe {
@@ -193,7 +243,7 @@ pub fn install(
             m.0,
             n.as_ptr(),
             d.as_ptr(),
-            SERVICE_ALL_ACCESS,
+            SERVICE_CHANGE_CONFIG | SERVICE_START,
             SERVICE_WIN32_OWN_PROCESS as _,
             AUTO_START as _,
             ERROR_NORMAL as _,
@@ -252,7 +302,7 @@ fn restart_on_failure(s: &Sc) -> std::io::Result<()> {
 }
 
 pub fn start(name: &str) -> std::io::Result<()> {
-    let (_m, s) = open(name)?;
+    let s = open(name, SERVICE_START)?;
     if unsafe { StartServiceW(s.0, 0, null()) } == 0 {
         return Err(last());
     }
@@ -260,7 +310,7 @@ pub fn start(name: &str) -> std::io::Result<()> {
 }
 
 pub fn stop(name: &str) -> std::io::Result<()> {
-    let (_m, s) = open(name)?;
+    let s = open(name, SERVICE_STOP)?;
     let mut st: SERVICE_STATUS = unsafe { std::mem::zeroed() };
     if unsafe { ControlService(s.0, CONTROL_STOP, &mut st) } == 0 {
         return Err(last());
@@ -270,7 +320,7 @@ pub fn stop(name: &str) -> std::io::Result<()> {
 
 pub fn uninstall(name: &str) -> std::io::Result<()> {
     let _ = stop(name);
-    let (_m, s) = open(name)?;
+    let s = open(name, SERVICE_DELETE)?;
     if unsafe { DeleteService(s.0) } == 0 {
         return Err(last());
     }

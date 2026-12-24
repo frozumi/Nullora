@@ -78,10 +78,12 @@ fn run(words: &[&str]) -> Result<(), String> {
             Ok(())
         }
         ["policy", "check", file] => policy_check(file),
-        ["panic-release", rest @ ..] => panic_release(rest.contains(&"--confirm")),
-        ["release", rest @ ..] if !rest.contains(&"--confirm") => {
-            Err("это снимет защиту. Повторите с --confirm".into())
+        ["panic-release", "--confirm"] => panic_release(true),
+        ["panic-release", ..] => {
+            Err("это снимет всю защиту Nullora. Повторите ровно с --confirm".into())
         }
+        ["release", "--confirm"] => service_command(words),
+        ["release", ..] => Err("это снимет защиту. Повторите ровно с --confirm".into()),
         _ => service_command(words),
     }
 }
@@ -104,7 +106,19 @@ fn describe(s: &serde_json::Value) -> String {
     let get = |k: &str| s.get(k).cloned().unwrap_or_default();
     let state = get("state").as_str().unwrap_or("?").to_string();
     let words = match state.as_str() {
-        "OK" => "режим защиты включён",
+        "OK" if s["dryRun"].as_bool() == Some(true) => "состояние модели, не действующая защита",
+        "OK" if s.pointer("/rules/verified").and_then(|v| v.as_bool()) != Some(true) => {
+            "режим включён, правила не подтверждены"
+        }
+        "OK" if s
+            .pointer("/rules/filters")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0)
+            == 0 =>
+        {
+            "режим включён, действующих фильтров нет"
+        }
+        "OK" => "режим включён, правила подтверждены",
         "DOWN" => "соединение с VPN пропало",
         "OFF" => "туннель VPN выключен",
         "PAUSED" => "сетевые ограничения на паузе",
@@ -164,7 +178,14 @@ fn describe(s: &serde_json::Value) -> String {
         s.pointer("/bubble/frozen")
             .unwrap_or(&serde_json::Value::Null),
     ));
+    if s.pointer("/rules/verified").and_then(|v| v.as_bool()) != Some(true) {
+        out.push_str("\n  проверка правил: не подтверждена");
+    }
     out
+}
+
+fn confirmed_check(data: &serde_json::Value, dry_run: bool) -> bool {
+    !dry_run && data["ok"].as_bool() == Some(true) && data["viaTunnel"].as_bool() == Some(true)
 }
 
 #[cfg(windows)]
@@ -185,7 +206,7 @@ fn service_command(words: &[&str]) -> Result<(), String> {
         ["lockdown"] => Request::Lockdown,
         ["unlock"] => Request::Unlock,
         ["setup-done"] => Request::SetupDone,
-        ["release", ..] => Request::Release,
+        ["release", "--confirm"] => Request::Release,
         ["log", rest @ ..] => {
             let n: usize = rest.first().and_then(|v| v.parse().ok()).unwrap_or(20);
             let (_, data) = call(&Request::Log { since: 0 })?;
@@ -212,10 +233,12 @@ fn service_command(words: &[&str]) -> Result<(), String> {
     };
     let (pipe, data) = call(&req)?;
     if req == Request::Check {
-        let ok = data["ok"].as_bool() == Some(true) && data["viaTunnel"].as_bool() == Some(true);
-        let message = match (ok, data["error"].as_str()) {
-            (true, _) => "проверочный адрес ответил через туннель",
-            (_, Some("checks disabled")) => "внешние проверки связи выключены",
+        let dry_run = pipe == nullora_svc::api::DRY_PIPE;
+        let ok = confirmed_check(&data, dry_run);
+        let message = match (ok, dry_run, data["error"].as_str()) {
+            (true, _, _) => "проверочный адрес ответил через туннель",
+            (_, true, _) => "DRY-RUN: результат модели не подтверждает реальное соединение",
+            (_, _, Some("checks disabled")) => "внешние проверки связи выключены",
             _ => "адрес не подтверждён через туннель",
         };
         println!(
@@ -227,6 +250,9 @@ fn service_command(words: &[&str]) -> Result<(), String> {
                 .map(|e| format!(" — {e}"))
                 .unwrap_or_default()
         );
+        if !ok {
+            return Err("Проверка VPN не подтверждена".into());
+        }
     } else {
         println!("{}", describe(&data));
     }
@@ -305,6 +331,13 @@ mod tests {
     fn dangerous_commands_need_confirm() {
         assert!(run(&["panic-release"]).unwrap_err().contains("--confirm"));
         assert!(run(&["release"]).unwrap_err().contains("--confirm"));
+        // Extra arguments never authorize a real recovery or release.
+        assert!(run(&["panic-release", "--confirm", "extra"])
+            .unwrap_err()
+            .contains("--confirm"));
+        assert!(run(&["release", "extra", "--confirm"])
+            .unwrap_err()
+            .contains("--confirm"));
         #[cfg(windows)]
         assert!(emergency_release(&["emergency-release"])
             .unwrap_err()
@@ -325,6 +358,35 @@ mod tests {
         });
         let t = describe(&s);
         assert!(t.contains("с VPN пропало") && t.contains("DRY-RUN") && t.contains("не найден"));
+    }
+
+    #[test]
+    fn status_does_not_claim_confirmation_from_state_alone() {
+        let mut status = serde_json::json!({"state":"OK","dryRun":false,"rules":{"set":"normal","filters":20,"verified":null}});
+        assert!(describe(&status).contains("правила не подтверждены"));
+        status["rules"]["verified"] = serde_json::json!(true);
+        status["rules"]["filters"] = serde_json::json!(0);
+        assert!(describe(&status).contains("действующих фильтров нет"));
+        status["rules"]["filters"] = serde_json::json!(20);
+        assert!(describe(&status).contains("правила подтверждены"));
+        status["dryRun"] = serde_json::json!(true);
+        assert!(describe(&status).contains("не действующая защита"));
+    }
+
+    #[test]
+    fn check_requires_real_verified_tunnel() {
+        let yes = serde_json::json!({"ok":true,"viaTunnel":true});
+        assert!(confirmed_check(&yes, false));
+        assert!(!confirmed_check(&yes, true));
+        assert!(!confirmed_check(
+            &serde_json::json!({"ok":true,"viaTunnel":false}),
+            false
+        ));
+        assert!(!confirmed_check(
+            &serde_json::json!({"ok":false,"viaTunnel":true}),
+            false
+        ));
+        assert!(!confirmed_check(&serde_json::json!({}), false));
     }
 
     #[test]

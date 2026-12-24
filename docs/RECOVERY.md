@@ -7,7 +7,7 @@
 Используйте эту кнопку только в экстренной ситуации, если ограничения Nullora оставили компьютер без интернета и VPN не подключается. Если окно отвечает, а защищённую связь можно восстановить, сначала попробуйте переподключить VPN и выполнить проверку Nullora.
 
 1. Сохраните работу в затронутых программах, если это возможно. На главной откройте **Аварийное отключение** и прочитайте предупреждение.
-2. Нажмите **Удерживайте для отключения** и держите, пока не заполнится индикатор. Подойдёт мышь, сенсорный экран или пробел на кнопке с фокусом. Если служба недоступна, установленное приложение может запросить права администратора Windows.
+2. Нажмите **Удерживайте для отключения** и держите, пока не заполнится индикатор. Подойдёт мышь, сенсорный экран или пробел на кнопке с фокусом. Если для восстановления нужны права администратора, выберите этот вариант отдельно и проверьте запрос Windows. При сообщении «результат неизвестен» не повторяйте снятие сразу: проверьте состояние службы, оставшиеся ограничения и список закрытых программ. Исходная операция могла уже выполниться.
 3. Nullora принудительно завершит запущенные программы, указанные в пузырях, включая выключенные пузыри. Только после этого она снимет все свои ограничения, в том числе правила режима «Весь ПК». Если какая-то программа осталась открыта, закройте её вручную и повторите действие.
 
 После отключения посмотрите список закрытых программ и нажмите «Проверить VPN». Если служба Nullora остановилась, проверка покажет, видит ли Windows туннель. После снятия правил Windows может использовать прямое подключение. Когда VPN снова заработает, заново включите защиту. Удержание можно заранее попробовать на шаге восстановления в мастере настройки.
@@ -21,6 +21,8 @@
 ```
 
 Аварийный сценарий снимает только правила Nullora и сбрасывает сохранённое состояние включения защиты. Служба остаётся остановленной до следующего ручного запуска либо перезагрузки Windows. Это даёт время вернуть доступ и решить, стоит ли включать защиту снова. Если Windows сообщает об ошибке, не удаляйте правила других программ. Запишите текст ошибки, проверьте доступ администратором и обратитесь в [поддержку](../SUPPORT.md).
+
+Ярлык обращается к утилите из установленной копии в Program Files. Если файлов установки уже нет, восстановите доступ к служебной утилите из комплекта соответствующей версии, сверив хеш по [руководству выпуска](RELEASE.md).
 
 ## Если случай повторяется
 
@@ -47,7 +49,7 @@ Choose a way to restore access based on whether Nullora opens and whether you st
 Use this button only in an emergency if Nullora’s restrictions have cut off your internet and the VPN cannot reconnect. If you can restore protected access, reconnect your VPN first and run the Nullora check.
 
 1. Save work in the affected apps if possible. Open **Emergency release** on Home and read the warning.
-2. Hold **Hold to remove restrictions** until the indicator fills. You can use a mouse, touchscreen or the spacebar while the button has focus. If the service is unreachable, the installed app can ask for Windows administrator approval.
+2. Hold **Hold to remove restrictions** until the indicator fills. You can use a mouse, touchscreen or the spacebar while the button has focus. If recovery requires administrator rights, choose that option separately and check the Windows prompt. If the result is unknown, do not repeat release immediately: check the service state, remaining restrictions and closed apps. The first request may already have taken effect.
 3. Nullora force-closes running apps listed in all bubbles, including disabled ones. It then removes all of its restrictions, including Whole PC rules. If an app stays open, close it manually and try again.
 
 After release, review the list of closed apps and select Check VPN. If the Nullora service stopped, Check shows whether Windows can see a tunnel. Windows can connect directly after release. Turn protection back on once your VPN works again. You can practice the hold on the recovery step of the setup wizard.
@@ -61,6 +63,8 @@ Close the apps in your bubbles manually. Find **Nullora - release rules** or **N
 ```
 
 Emergency release removes Nullora's rules and resets its saved armed state. The service remains stopped until a subsequent manual start or Windows reboot. This gives you time to restore access and decide whether to turn protection back on. If Windows reports an error, keep other programs' rules intact. Record the error, verify administrator access and contact [support](../SUPPORT.md).
+
+The Start menu shortcut uses the utility from the installed copy in Program Files. If those files are missing, use the tool from the matching release bundle after checking its hash as described in the [release guide](RELEASE.md).
 
 ## If it happens again
 

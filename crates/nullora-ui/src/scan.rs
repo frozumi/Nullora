@@ -325,13 +325,15 @@ pub fn scan() -> Value {
     let admin = sysinfo::is_admin();
     let bfe = sysinfo::service_state("BFE").unwrap_or(ServiceState::Other);
     let service = sysinfo::service_state("Nullora").unwrap_or(ServiceState::Other);
-    let running: Vec<String> = procs::processes()
-        .unwrap_or_default()
-        .into_iter()
-        .map(|p| p.name)
-        .collect();
+    // Enumeration errors are not evidence of an empty process or adapter list.
+    let Ok(processes) = procs::processes() else {
+        return json!({ "error": "scan failed" });
+    };
+    let running: Vec<String> = processes.into_iter().map(|p| p.name).collect();
     let vpn = vpn_clients(&running);
-    let ifaces = net::interfaces().unwrap_or_default();
+    let Ok(ifaces) = net::interfaces() else {
+        return json!({ "error": "scan failed" });
+    };
     let list = adapters(&ifaces);
     let reply = api::call(&Request::Status).ok();
     let dry_run = reply
@@ -381,6 +383,13 @@ pub fn scan() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detected_vpn_clients_are_reserved_outside_bubbles() {
+        assert!(VPN_CLIENTS
+            .iter()
+            .all(|client| nullora_policy::is_vpn_exe(client.exe)));
+    }
 
     fn win(build: u32) -> WindowsInfo {
         WindowsInfo {

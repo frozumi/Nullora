@@ -16,7 +16,10 @@
 <p align="center">
   <a href="https://github.com/frozumi/Nullora/releases/latest"><img src="https://img.shields.io/badge/Get%20Nullora-Windows%20x64-292929?style=for-the-badge&amp;labelColor=111111&amp;logo=github&amp;logoColor=white" alt="Get Nullora for Windows x64 on the official latest release page"></a>
   <a href="https://github.com/frozumi/Nullora/releases/latest"><img src="https://img.shields.io/github/v/release/frozumi/Nullora?style=for-the-badge&amp;label=Stable&amp;labelColor=3b3b3b&amp;color=111111" alt="Latest published stable release"></a>
+  <a href="https://github.com/frozumi/Nullora/releases/tag/v1.7.0-rc.1"><img src="https://img.shields.io/badge/Preview-v1.7.0%20RC-535353?style=for-the-badge&amp;labelColor=111111" alt="Download the public 1.7.0 release candidate"></a>
 </p>
+
+<p align="center"><sub><strong>Source: 1.7.0</strong> · <a href="https://github.com/frozumi/Nullora/releases/tag/v1.7.0-rc.1">1.7.0 preview</a> · stable releases are a separate channel.</sub></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-333333?style=flat-square&amp;labelColor=555555" alt="Platform: Windows 10 and 11 x64">
@@ -58,7 +61,7 @@
 
 ## Published releases
 
-Use the [latest stable release page](https://github.com/frozumi/Nullora/releases/latest) and select the Windows x64 setup from its assets. The release page contains the release notes and the downloadable files for that version. Development branches and candidate builds may differ from the latest published release.
+Use the [latest stable release page](https://github.com/frozumi/Nullora/releases/latest) and select the Windows x64 setup from its assets. The release page contains the release notes and the downloadable files for that version. For the current 1.7.0 source snapshot, the [public preview](https://github.com/frozumi/Nullora/releases/tag/v1.7.0-rc.1) is available separately. The stable channel may be older.
 
 Before running setup, obtain its `SHA256SUMS.txt` from the same official release, compare the SHA-256 and read `BUILD-INFO.json` for the file's signature status. Published builds are unsigned on Windows; SmartScreen may show a warning or block execution. A matching checksum does not establish safety. Do not bypass Windows security protections or organizational policies. [Detailed verification guide](docs/RELEASE.md).
 
@@ -70,12 +73,12 @@ If the app has several components, check which ones open connections. After the 
 
 ## Installation and first launch
 
+Nullora targets Windows 10 and 11 x64. Both setup and the application require the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) to be installed and registered for the current Windows user or the machine **before either is opened**. A runtime folder or Microsoft Edge alone does not establish that the runtime is available. If Windows lacks it, obtain Microsoft’s free Evergreen Standalone Installer (x64) for offline installation; Nullora does not download or install the runtime automatically. See [compatibility](docs/COMPATIBILITY.md) for the scope of testing.
+
 1. Download `Nullora-<version>-Setup-x64.exe` from **Releases** in the official repository and check its SHA-256 using the [verification guide](docs/RELEASE.md).
 2. Open setup and read the GNU GPL license. Check the box if you want to continue. Choose whether to add a desktop shortcut and start with Windows. Review your choices and select Install. Approve the Windows permission prompt if it appears. Updates keep your authorized Windows account, settings and history.
 3. Connect your VPN in system tunnel mode. Open Nullora and run its wizard to select apps and inspect your connection.
 4. Read the [emergency recovery guide](docs/RECOVERY.md). Start with a single test program that has no unsaved work on your first device.
-
-Nullora targets Windows 10 and 11 x64. The window needs the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). See [compatibility](docs/COMPATIBILITY.md) for configurations and the scope of testing.
 
 Start with one bubble and one app. Search the selection screen by app name or executable. When setup finishes, open Check and see which adapter was found. If connectivity is missing, use the displayed result to find the section that matches your setup. [Frequently asked questions](docs/FAQ.md).
 
@@ -123,7 +126,7 @@ Change the window size in Appearance settings or from the title bar. In Appearan
 
 ## Updating and removal
 
-Select Check for updates in About. If the release source is configured and a newer version is available, open the release page and download its installer. Save your work before updating. Check status and the bubble list after upgrading. To remove Nullora, select it under Installed apps in Windows. The removal wizard offers to keep or erase service settings and history.
+In the 1.5+ preview/source versions, open About → Update Center and select Check for updates. Nullora compares the installed version with the latest stable release from the official GitHub repository. To upgrade, open the official release page, manually verify its installer hash and signature status, and save your work before installing. The app does not download or install updates automatically. Check status and the bubble list after upgrading. To remove Nullora, select it under Installed apps in Windows. The removal wizard offers to keep or erase service settings and history.
 
 If connectivity is unavailable and the Nullora window cannot open, follow [emergency recovery](docs/RECOVERY.md). Releasing Nullora’s own rules is intended to remove its restrictions; other VPN or Windows networking issues may still need attention.
 
@@ -149,6 +152,8 @@ Nullora code is available under `GPL-3.0-or-later`, GNU GPL version 3 or later. 
 ---
 
 ## Nullora на русском
+
+**Исходный код main: 1.7.0.** [Скачать предварительный выпуск 1.7.0-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.7.0-rc.1). Стабильный канал указан отдельно.
 
 Nullora ограничивает сетевой доступ в Windows. Можно добавить выбранные программы в пузыри или включить защиту всего ПК. Когда связь меняется, в окне видно найденный туннель, последнюю проверку и состояние защиты. За VPN-подключение, шифрование и внешний IP-адрес отвечает ваш VPN-клиент.
 
@@ -176,12 +181,12 @@ Nullora ограничивает сетевой доступ в Windows. Мож�
 
 ## Установка и первый запуск
 
+Приложение рассчитано на Windows 10 и 11 x64. **До запуска установщика или Nullora** [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) должен быть установлен и зарегистрирован для текущего пользователя Windows или всей системы. Наличие папки runtime или браузера Microsoft Edge ещё не означает, что среда доступна. При её отсутствии воспользуйтесь бесплатным автономным установщиком Microsoft Evergreen Standalone Installer (x64); Nullora сама не скачивает и не устанавливает runtime. Подходящие конфигурации и степень их проверки описаны в [таблице совместимости](docs/COMPATIBILITY.md).
+
 1. Скачайте `Nullora-<версия>-Setup-x64.exe` из раздела **Releases** официального репозитория и сравните SHA-256 по [инструкции проверки](docs/RELEASE.md).
 2. Откройте установщик и прочитайте лицензию GNU GPL. Отметьте галочку, если хотите продолжить. Выберите ярлык и автозапуск, проверьте параметры и нажмите «Установить». Подтвердите запрос Windows, если появится окно с разрешением. Обновление сохраняет вашу учётную запись для управления Nullora, настройки и журнал.
 3. Подключите VPN в режиме системного туннеля. Откройте Nullora и пройдите мастер, чтобы выбрать программы и проверить состояние подключения.
 4. Изучите [аварийный выход](docs/RECOVERY.md). На первом устройстве начните с одной тестовой программы, в которой нет несохранённой работы.
-
-Приложение рассчитано на Windows 10 и 11 x64. Для окна требуется [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Подходящие конфигурации и степень их проверки описаны в [таблице совместимости](docs/COMPATIBILITY.md).
 
 Для первого опыта удобно оставить один пузырь и одну программу. На шаге выбора найдите её по имени или файлу. После завершения мастера откройте «Проверку» и посмотрите, какой адаптер обнаружен. Если связь отсутствует, сопоставьте ответ в окне с разделом о вашей конфигурации. [Частые вопросы](docs/FAQ.md).
 
@@ -223,7 +228,7 @@ Nullora ограничивает сетевой доступ в Windows. Мож�
 
 ## Обновление и удаление
 
-В разделе «О программе» нажмите «Проверить обновления». Если источник выпусков подключён и есть новая версия, откройте страницу выпуска и скачайте установщик. Перед обновлением сохраните работу. После него проверьте статус Nullora и ваши пузыри. Для удаления откройте «Установленные приложения» в Windows и выберите Nullora. В мастере удаления можно сохранить журнал и настройки или убрать их.
+Откройте «О программе» → «Центр обновлений» и нажмите «Проверить обновления». Nullora сравнит установленную версию с последним стабильным выпуском официального репозитория GitHub. Чтобы обновиться, откройте страницу выпуска, вручную проверьте контрольную сумму установщика и сведения о подписи и сохраните свою работу. Приложение не скачивает и не устанавливает обновления автоматически. После установки проверьте статус Nullora и ваши пузыри. Для удаления откройте «Установленные приложения» в Windows и выберите Nullora. В мастере удаления можно сохранить журнал и настройки или убрать их.
 
 Если интернет недоступен и окна Nullora нет, воспользуйтесь [аварийным снятием правил](docs/RECOVERY.md). Снятие правил убирает ограничения Nullora; другие проблемы VPN или сети Windows могут потребовать отдельного решения.
 

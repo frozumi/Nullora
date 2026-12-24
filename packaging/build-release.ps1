@@ -2,7 +2,8 @@ param(
     [switch]$Public,
     [string]$CertificateThumbprint,
     [string]$TimestampServer = 'http://timestamp.digicert.com',
-    [string]$OutputDirectory
+    [string]$OutputDirectory,
+    [string]$PythonExecutable = 'python'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,7 +24,14 @@ $sbomName = "Nullora-$version-SBOM.cdx.json"
 $out = if ($OutputDirectory) {
     $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
 } else {
-    Join-Path $root 'dist'
+    Join-Path $root "dist\$version"
+}
+$releaseFiles = $setupName, "$name.zip", $sourceName, $licensesName, $sbomName,
+    'BUILD-INFO.json', 'TEST_RESULTS.md', 'RELEASE-MANIFEST.json', 'SHA256SUMS.txt'
+foreach ($artifact in ($releaseFiles + $name)) {
+    if (Test-Path -LiteralPath (Join-Path $out $artifact)) {
+        throw "The output already contains $artifact. Use a fresh release directory."
+    }
 }
 $target = Join-Path $root 'target'
 $stage = Join-Path $target ('package-' + [Guid]::NewGuid().ToString('N'))
@@ -37,11 +45,14 @@ $previousRustFlags = $env:CARGO_ENCODED_RUSTFLAGS
 $previousPayload = $env:NULLORA_SETUP_PAYLOAD_DIR
 $previousBuildDate = $env:NULLORA_BUILD_DATE
 $previousBuildCommit = $env:NULLORA_BUILD_COMMIT
+$previousBuildTag = $env:NULLORA_BUILD_TAG
 $previousBuildDirty = $env:NULLORA_BUILD_DIRTY
 $assetsTool = Join-Path $PSScriptRoot 'release-assets.py'
 $tool = $null
 $docs = 'BUILD.md', 'COMPATIBILITY.md', 'DATA_FLOW.md', 'FAQ.md', 'KNOWN_ISSUES.md', 'RECOVERY.md',
     'RELEASE.md', 'TESTING.md', 'THREAT_MODEL.md'
+$releaseNotes = "RELEASE_NOTES_$version.md"
+if (Test-Path -LiteralPath (Join-Path $root "docs\$releaseNotes")) { $docs += $releaseNotes }
 $execs = 'Nullora.exe', 'nullora-svc.exe', 'nlr.exe'
 
 if ($CertificateThumbprint) {
@@ -56,15 +67,25 @@ if ($CertificateThumbprint) {
     if (-not $tool) { throw 'Windows SDK SignTool was not found.' }
 }
 
-function Build-Packages([string[]]$Packages, [string]$Features) {
-    $buildArgs = @('build', '--locked', '--release', '--target-dir', $target, '--features', $Features)
+function Build-Packages([string[]]$Packages, [string]$Features, [switch]$StaticRuntime) {
+    $buildArgs = @('build', '--locked', '--release', '--target-dir', $target)
+    if ($Features) { $buildArgs += '--features', $Features }
     foreach ($package in $Packages) { $buildArgs += '-p', $package }
-    & cargo @buildArgs
-    if ($LASTEXITCODE -ne 0) { throw "Cargo build failed for $($Packages -join ', ')" }
+    $baseFlags = $env:CARGO_ENCODED_RUSTFLAGS
+    try {
+        if ($StaticRuntime) {
+            $buildArgs += '--target', 'x86_64-pc-windows-msvc'
+            $env:CARGO_ENCODED_RUSTFLAGS = @($baseFlags, '-Ctarget-feature=+crt-static') -join [char]0x1f
+        }
+        & cargo @buildArgs
+        if ($LASTEXITCODE -ne 0) { throw "Cargo build failed for $($Packages -join ', ')" }
+    } finally {
+        $env:CARGO_ENCODED_RUSTFLAGS = $baseFlags
+    }
 }
 
 function Make-Assets([string[]]$Parameters) {
-    & python $assetsTool @Parameters
+    & $pythonPath -I -B $assetsTool @Parameters
     if ($LASTEXITCODE -ne 0) { throw 'Release assets could not be prepared.' }
 }
 
@@ -90,9 +111,11 @@ function Set-BuildProvenance {
     }
 
     $env:NULLORA_BUILD_COMMIT = if ($metadata.gitCommit -match '^[a-f0-9]{40}(?:[a-f0-9]{24})?$') { $metadata.gitCommit }
+    $env:NULLORA_BUILD_TAG = if ($metadata.gitTag -eq "v$version") { $metadata.gitTag }
     $env:NULLORA_BUILD_DIRTY = if ($metadata.sourceModified -eq $true) { 'true' } else { 'false' }
     if ((Test-Path -LiteralPath (Join-Path $root '.git')) -and (Get-Command git -ErrorAction SilentlyContinue)) {
         $env:NULLORA_BUILD_COMMIT = $null
+        $env:NULLORA_BUILD_TAG = $null
         $env:NULLORA_BUILD_DIRTY = 'false'
         $commit = & git rev-parse --verify --quiet HEAD
         if ($LASTEXITCODE -eq 0 -and $commit -match '^[a-f0-9]{40}(?:[a-f0-9]{24})?$') {
@@ -100,6 +123,15 @@ function Set-BuildProvenance {
             $changes = & git status --porcelain --untracked-files=normal
             if ($LASTEXITCODE -ne 0) { throw 'Could not verify the Git working tree.' }
             if ($changes) { $env:NULLORA_BUILD_DIRTY = 'true' }
+            if (!$changes -and (& git tag --points-at HEAD) -ccontains "v$version") {
+                $env:NULLORA_BUILD_TAG = "v$version"
+            }
+            if (!$env:SOURCE_DATE_EPOCH) {
+                $commitTime = & git show -s --format=%ct HEAD
+                if ($LASTEXITCODE -eq 0 -and $commitTime -match '^\d+$') {
+                    $env:NULLORA_BUILD_DATE = [DateTimeOffset]::FromUnixTimeSeconds([long]$commitTime).UtcDateTime.ToString('yyyy-MM-dd')
+                }
+            }
         }
     }
 }
@@ -108,7 +140,21 @@ Push-Location -LiteralPath $root
 try {
     $env:CARGO_ENCODED_RUSTFLAGS = $remap -join [char]0x1f
     Set-BuildProvenance
-    $graph = & cargo metadata --locked --format-version 1 --filter-platform x86_64-pc-windows-msvc
+    if ($Public -and (!(Test-Path -LiteralPath (Join-Path $root '.git')) -or
+            !(Get-Command git -ErrorAction SilentlyContinue) -or !$env:NULLORA_BUILD_COMMIT -or
+            $env:NULLORA_BUILD_DIRTY -ne 'false' -or $env:NULLORA_BUILD_TAG -cne "v$version")) {
+        throw "Public packaging requires a clean Git checkout at the exact v$version tag."
+    }
+    $pythonPath = (Get-Command -Name $PythonExecutable -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1).Source
+    if (!$pythonPath) { throw 'Set -PythonExecutable to an installed Python 3.11+ interpreter.' }
+    if ($env:OS -eq 'Windows_NT' -and
+        $pythonPath -match '\\(?:Microsoft\\WindowsApps|PyManager)\\|\\AppData\\Local\\Python\\bin\\') {
+        throw 'Python launcher or Store alias refused. Set -PythonExecutable to the installed interpreter.'
+    }
+    & $pythonPath -I -B -c 'import sys; sys.exit(sys.version_info < (3, 11))'
+    if ($LASTEXITCODE -ne 0) { throw 'The release tools require Python 3.11+.' }
+    $graph = & cargo metadata --locked --format-version 1 --filter-platform x86_64-pc-windows-msvc --features 'nullora-ui/custom-protocol,nullora-setup/custom-protocol'
     if ($LASTEXITCODE -ne 0) { throw 'Could not identify the locked Windows dependencies.' }
     $sourceFolders = ($graph | ConvertFrom-Json).packages |
         Where-Object { $_.source -like 'registry+*' } |
@@ -116,23 +162,22 @@ try {
         Sort-Object -Unique
     foreach ($folder in $sourceFolders) { $remap += "--remap-path-prefix=$folder=vendor" }
     $env:CARGO_ENCODED_RUSTFLAGS = $remap -join [char]0x1f
-    Build-Packages @('nullora-ui', 'nullora-svc', 'nlr') 'nullora-ui/custom-protocol'
+    Build-Packages @('nullora-ui') 'nullora-ui/custom-protocol'
+    Build-Packages @('nullora-svc', 'nlr') -StaticRuntime
     New-Item -ItemType Directory -Path $stage | Out-Null
     New-Item -ItemType Directory -Path $app, $src | Out-Null
 
-    $binaryPaths = foreach ($exe in $execs) { Join-Path $target "release\$exe" }
+    $binaryPaths = foreach ($exe in $execs) {
+        if ($exe -eq 'Nullora.exe') { Join-Path $target "release\$exe" }
+        else { Join-Path $target "x86_64-pc-windows-msvc\release\$exe" }
+    }
     Make-Assets (@('check-paths', $root) + $binaryPaths)
-    foreach ($exe in $execs) {
-        Copy-Item -LiteralPath (Join-Path $target "release\$exe") -Destination $app
-        Sign-Binary (Join-Path $app $exe)
+    Make-Assets (@('check-crt') + $binaryPaths)
+    foreach ($binary in $binaryPaths) {
+        Copy-Item -LiteralPath $binary -Destination $app
+        Sign-Binary (Join-Path $app (Split-Path -Leaf $binary))
     }
-    foreach ($doc in 'LICENSE', 'DISCLAIMER.md', 'PRIVACY.md', 'THIRD_PARTY_NOTICES.md',
-        'TRADEMARK.md', 'SECURITY.md', 'README.md', 'AUTHORS.md') {
-        Copy-Item -LiteralPath (Join-Path $root $doc) -Destination $app
-    }
-    foreach ($doc in 'RECOVERY.md', 'THREAT_MODEL.md', 'DATA_FLOW.md', 'COMPATIBILITY.md', 'KNOWN_ISSUES.md') {
-        Copy-Item -LiteralPath (Join-Path $root "docs\$doc") -Destination $app
-    }
+    Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination $app
 
     $utf8Bom = New-Object System.Text.UTF8Encoding($true)
     foreach ($script in 'install.ps1', 'uninstall.ps1', 'emergency-release.ps1') {
@@ -175,6 +220,7 @@ try {
     $setup = Join-Path $stage $setupName
     Copy-Item -LiteralPath (Join-Path $target 'release\NulloraSetup.exe') -Destination $setup
     Make-Assets @('check-paths', $root, $setup)
+    Make-Assets @('check-crt', $setup)
     Sign-Binary $setup
     $verify = Start-Process -FilePath $setup -ArgumentList '--verify-package' -Wait -PassThru -WindowStyle Hidden
     if ($verify.ExitCode -ne 0) { throw 'The packaged Nullora setup payload could not be verified' }
@@ -194,12 +240,14 @@ try {
     Make-Assets @('zip', $app, $appZip)
     Make-Assets @('zip', $src, $sourceZip)
 
-    $files = $setupName, "$name.zip", $sourceName, $licensesName, $sbomName, 'BUILD-INFO.json', 'TEST_RESULTS.md'
+    Make-Assets @('manifest', $stage, $version)
+    $files = $releaseFiles | Where-Object { $_ -ne 'SHA256SUMS.txt' }
     $checksums = foreach ($artifact in $files) {
         $hash = (Get-FileHash -LiteralPath (Join-Path $stage $artifact) -Algorithm SHA256).Hash.ToLowerInvariant()
         "$hash  $artifact"
     }
     [IO.File]::WriteAllLines((Join-Path $stage 'SHA256SUMS.txt'), $checksums, [Text.UTF8Encoding]::new($false))
+    Make-Assets @('verify', $stage, $version)
 
     $appOut = Join-Path $out $name
     New-Item -ItemType Directory -Force -Path $appOut | Out-Null
@@ -215,6 +263,7 @@ finally {
     $env:NULLORA_SETUP_PAYLOAD_DIR = $previousPayload
     $env:NULLORA_BUILD_DATE = $previousBuildDate
     $env:NULLORA_BUILD_COMMIT = $previousBuildCommit
+    $env:NULLORA_BUILD_TAG = $previousBuildTag
     $env:NULLORA_BUILD_DIRTY = $previousBuildDirty
     Pop-Location
     if (Test-Path -LiteralPath $stage) {

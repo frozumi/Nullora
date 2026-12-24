@@ -196,7 +196,7 @@ impl Default for Policy {
             public_interval_s: 30,
             log_days: 30,
             happ_retry: false,
-            hold_ms: 1000,
+            hold_ms: 2000,
             check_targets: PUBLIC_CHECK_TARGETS.map(String::from).to_vec(),
         }
     }
@@ -250,6 +250,9 @@ pub enum PolicyError {
         index: usize,
         reason: &'static str,
     },
+    #[error("policy would use {bytes} bytes on disk; limit is {MAX_IMPORT_BYTES} bytes")]
+    SerializedTooBig { bytes: usize },
+
     #[error("schemaVersion {0} is not supported")]
     BadVersion(u32),
 }
@@ -382,6 +385,54 @@ pub fn is_system_exe(name: &str) -> bool {
     SYSTEM_EXES.iter().any(|s| s.eq_ignore_ascii_case(name))
 }
 
+const VPN_EXES: &[&str] = &[
+    "happ.exe",
+    "happd.exe",
+    "incy.exe",
+    "incy-desktop.exe",
+    "v2raytun.exe",
+    "xray.exe",
+    "sing-box.exe",
+    "v2rayn.exe",
+    "v2ray.exe",
+    "nekoray.exe",
+    "nekobox.exe",
+    "clash-verge.exe",
+    "clash.exe",
+    "hiddify.exe",
+    "amneziavpn.exe",
+    "wireguard.exe",
+    "openvpn.exe",
+    "openvpn-gui.exe",
+    "openvpnserv.exe",
+    "mullvad-vpn.exe",
+    "protonvpn.exe",
+    "nordvpn.exe",
+    "expressvpn.exe",
+    "windscribe.exe",
+    "tailscale.exe",
+    "tailscale-ipn.exe",
+    "hysteria.exe",
+    "mihomo.exe",
+];
+
+pub fn is_vpn_exe(name: &str) -> bool {
+    VPN_EXES.iter().any(|exe| exe.eq_ignore_ascii_case(name))
+}
+
+pub fn is_bubble_reserved_exe(name: &str) -> bool {
+    is_system_exe(name)
+        || is_vpn_exe(name)
+        || [
+            "nullora.exe",
+            "nullora-svc.exe",
+            "nullorasetup.exe",
+            "nlr.exe",
+        ]
+        .iter()
+        .any(|exe| exe.eq_ignore_ascii_case(name))
+}
+
 fn path_shape_ok(path: &str) -> bool {
     if path.contains("..") {
         return false;
@@ -442,6 +493,30 @@ pub fn parse_cidr(s: &str) -> Option<(IpAddr, u8)> {
 }
 
 impl Policy {
+    /// Connection processes must remain reachable while a bubble waits for its VPN.
+    pub fn bubble_path_reserved(&self, path: &str) -> bool {
+        let name = file_name(path);
+        if is_bubble_reserved_exe(name) {
+            return true;
+        }
+        let normalized = path.replace('/', "\\");
+        self.whole_pc
+            .iter()
+            .flat_map(|whole| &whole.peers)
+            .chain(
+                self.bubbles
+                    .iter()
+                    .filter_map(|bubble| bubble.vpn_server.as_ref()),
+            )
+            .any(|peer| {
+                if path == name {
+                    file_name(&peer.program_path).eq_ignore_ascii_case(name)
+                } else {
+                    peer.program_path.eq_ignore_ascii_case(&normalized)
+                }
+            })
+    }
+
     pub fn validate(&self) -> Result<(), Vec<PolicyError>> {
         let mut e = Vec::new();
         if self.schema_version != SCHEMA_VERSION {
@@ -572,6 +647,16 @@ impl Policy {
         }
     }
 
+    /// Validate a new policy before persisting it in the pretty-printed on-disk format.
+    pub fn validate_for_save(&self) -> Result<(), Vec<PolicyError>> {
+        self.validate()?;
+        let bytes = self.to_json().len();
+        if bytes > MAX_IMPORT_BYTES {
+            return Err(vec![PolicyError::SerializedTooBig { bytes }]);
+        }
+        Ok(())
+    }
+
     pub fn from_json(bytes: &[u8]) -> Result<Self, LoadError> {
         if bytes.len() > MAX_IMPORT_BYTES {
             return Err(LoadError::TooBig);
@@ -651,13 +736,22 @@ pub fn weakenings(old: &Policy, new: &Policy) -> Vec<Weakening> {
         }
     }
     if new.mode == NetMode::Bubble
-        && old.bubbles.iter().any(|bubble| {
+        && (old.bubbles.iter().any(|bubble| {
             bubble.enabled
                 && bubble.vpn_server.is_some()
                 && new.bubbles.iter().any(|next| {
                     next.id == bubble.id && next.enabled && next.vpn_server != bubble.vpn_server
                 })
-        })
+        }) || old.enabled_apps().any(|(before, app)| {
+            before.vpn_server.is_some()
+                && new
+                    .enabled_apps()
+                    .any(|(_, next)| next.path.eq_ignore_ascii_case(&app.path))
+                && !new.enabled_apps().any(|(after, next)| {
+                    next.path.eq_ignore_ascii_case(&app.path)
+                        && after.vpn_server == before.vpn_server
+                })
+        }))
     {
         w.push(Weakening::BubbleServerChanged);
     }
@@ -687,9 +781,12 @@ pub fn weakenings(old: &Policy, new: &Policy) -> Vec<Weakening> {
     }
     let unprotected = old
         .enabled_apps()
+        .filter(|(_, app)| !old.bubble_path_reserved(&app.path))
         .filter(|(_, a)| {
-            !new.enabled_apps()
-                .any(|(_, n)| n.path.eq_ignore_ascii_case(&a.path))
+            new.bubble_path_reserved(&a.path)
+                || !new
+                    .enabled_apps()
+                    .any(|(_, n)| n.path.eq_ignore_ascii_case(&a.path))
         })
         .count();
     if unprotected > 0 {
@@ -728,6 +825,11 @@ mod tests {
         assert_eq!(p.ok_successes, 2);
         assert_eq!(p.lease_s, 3);
         assert_eq!(p.canary_min, 2);
+        assert_eq!(p.hold_ms, 2000);
+        assert_eq!(
+            Policy::from_json(br#"{"holdMs":1000}"#).unwrap().hold_ms,
+            1000
+        );
         assert!(p.boot_rules && !p.direct);
         assert_eq!(p.protected_sites, vec!["claude.ai".to_string()]);
     }
@@ -789,6 +891,33 @@ mod tests {
     }
 
     #[test]
+    fn bubble_exclusions_protect_vpn_control_without_widening_whole_pc_exceptions() {
+        let mut policy = Policy::default();
+        assert!(policy.bubble_path_reserved(r"C:\VPN\HaPp.ExE"));
+        assert!(policy.bubble_path_reserved("happd.exe"));
+        assert!(policy.bubble_path_reserved("Xray.exe"));
+        assert!(policy.bubble_path_reserved(r"C:\Nullora\nullora-svc.exe"));
+        assert!(!policy.bubble_path_reserved(r"C:\Apps\app.exe"));
+        policy.bubbles[0].vpn_server = Some(VpnPeer {
+            program_path: r"C:\VPN\custom.exe".into(),
+            address: "203.0.113.8".parse().unwrap(),
+            port: 443,
+            proto: Proto::Tcp,
+        });
+        assert!(policy.bubble_path_reserved(r"c:/vpn/CUSTOM.exe"));
+        assert!(policy.bubble_path_reserved("custom.exe"));
+        assert!(!policy.bubble_path_reserved(r"D:\Apps\custom.exe"));
+        assert!(policy.validate().is_ok());
+
+        policy.bubbles[0].apps.push(App {
+            name: "Old selection".into(),
+            path: "Happ.exe".into(),
+        });
+        // Old configurations remain readable; the service refuses to cover this app.
+        assert!(Policy::from_json(policy.to_json().as_bytes()).is_ok());
+    }
+
+    #[test]
     fn unknown_field_is_rejected() {
         assert!(matches!(
             Policy::from_json(br#"{ "foo": 1 }"#),
@@ -846,6 +975,46 @@ mod tests {
             field: "directApps",
             max: 20
         }));
+    }
+
+    #[test]
+    fn a_valid_policy_must_also_fit_the_persisted_format_before_saving() {
+        let normal = Policy::default();
+        assert_eq!(normal.validate_for_save(), Ok(()));
+        assert_eq!(
+            Policy::from_json(normal.to_json().as_bytes()).unwrap(),
+            normal
+        );
+
+        let mut oversized = Policy::default();
+        oversized.bubbles = (0..32)
+            .map(|index| {
+                let mut b = bubble(&format!("bubble-{index}"), true, "valid.exe");
+                b.apps = (0..50)
+                    .map(|app| App {
+                        name: format!("Program {index}/{app}"),
+                        path: format!(r"C:\{}-{index}-{app}.exe", "a".repeat(220)),
+                    })
+                    .collect();
+                b
+            })
+            .collect();
+        // All individual field limits still pass; the on-disk read limit is separate.
+        assert_eq!(oversized.validate(), Ok(()));
+        let bytes = oversized.to_json().len();
+        assert!(bytes > MAX_IMPORT_BYTES);
+        assert!(matches!(
+            Policy::from_json(oversized.to_json().as_bytes()),
+            Err(LoadError::TooBig)
+        ));
+        assert_eq!(
+            oversized.validate_for_save(),
+            Err(vec![PolicyError::SerializedTooBig { bytes }])
+        );
+
+        let mut malformed = normal;
+        malformed.hold_ms = 0;
+        assert_eq!(malformed.validate_for_save(), malformed.validate());
     }
 
     #[test]
@@ -928,6 +1097,39 @@ mod tests {
         let mut added = old.clone();
         added.bubbles.push(bubble("tg", true, "Telegram.exe"));
         assert!(weakenings(&old, &added).is_empty());
+    }
+
+    #[test]
+    fn moving_a_program_out_of_its_server_binding_needs_confirmation() {
+        let mut old = Policy::default();
+        old.bubbles[0].vpn_server = Some(VpnPeer {
+            program_path: r"C:\VPN\client.exe".into(),
+            address: "203.0.113.8".parse().unwrap(),
+            port: 443,
+            proto: Proto::Tcp,
+        });
+        let mut new = old.clone();
+        let app = new.bubbles[0].apps.pop().unwrap();
+        new.bubbles.push(bubble("other", true, &app.path));
+        assert!(weakenings(&old, &new).contains(&Weakening::BubbleServerChanged));
+        new.bubbles[1].vpn_server = old.bubbles[0].vpn_server.clone();
+        assert!(weakenings(&old, &new).is_empty());
+    }
+
+    #[test]
+    fn a_new_transport_reservation_cannot_silently_exclude_a_selected_program() {
+        let old = Policy::default();
+        let mut new = old.clone();
+        new.whole_pc = Some(WholePc {
+            peers: vec![VpnPeer {
+                program_path: r"C:\Programs\Claude.exe".into(),
+                address: "203.0.113.12".parse().unwrap(),
+                port: 443,
+                proto: Proto::Tcp,
+            }],
+        });
+        assert!(new.validate().is_ok());
+        assert!(weakenings(&old, &new).contains(&Weakening::ProgramsUnprotected(1)));
     }
 
     #[test]
