@@ -124,6 +124,7 @@ export function dialog({ title, lead = '', body = '', wide = false, actions = []
     let unlock = () => {};
     let preferredAction = null;
     const releaseActions = [];
+    const actionStates = [];
     const close = (value) => {
       if (closed) return;
       closed = true;
@@ -139,7 +140,13 @@ export function dialog({ title, lead = '', body = '', wide = false, actions = []
     for (const a of actions) {
       const b = el(`<button type="button" class="btn ${a.kind || ''}"><span>${esc(a.label)}</span></button>`);
       if (a.initialFocus && !preferredAction) preferredAction = b;
+      if (a.enabled) {
+        const sync = () => { b.disabled = !a.enabled(); };
+        sync();
+        actionStates.push(sync);
+      }
       const submit = () => {
+        if (a.enabled && !a.enabled()) return;
         if (a.validate && !a.validate()) return;
         close(a.value);
       };
@@ -150,6 +157,11 @@ export function dialog({ title, lead = '', body = '', wide = false, actions = []
         b.addEventListener('click', submit);
       }
       row.append(b);
+    }
+    if (actionStates.length) {
+      const syncActions = () => actionStates.forEach((sync) => sync());
+      back.addEventListener('change', syncActions);
+      back.addEventListener('input', syncActions);
     }
     const onKey = (e) => {
       if (e.key === 'Escape' && modals.at(-1) === back) {

@@ -1,7 +1,33 @@
 export function createPreview() {
   const params = new URLSearchParams(location.search);
   const policy = {
+    // Complete synthetic policy with the actual serialized Policy schema,
+    // so export/import previews exercise the same fields as a native backup.
+    schemaVersion: 1,
     mode: 'bubble',
+    strict: 'strict',
+    rulesTimerS: 12,
+    okSuccesses: 2,
+    pauseDefaultMin: 15,
+    portalMin: 2,
+    protectedSites: ['claude.ai'],
+    cmdRoots: [],
+    isolation: 'A',
+    leaseS: 3,
+    extBlock: true,
+    softCloseS: 10,
+    closeOnDown: false,
+    autostart: true,
+    bootRules: true,
+    ipv6: 'disable',
+    direct: false,
+    directApps: [],
+    exceptions: [],
+    canaryMin: 2,
+    publicIntervalS: 30,
+    logDays: 30,
+    happRetry: false,
+    holdMs: 2000,
     bubbles: [
       { id: 'claude', name: 'Claude', enabled: true, preset: 'claude', apps: [{ name: 'Claude', path: 'Claude.exe' }] },
       { id: 'discord', name: 'Discord', enabled: false, preset: 'discord', apps: [{ name: 'Discord', path: 'Discord.exe' }] },
@@ -15,7 +41,7 @@ export function createPreview() {
     checkTargets: ['https://checkip.amazonaws.com', 'https://api.ipify.org'],
   };
   const status = {
-    version: '1.6.0',
+    version: '1.7.0',
     mode: policy.mode,
     dryRun: params.get('dry') !== '0',
     state: params.get('state') || 'OK',
@@ -62,9 +88,9 @@ export function createPreview() {
       if (updateFixture.reply) return structuredClone(updateFixture.reply);
       const status = updateFixture.status;
       if (status === 'error') throw new Error('preview-error');
-      const result = { status, currentVersion: '1.6.0', repository: 'frozumi/Nullora', checkedAt: Date.now() };
+      const result = { status, currentVersion: '1.7.0', repository: 'frozumi/Nullora', checkedAt: Date.now() };
       if (['available', 'current', 'ahead'].includes(status)) {
-        const version = status === 'available' ? '1.6.1' : status === 'ahead' ? '1.5.0' : '1.6.0';
+        const version = status === 'available' ? '1.7.1' : status === 'ahead' ? '1.6.0' : '1.7.0';
         Object.assign(result, { tag: 'v' + version, latestVersion: version, publishedAt: '2026-12-24T12:00:00Z',
           name: 'Preview release', notes: 'Synthetic preview only.\nRelease notes are plain text.', notesTruncated: false });
       }
@@ -89,6 +115,7 @@ export function createPreview() {
           if (req.policy.mode === 'whole' && policy.mode !== 'whole' && !req.confirm) {
             throw new Error('whole PC protection needs confirmation');
           }
+          for (const key of Object.keys(policy)) if (!Object.hasOwn(req.policy, key)) delete policy[key];
           Object.assign(policy, structuredClone(req.policy));
           status.mode = policy.mode;
           return { pipe: 'preview', data: status };

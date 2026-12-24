@@ -1,5 +1,17 @@
 # Изменения
 
+## 1.7.0 — локальный кандидат
+
+### Импорт профиля
+- Профиль можно открыть из локального JSON-файла или вставить текст. До применения проверяются формат, версия, размер и структура, показываются категории и последствия импорта.
+- Можно выбрать пузыри, параметры защиты, интерфейс и внешний вид отдельно. При совпадении идентификатора существующий пузырь сохраняется по умолчанию; замену можно выбрать для конкретного конфликта или для всех. Старый полный JSON отдельно требует подтверждения полной замены.
+- Исправлен экспорт и обратный импорт настроек с исторически пропущенными значениями по умолчанию. Настройки интерфейса не применяются при отказе, отмене, изменившемся снимке или неподтверждённом результате записи. Действующие проверки службы и удержание кнопки сохранены.
+
+### От Главной к причине
+- Если текущее подтверждённое наблюдение содержит конкретный пробел охвата, Главная указывает на соответствующий пузырь или приложение. Одно действие ведёт к точной строке по идентификатору и пути, а не только по имени.
+- Отсутствующее или противоречивое свидетельство, устаревшие данные и применение настроек не выдаются за конкретную найденную причину. При смене цели ссылка не перенаправляет к другой программе и ничего не изменяет.
+- Уточнены компактный вид, возврат фокуса и отсутствие лишней прокрутки Главной. При потере актуальности профиля прежний результат проверки не считается актуальным.
+
 ## 1.6.0 — локальный кандидат
 
 ### Что изменится
@@ -153,6 +165,18 @@
 ---
 
 # Changes
+
+## 1.7.0 — local candidate
+
+### Profile import
+- Choose a local JSON file or paste text. Validate the format, version, byte size and structure before displaying import categories and their effects.
+- Bubbles, protection settings, interface and appearance can be selected independently. Existing bubbles are kept by default on collisions; choose individual replacements or all explicitly. Legacy full JSON uses a distinct explicit full-replacement confirmation.
+- Export/import roundtrips support historically omitted default preferences. Interface preferences remain untouched on cancellation, rejection, observed staleness or unconfirmed write outcomes. Existing service gates and hold-to-confirm behavior remain intact.
+
+### Home to the exact issue
+- When a current authoritative observation identifies a concrete coverage gap, Home can link to the exact affected bubble/app row by ID and configured path, rather than a possibly duplicate display name.
+- Missing or contradictory evidence, stale data and pending settings do not invent a culprit. A target that changes is not silently replaced or acted on.
+- Compact views, keyboard focus and the non-scrolling Home page are preserved; cached diagnoses are invalidated when policy freshness is lost.
 
 ## 1.6.0 — local candidate
 

@@ -675,6 +675,217 @@
   }
 }
 
+.dialog:has(.profile-import-review, .profile-import-source, .coverage-detail) {
+  background: color-mix(in srgb, var(--paper) 89%, var(--ink) 11%);
+}
+
+.dialog:has(.profile-import-review, .profile-import-source, .coverage-detail) .dialog-body {
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.dialog:has(.profile-import-review) .dialog-body::-webkit-scrollbar-thumb {
+  background-color: var(--ink-4);
+  border-width: 2px;
+}
+
+.dialog:has(.profile-import-review, .profile-import-source, .coverage-detail) .dialog-actions {
+  max-height: none;
+  overflow: visible;
+  border-top: 1px solid var(--line);
+}
+
+.profile-import-review,
+.profile-import-source {
+  display: grid;
+  min-width: 0;
+  gap: 9px;
+  margin-top: 14px;
+  overflow-wrap: anywhere;
+}
+
+.profile-import-review :is(dl, dd, p, fieldset),
+.profile-import-source p {
+  margin: 0;
+}
+
+.profile-import-choice {
+  display: grid;
+  grid-template-columns: 19px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  min-height: 28px;
+  min-width: 0;
+  padding-block: 4px;
+  cursor: pointer;
+}
+
+.profile-import-choice > input {
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  accent-color: var(--solid);
+}
+
+.profile-import-choice:has(input:disabled) {
+  opacity: .65;
+  cursor: default;
+}
+
+.profile-import-choice-copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.profile-import-choice-title {
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.profile-import-choice-lead,
+.profile-import-note,
+.profile-import-file-state {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.42;
+}
+
+.profile-import-counts {
+  display: grid;
+  gap: 4px;
+  margin-inline-start: 27px;
+}
+
+.profile-import-count {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.profile-import-count dd {
+  font-weight: 600;
+}
+
+.profile-import-collisions,
+.profile-import-ordinals {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  padding: 6px 0 0;
+}
+
+.profile-import-collisions[hidden],
+.profile-import-ordinals[hidden],
+.profile-import-note[hidden] {
+  display: none;
+}
+
+.profile-import-collisions legend,
+.profile-import-ordinals legend {
+  max-width: 100%;
+  padding: 0 6px 0 0;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.profile-import-ordinals legend {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.profile-import-collisions .profile-import-choice-title {
+  font-weight: 500;
+}
+
+.profile-import-collisions .profile-import-choice {
+  min-height: 28px;
+}
+
+.profile-import-ordinals {
+  margin-inline-start: 26px;
+}
+
+.profile-import-source label {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.profile-import-source :is(.profile-import-file, [data-profile-file]) {
+  justify-self: start;
+}
+
+.profile-import-source textarea.field {
+  display: block;
+  width: 100%;
+  height: clamp(72px, 23vh, 180px);
+  min-height: 64px;
+  max-height: min(250px, 45vh);
+  padding: 9px 10px;
+  overflow-wrap: anywhere;
+  resize: vertical;
+  user-select: text;
+}
+
+.profile-import-file-state:empty,
+.profile-import-source-error:empty {
+  display: none;
+}
+
+.profile-import-source-error {
+  border-inline-start: 2px solid var(--line-2);
+  padding-inline-start: 8px;
+  color: var(--ink);
+}
+
+@media (max-width: 500px) {
+  .dialog:has(.profile-import-review, .profile-import-source, .coverage-detail) h2 {
+    font-size: 17px;
+    line-height: 23px;
+  }
+  .dialog:has(.profile-import-review, .profile-import-source, .coverage-detail) .lead {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .dialog:has(.profile-import-review, .profile-import-source, .coverage-detail) .dialog-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-inline: 12px;
+  }
+  .dialog:has(.profile-import-review, .profile-import-source, .coverage-detail) .dialog-actions .btn {
+    padding-inline: 6px;
+  }
+  .profile-import-review,
+  .profile-import-source {
+    margin-top: 8px;
+    gap: 6px;
+  }
+  .profile-import-choice {
+    padding-block: 2px;
+  }
+  .profile-import-choice-lead {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  .profile-import-counts {
+    margin-inline-start: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px 10px;
+  }
+  .profile-import-count {
+    font-size: 13px;
+    line-height: 1.35;
+    gap: 4px;
+  }
+}
+
 .hold-confirm {
   position: relative;
   isolation: isolate;

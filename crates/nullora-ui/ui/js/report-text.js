@@ -35,14 +35,14 @@ export function historyText(entries, now = Date.now(), short = false) {
   }).join('\n');
 }
 
-export function reportText(full, { status, offline, policy, policyPending, log }, now = Date.now()) {
+export function reportText(full, { status, offline, forbidden, policy, policyPending, policyFresh, log }, now = Date.now()) {
   const timeFormatter = new Intl.DateTimeFormat(getLang(), { dateStyle: 'short', timeStyle: 'medium' });
   const lines = [t(full ? 'report.full' : 'report.short'), timeFormatter.format(now)];
   const field = (label, value) => lines.push(`${t(label)}  ${value}`);
-  const current = offline ? null : status;
+  const current = offline || forbidden ? null : status;
   const version = /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(current?.version) ? current.version : t('report.unavailable');
   field('about.buildVersion', version);
-  const result = verdict({ status: current, policy, policyPending });
+  const result = verdict({ status: current, policy, policyPending, policyFresh });
   field('security.status', t(`v.${result.id}.title`));
   field('facts.tunnel', current ? t(current.tunnel ? 'report.detected' : 'facts.noTunnel') : t('report.unavailable'));
   const rules = result.evidence.find((item) => item.id === 'rules');
