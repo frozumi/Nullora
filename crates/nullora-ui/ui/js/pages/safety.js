@@ -60,7 +60,7 @@ export function mount(root) {
 
   const update = () => {
     const status = store.offline ? null : store.status;
-    const protectionKey = store.forbidden ? 'security.accessText' : 'v.' + verdict({ status, policy: store.policy, policyPending: store.policyPending }).id + '.title';
+    const protectionKey = store.forbidden ? 'security.accessText' : 'v.' + verdict({ ...store, status }).id + '.title';
     const host = checkHost(status?.lastCheck?.target);
     protection.querySelector('.desc').textContent = t(protectionKey);
     activity.querySelector('.desc').textContent = !status ? t('security.unknown')

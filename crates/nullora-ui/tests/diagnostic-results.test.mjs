@@ -174,3 +174,11 @@ test('cache signature invalidates real policy/probe/process changes, not progres
   const order2={...order1,status:{...order1.status,bubble:{processes:[...status.bubble.processes,p2],coveredProcesses:[124,123]}}};
   assert.equal(diagnosticContext(order1),diagnosticContext(order2));
 });
+
+test('lost policy freshness invalidates cached diagnostics even when content and mode are unchanged',()=>{
+  const fresh={...snapshot,policyFresh:true};
+  const stale={...fresh,policyFresh:false};
+  assert.notEqual(diagnosticContext(fresh),diagnosticContext(stale));
+  assert.equal(report(base,{snapshot:stale}).kind,'incomplete');
+  assert.equal(report(base,{snapshot:fresh}).kind,'good');
+});

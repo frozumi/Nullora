@@ -126,7 +126,7 @@ export function diagnosticReport({ items, system, snapshot = {}, error }) {
   }
   let invalid = 0;
   let extraUnknown = 0;
-  let incomplete = !Array.isArray(items) || local.some(item=>item.reason==='missing') || !status || snapshot.offline === true || snapshot.forbidden === true || snapshot.policyPending === true;
+  let incomplete = !Array.isArray(items) || local.some(item=>item.reason==='missing') || !status || snapshot.offline === true || snapshot.forbidden === true || snapshot.policyPending === true || snapshot.policyFresh === false;
   const byId = new Map();
   const incoming = Array.isArray(items) ? items : [];
   if (incoming.length > 64) { invalid++; extraUnknown++; incomplete=true; }
@@ -253,9 +253,9 @@ const canonicalSets = map => record(map) ? Object.fromEntries(Object.keys(map).s
 
 // Exclude heartbeat/probe latency/timestamps; compare meaningful changes in the
 // policy, probe configuration, scope, tracked process identities and rules.
-export function diagnosticContext({status:s,policy,offline,forbidden,pipe,policyPending}) {
+export function diagnosticContext({status:s,policy,offline,forbidden,pipe,policyPending,policyFresh}) {
   return JSON.stringify(canonical({
-    offline, forbidden, pipe, policyPending, policy,
+    offline, forbidden, pipe, policyPending, policyFresh, policy,
     version:s?.version, state:s?.state, mode:s?.mode, dryRun:s?.dryRun, checksEnabled:s?.checksEnabled,
     tunnel:[s?.tunnel?.alias,s?.tunnel?.description,s?.tunnel?.luid,s?.tunnel?.index],
     checked:[s?.lastCheck?.ok,s?.lastCheck?.viaTunnel,s?.lastCheck?.target,s?.lastCheck?.reason],

@@ -65,7 +65,7 @@ window.__TAURI__ = {
     return new Promise((resolve, reject) => requests.push({ req, resolve, reject, done: false }));
   } },
 };
-let store, refresh, loadPolicy, savePolicy, state, command, fixture=0;
+let store, refresh, loadPolicy, savePolicy, saveProfilePolicy, state, command, fixture=0;
 
 function take(cmd) {
   const item = requests.find(r => !r.done && r.req.cmd === cmd);
@@ -87,7 +87,7 @@ async function waitFor(cmd) {
 async function reset() {
   assert.ok(requests.every(r => r.done), 'test left a request unresolved');
   requests.length = 0;
-  ({store,refresh,loadPolicy,savePolicy,state,command}=await import('../ui/js/store.js?fixture='+ ++fixture));
+  ({store,refresh,loadPolicy,savePolicy,saveProfilePolicy,state,command}=await import('../ui/js/store.js?fixture='+ ++fixture));
   Object.assign(store, { status: null, policy: null, policyPending: false, pipe: null,
     offline: false, forbidden: false, log: [], lastLogId: 0 });
 }
@@ -362,5 +362,90 @@ test('access lost during review cancels a confirm and reloads without a second w
   assert.equal(await promise,false);
   assert.equal(store.forbidden,true);
   assert.equal(store.policy,null);
+  assert.equal(requests.filter(r=>r.req.cmd==='policySet').length,1);
+});
+
+test('policyFresh distinguishes an authoritative read from a retained cache', async () => {
+  await reset();
+  assert.equal(store.policyFresh,false);
+  const a=loadPolicy(), first=take('policyGet');
+  first.resolve(policyReply(reviewPolicy())); await a;
+  assert.equal(store.policyFresh,true);
+  const b=loadPolicy(), fail=take('policyGet');
+  fail.reject(new Error('no reply')); await b;
+  assert.equal(store.policy.bubbles[0].enabled,true);
+  assert.equal(store.policyFresh,false);
+  const c=loadPolicy(), fresh=take('policyGet');
+  fresh.resolve(policyReply(reviewPolicy(false))); await c;
+  assert.equal(store.policyFresh,true);
+});
+
+async function imported(freshPolicy = reviewPolicy(), guard = () => true) {
+  await reset();
+  const baseline=reviewPolicy(), next=reviewPolicy(false);
+  store.policy=structuredClone(baseline); store.pipe='nullora'; store.policyFresh=true;
+  const result=saveProfilePolicy(next,{baseline,isCurrent:guard});
+  const preflight=await waitFor('policyGet');
+  preflight.resolve(policyReply(freshPolicy));
+  return {result,baseline,next};
+}
+
+test('import stale preflight never sends policySet', async () => {
+  const {result}=await imported({...reviewPolicy(),holdMs:2500});
+  assert.equal(await result,'stale');
+  assert.equal(requests.filter(r=>r.req.cmd==='policySet').length,0);
+});
+
+test('import guard invalid during preflight never sends policySet', async () => {
+  let checked=0;
+  const {result}=await imported(reviewPolicy(),()=>++checked<2);
+  assert.equal(await result,'stale');
+  assert.equal(requests.filter(r=>r.req.cmd==='policySet').length,0);
+});
+
+test('import success needs fresh exact post-write policy and no busy state', async () => {
+  const {result,next}=await imported();
+  const write=await waitFor('policySet');
+  assert.equal(write.req.confirm,false);
+  assert.equal(store.policyFresh,false);
+  write.resolve(status('OK'));
+  await recheckCurrent(next);
+  assert.equal(await result,'applied');
+  assert.equal(store.policyFresh,true);
+});
+
+test('import pending reply never reports success', async () => {
+  const {result}=await imported();
+  const write=await waitFor('policySet');
+  write.resolve(status('CHECKING',{busy:'rules'}));
+  const check=await waitFor('status'); check.resolve(status('CHECKING',{busy:'rules'}));
+  assert.equal(await result,'pending');
+  assert.equal(store.policyFresh,false);
+});
+
+test('import rollback or missing post-write policy does not report success', async () => {
+  let i=await imported();
+  let write=await waitFor('policySet'); write.resolve(status('OK'));
+  await recheckCurrent(i.baseline);
+  assert.equal(await i.result,'unknown');
+
+  i=await imported();
+  write=await waitFor('policySet'); write.resolve(status('OK'));
+  const check=await waitFor('status'); check.resolve(status('OK'));
+  const post=await waitFor('policyGet'); post.reject(new Error('not available'));
+  assert.equal(await i.result,'unknown');
+  assert.equal(store.policyFresh,false);
+});
+
+test('import backend gate remains authoritative and cancellation does not retry', async () => {
+  const {result}=await imported();
+  const req=await waitFor('policySet');
+  assert.equal(req.req.confirm,false);
+  req.reject(new Error('weakens protection, confirm needed: ProgramsUnprotected(1)'));
+  await tick();
+  const modal=layer.children.findLast(x=>x.close&&!x.classList.contains('leaving'));
+  assert.ok(modal);
+  modal.close(false);
+  assert.equal(await result,'notApplied');
   assert.equal(requests.filter(r=>r.req.cmd==='policySet').length,1);
 });

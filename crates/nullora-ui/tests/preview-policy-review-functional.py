@@ -71,10 +71,11 @@ def apply(page):
 
 def stale(page):
     d = trigger(page)
+    prior = page.evaluate("window.__nullora.store.policy.holdMs || 0")
     page.evaluate("window.__reviewFixture.change()")
     d.get_by_role("button", name="Apply", exact=True).click()
     expect(page.locator(".dialog:not(.leaving)")).to_have_count(0)
-    page.wait_for_function("window.__nullora.store.policy && window.__nullora.store.policy.holdMs === 999")
+    page.wait_for_function("(expected) => window.__nullora.store.policy && window.__nullora.store.policy.holdMs === expected", arg=prior + 999)
     count_apps(page, 1)
     assert page.evaluate("window.__reviewFixture.writes.map(w => w.confirm)") == [False]
 

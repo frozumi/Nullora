@@ -1,8 +1,9 @@
 import { sceneFor } from './stage-states.js';
+import { coverageReport, FRESH_CHECK_S } from './coverage-evidence.js';
 
 export { sceneFor, VERDICT_IDS } from './stage-states.js';
 
-export const FRESH_CHECK_S = 90;
+export { FRESH_CHECK_S };
 
 export function compatOf(text) {
   const t = String(text || '').trim().toLowerCase();
@@ -56,39 +57,32 @@ function evidence(status, enabledApps) {
 
 // A service OK can refer to the prior policy while a new scope is being applied.
 // Missing or inconsistent scope is not confirmation of the selected settings.
-export function scopeUnconfirmed({ status, policy, policyPending = false }) {
-  return policyPending === true || status?.busy === true || !policy ||
+export function scopeUnconfirmed({ status, policy, policyPending = false, policyFresh }) {
+  return policyPending === true || policyFresh === false || Boolean(status?.busy) || !policy ||
     !['bubble', 'whole'].includes(status?.mode) ||
     policy.mode !== status.mode;
 }
 
-export function verdict({ status, offline = false, policy = null, policyPending = false }) {
-  if (offline || !status) return build('unknown', [], {});
+export function verdict({ status, offline = false, forbidden = false, policy = null, policyPending = false, policyFresh }) {
+  if (offline || forbidden || !status) return build('unknown', [], {});
   const st = status.state;
-  const bubbles = (policy?.bubbles || []).filter((b) => b.enabled);
-  const enabledApps = bubbles.reduce((n, b) => n + b.apps.length, 0);
+  const bubbles = (Array.isArray(policy?.bubbles) ? policy.bubbles : []).filter((b) => b?.enabled);
+  const enabledApps = bubbles.reduce((n, b) => n + (Array.isArray(b.apps) ? b.apps.length : 0), 0);
   const rows = evidence(status, enabledApps);
-  const scopePending = scopeUnconfirmed({ status, policy, policyPending });
+  const scopePending = scopeUnconfirmed({ status, policy, policyPending, policyFresh });
   const compat = compatOf(`${status.tunnel?.alias || ''} ${status.tunnel?.description || ''}`);
   const whole = status.mode === 'whole';
-  const waitingServers = !scopePending && !whole && (Object.values(status.bubbleServers || {}).includes(false) ||
-    bubbles.some((b) => b.vpnServer && status.bubbleServers?.[b.id] !== true));
-  const unconfirmedApps = !whole && bubbles.some((bubble) =>
-    bubble.apps.some((app) => !status.rules?.coveredApps?.[bubble.id]?.includes(app.path)));
-  const enabledIds = new Set(bubbles.map((b) => b.id));
-  const observed = status.bubble?.processes;
-  const tracked = (observed || []).filter((p) => enabledIds.has(p.bubble));
-  const covered = new Set(status.bubble?.coveredProcesses || []);
-  const unconfirmedProcesses = !whole && (!Array.isArray(observed) || tracked.some((p) => !covered.has(p.pid)));
-  if ((unconfirmedApps || unconfirmedProcesses) && rows[3].state === 'ok') {
+  const coverage = coverageReport({status,policy,offline,forbidden,policyPending,policyFresh});
+  const waitingServers = !scopePending && !whole && coverage.waitingServers;
+  if (!whole && (coverage.incomplete || coverage.attention) && rows[3].state === 'ok') {
     rows[3].state = 'warn';
     rows[3].note = 'coverage';
   }
-  if (scopePending && rows[3].state === 'ok') {
+  if (scopePending && ['ok', 'warn'].includes(rows[3].state) && rows[3].note !== 'dry') {
     rows[3].state = 'warn';
     rows[3].note = 'unverified';
   }
-  const extra = { compat, failure: status.lastFailure || null, enabledApps, whole, waitingServers, scopePending };
+  const extra = { compat, failure: status.lastFailure || null, enabledApps, whole, waitingServers, scopePending, coverageTarget:coverage.target };
 
   if (st === 'BREACH') return build('breach', rows, extra);
   if (st === 'LOCKDOWN') return build('lockdown', rows, extra);

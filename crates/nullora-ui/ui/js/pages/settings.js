@@ -2,7 +2,10 @@ import { runsAtLogin, setRunAtLogin, setWindowSize, svc } from '../api.js';
 import { fx, MODES } from '../fx.js';
 import { t } from '../i18n.js';
 import { icon } from '../icons.js';
-import { copyHistory, customColor, loadPolicy, on, resetPrefs, savePolicy, setPref, setPrefs, store } from '../store.js';
+import { copyHistory, customColor, loadPolicy, on, resetPrefs, savePolicy, saveProfilePolicy, setPref, setPrefs, store, verifyProfileBaseline } from '../store.js';
+import { samePolicy } from '../policy-review.js';
+import { MAX_PROFILE_BYTES, buildProfileExport, describeProfileImport, parseProfileText, planProfileImport } from '../profile-transfer.js';
+import { showImportReview } from '../profile-import-dialog.js';
 import { dialog, el, esc, switchEl, toast } from '../ui.js';
 import { applyColors, applyPrefs, changeWindowSize, go, legalFooter, SIZES } from '../main.js';
 import { openReport } from './report.js';
@@ -16,8 +19,6 @@ const SECTIONS = ['general', 'appearance', 'motion', 'access', 'apps', 'connecti
 
 const APPEARANCE_FORMAT = 'nullora-appearance';
 const APPEARANCE_VERSION = 1;
-const PROFILE_FORMAT = 'nullora-profile';
-const PROFILE_VERSION = 1;
 const FONTS = ['inter', 'golos', 'onest', 'manrope', 'system'];
 
 function appearanceFrom(prefs) {
@@ -96,7 +97,8 @@ function appearanceTransfer() {
 }
 
 async function exportProfile() {
-  const policy = store.policy;
+  const policy = store.policy == null ? null : structuredClone(store.policy);
+  const prefs = structuredClone(store.prefs);
   const bubbles = policy?.bubbles || [];
   const body = el(`<div class="profile-choices">
     <label><input type="checkbox" name="bubbles" ${bubbles.length ? 'checked' : 'disabled'}>
@@ -128,57 +130,77 @@ async function exportProfile() {
     ],
   });
   if (!accepted) return;
-  const data = { format: PROFILE_FORMAT, version: PROFILE_VERSION };
-  const chosen = chosenBubbles();
-  if (chosen.length) data.bubbles = chosen;
-  if (settings.checked) {
-    const protection = { ...policy };
-    delete protection.bubbles;
-    data.protection = protection;
-    const { lang, level, closeToTray, notify } = store.prefs;
-    data.interface = { lang, level, closeToTray, notify };
+  try {
+    const data = buildProfileExport(policy, prefs, {
+      bubbles: chosenBubbles().length > 0,
+      bubbleIds: chosenBubbles().map(bubble => bubble.id),
+      settings: settings.checked,
+      appearance: appearance.checked,
+    });
+    if (!parseProfileText(JSON.stringify(data, null, 2)).ok) {
+      toast(t('import.invalid'), 'warn');
+      return;
+    }
+    downloadJson('Nullora-profile.json', data);
+  } catch {
+    toast(t('import.invalid'), 'warn');
   }
-  if (appearance.checked) data.appearance = appearanceFrom(store.prefs);
-  downloadJson('Nullora-profile.json', data);
 }
 
-async function importProfile(data) {
-  if (data.version !== PROFILE_VERSION) throw new Error(t('set.profileInvalid'));
-  const look = Object.hasOwn(data, 'appearance') ? appearanceFromFile(data.appearance) : null;
-  const hasBubbles = Object.hasOwn(data, 'bubbles');
-  const hasSettings = Object.hasOwn(data, 'protection');
-  const prefs = data.interface;
-  if (Object.hasOwn(data, 'interface')
-    && (!prefs || !['ru', 'en'].includes(prefs.lang) || !Object.hasOwn(LEVELS, prefs.level)
-      || typeof prefs.closeToTray !== 'boolean' || typeof prefs.notify !== 'boolean')) {
-    throw new Error(t('set.profileInvalid'));
-  }
-  if (hasBubbles || hasSettings) {
-    const current = store.policy;
-    if (!current) throw new Error(t('err.offline'));
-    if (hasBubbles && (!Array.isArray(data.bubbles) || data.bubbles.some((bubble) => !bubble || typeof bubble.id !== 'string'))) {
-      throw new Error(t('set.profileInvalid'));
-    }
-    if (hasSettings && (!data.protection || Array.isArray(data.protection) || typeof data.protection !== 'object')) {
-      throw new Error(t('set.profileInvalid'));
-    }
-    const merged = new Map(current.bubbles.map((bubble) => [bubble.id, bubble]));
-    for (const bubble of data.bubbles || []) merged.set(bubble.id, bubble);
-    const next = { ...current, ...data.protection, bubbles: [...merged.values()] };
-    if (!(await savePolicy(next))) return;
-  } else if (!look && !prefs) {
-    throw new Error(t('set.profileInvalid'));
-  }
-  if (prefs) {
-    const { lang, level, closeToTray, notify } = prefs;
-    setPrefs({ lang, level, closeToTray, notify });
-    if (!look) applyPrefs();
-  }
-  if (look) {
-    applyAppearance(look);
-    toast(t('set.lookImported'), 'ok');
-  }
+// File contents stay in memory and filenames/paths never appear in the review
+// or error messages. Only one source can be selected at a time.
+async function readProfileSource() {
+  const body = el(`<div class="profile-import-source">
+    <button class="btn profile-import-file" type="button" data-profile-file>${esc(t('import.sourceFile'))}</button>
+    <input type="file" accept=".json,application/json" hidden>
+    <p class="profile-import-file-state" role="status"></p>
+    <label class="profile-import-paste">${esc(t('import.sourcePaste'))}
+      <textarea class="field" rows="8" spellcheck="false"></textarea>
+    </label>
+    <p class="profile-import-source-error" role="status"></p>
+  </div>`);
+  const fileInput = body.querySelector('input');
+  const area = body.querySelector('textarea');
+  const fileState = body.querySelector('.profile-import-file-state');
+  const error = body.querySelector('.profile-import-source-error');
+  body.querySelector('[data-profile-file]').addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => {
+    error.textContent = '';
+    if (fileInput.files[0]) area.value = '';
+    fileState.textContent = fileInput.files[0] ? t('import.fileSelected') : '';
+    if (fileInput.files[0]?.size > MAX_PROFILE_BYTES) error.textContent = t('import.tooLarge');
+  });
+  area.addEventListener('input', () => {
+    fileInput.value = '';
+    fileState.textContent = '';
+    error.textContent = '';
+  });
+  const selected = await dialog({
+    title: t('import.sourceTitle'),
+    lead: t('import.sourceLead'),
+    body,
+    wide: true,
+    actions: [
+      { label: t('home.recovery.cancel'), value: false },
+      { label: t('import.preview'), value: true, kind: 'solid', validate: () => {
+        const file = fileInput.files[0];
+        if (!file && !area.value.trim()) {
+          error.textContent = t('import.invalid');
+          return false;
+        }
+        if (file?.size > MAX_PROFILE_BYTES || area.value.length > MAX_PROFILE_BYTES ||
+            new TextEncoder().encode(area.value).length > MAX_PROFILE_BYTES) {
+          error.textContent = t('import.tooLarge');
+          return false;
+        }
+        return true;
+      } },
+    ],
+  });
+  if (!selected) return null;
+  return fileInput.files[0] ? await fileInput.files[0].text() : area.value;
 }
+
 const ICONS = { general: 'settings', appearance: 'type', motion: 'spark', access: 'info', apps: 'bubble', connection: 'globe', security: 'lock', service: 'shield', notify: 'help', privacy: 'unlock', logging: 'history', diag: 'check', emergency: 'warn', backup: 'copy', reset: 'trash' };
 const PRESET_KEYS = {
   connection: ['speed', 'ownVds', 'checkTargets', 'privateAddr', 'ipv6'],
@@ -272,6 +294,7 @@ export function mount(root, { section } = {}) {
   let pickerLang = '';
   let disposed = false;
   let searchTimer = 0;
+  let importing = false;
   root.innerHTML = `<div class="page-inner settings">
     <header class="page-head"><div><h1>${esc(t('nav.settings'))}</h1></div>
       <div class="actions"><div class="search set-search">${icon('search')}<input type="search" placeholder="${esc(t('set.search'))}" aria-label="${esc(t('set.search'))}"></div></div></header>
@@ -534,7 +557,7 @@ export function mount(root, { section } = {}) {
     out.backup = [
       row(t('set.profileExport'), t('set.profileExportDesc'), control('btn', { label: t('set.profileExport'), icon: 'copy', on: exportProfile }), { keys: 'profile export backup профиль экспорт' }),
       row(t('set.export'), t('set.exportDesc'), control('btn', { label: t('set.copy'), icon: 'copy', on: () => store.policy && copy(JSON.stringify(store.policy, null, 2)) }), { keys: 'export json backup' }),
-      row(t('set.import'), t('set.importDesc'), control('btn', { label: t('set.importDo'), on: importPolicy }), { lvl: 1, keys: 'import json' }),
+      row(t('import.sourceTitle'), t('import.sourceLead'), control('btn', { label: t('import.sourceTitle'), on: importPolicy }), { keys: 'import json profile settings' }),
     ];
     out.reset = [
       row(t('set.resetLook'), t('set.reset.look'), control('btn', { label: t('set.resetDo'), on: async () => { resetPrefs(); applyPrefs(); } }), { keys: 'reset appearance' }),
@@ -553,16 +576,97 @@ export function mount(root, { section } = {}) {
   }
 
   async function importPolicy() {
-    const area = el('<textarea class="field" rows="10" spellcheck="false" style="width:100%;height:auto;padding:10px;margin-top:12px;user-select:text"></textarea>');
-    const ok = await dialog({ title: t('set.import'), lead: t('set.importHint'), body: area, wide: true, actions: [{ label: t('ob.back'), value: false }, { label: t('set.importDo'), value: true, kind: 'solid' }] });
-    if (!ok) return;
+    if (importing || disposed) return;
+    importing = true;
+    let attempted = false;
     try {
-      if (area.value.length > 256 * 1024) throw new Error('too large');
-      const data = JSON.parse(area.value);
-      if (data?.format === PROFILE_FORMAT) await importProfile(data);
-      else await savePolicy(data);
-    } catch (e) {
-      toast(t('set.importBad', { why: String(e.message || e).slice(0, 120) }), 'alarm');
+      const source = await readProfileSource();
+      if (source === null || disposed) return;
+      const parsed = parseProfileText(source);
+      if (!parsed.ok) {
+        toast(t(parsed.code === 'SIZE' ? 'import.tooLarge' : 'import.invalid'), 'warn');
+        return;
+      }
+      const profile = parsed.profile;
+      // Build the preview against the most recent policy we can observe.
+      // Pure interface/appearance imports do not need a service connection.
+      if ((profile.kind === 'legacy' || profile.bubbles || profile.protection) &&
+          !store.offline && !store.forbidden && !store.policyPending && !store.status?.busy) {
+        await loadPolicy();
+      }
+      if (disposed) return;
+      const baselinePolicy = store.policyFresh && !store.offline && !store.forbidden &&
+        !store.policyPending && !store.status?.busy && store.policy ? structuredClone(store.policy) : null;
+      const baselinePrefs = structuredClone(store.prefs);
+      const baselinePipe = store.pipe;
+      const selection = await showImportReview(describeProfileImport(profile, baselinePolicy));
+      if (!selection || disposed) return;
+
+      const planned = planProfileImport(profile, baselinePolicy, selection);
+      if (!planned.ok) {
+        toast(t(planned.code === 'OFFLINE' ? 'import.offline' :
+          planned.code === 'SIZE' ? 'import.tooLarge' :
+          planned.code === 'SELECTION' ? 'import.noChanges' : 'import.invalid'), 'warn');
+        return;
+      }
+      const plan = planned.plan;
+      const stillCurrent = () => !disposed && Object.keys(plan.prefsPatch).every(key =>
+        Object.hasOwn(baselinePrefs, key) === Object.hasOwn(store.prefs, key) &&
+        Object.is(baselinePrefs[key], store.prefs[key])) && (!plan.requiresPolicy || baselinePipe === store.pipe);
+      if (!stillCurrent()) {
+        toast(t('import.stale'), 'warn');
+        return;
+      }
+      const hasPrefs = Object.entries(plan.prefsPatch).some(([key, value]) => store.prefs[key] !== value);
+      if (plan.requiresPolicy) {
+        if (!samePolicy(baselinePolicy, store.policy)) {
+          toast(t('import.stale'), 'warn');
+          return;
+        }
+        attempted = Boolean(plan.nextPolicy);
+        const result = plan.nextPolicy
+          ? await saveProfilePolicy(plan.nextPolicy, { baseline: baselinePolicy, isCurrent: stillCurrent })
+          : await verifyProfileBaseline(baselinePolicy, stillCurrent);
+        if (result !== 'applied') {
+          const key = ({ stale: 'import.stale', busy: 'import.busy', offline: 'import.offline',
+            pending: 'import.pending' })[result] || 'import.notApplied';
+          toast(t(key) + (hasPrefs ? ' ' + t('import.prefsNotApplied') : ''), 'warn');
+          return;
+        }
+        // No local preferences are applied if the backend outcome became
+        // unknown or the reviewed settings changed during an async transition.
+        if (!stillCurrent() || store.offline || store.forbidden || store.policyPending || store.status?.busy ||
+            !samePolicy(plan.nextPolicy || baselinePolicy, store.policy) ||
+            (plan.nextPolicy && !store.policyFresh)) {
+          toast(t('import.notApplied') + (hasPrefs ? ' ' + t('import.prefsNotApplied') : ''), 'warn');
+          return;
+        }
+      }
+      if (!stillCurrent()) {
+        toast(t('import.stale'), 'warn');
+        return;
+      }
+      if (!plan.nextPolicy && !hasPrefs) {
+        toast(t('import.noChanges'));
+        return;
+      }
+      if (hasPrefs) {
+        attempted = true;
+        try {
+          // A single localStorage update after an accepted, settled policy.
+          setPrefs(plan.prefsPatch);
+        } catch {
+          toast(t('import.prefsNotApplied'), 'warn');
+          return;
+        }
+        applyPrefs();
+      }
+      toast(t('import.success'), 'ok');
+    } catch {
+      // Parser, file, and IPC errors may contain private content. Never echo it.
+      toast(t(attempted ? 'import.notApplied' : 'import.invalid'), 'warn');
+    } finally {
+      importing = false;
     }
   }
 

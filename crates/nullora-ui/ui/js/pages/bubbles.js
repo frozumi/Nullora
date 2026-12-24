@@ -4,7 +4,8 @@ import { processes, programs, t } from '../i18n.js';
 import { appIcon, icon } from '../icons.js';
 import { Stage } from '../stage.js';
 import { ruleEvidence, scopeUnconfirmed, verdict } from '../verdict.js';
-import { bubbleProcesses, knownPath, on, savePolicy, store } from '../store.js';
+import { exactCoverageContext, exactPathEvidence, resolveCoverageTarget, runtimeCoverage } from '../coverage-evidence.js';
+import { knownPath as lookupKnownPath, on, savePolicy, store } from '../store.js';
 import { animateSwitch, dialog, el, esc, keepFocus, menu, switchEl, toast } from '../ui.js';
 import { openPicker } from './picker.js';
 import { legalFooter } from '../main.js';
@@ -100,15 +101,17 @@ async function chooseServer(bubble) {
 
 function commonCoverage(bubble) {
   const status = store.offline ? null : store.status;
-  if (!status || status.lastFailure || status.canary?.leaked) return ['unknown', 'bubbles.coverageUnknown'];
+  if (!status || store.forbidden || status.lastFailure || status.canary?.leaked) return ['unknown', 'bubbles.coverageUnknown'];
   if (status.dryRun) return ['unknown', 'bubbles.coverageTest'];
   if (status.rules?.set === 'off') return ['off', 'bubbles.coverageOff'];
   if (scopeUnconfirmed({ ...store, status })) return ['unknown', 'bubbles.coverageUnknown'];
   if (status.mode !== 'whole' && !bubble.enabled) return ['off', 'bubbles.coverageDisabled'];
   if (ruleEvidence(status).state !== 'ok') return ['unknown', 'bubbles.coverageUnknown'];
   if (status.mode === 'whole') return status.rules?.filters ? ['on', 'bubbles.coverageWhole'] : ['unknown', 'bubbles.coverageUnknown'];
-  if (status.bubbleServers?.[bubble.id] === false && status.rules?.set === 'normal') {
-    return ['unknown', 'bubbles.vpnWaiting'];
+  if (status.state === 'OK' && !exactCoverageContext(store)) return ['unknown', 'bubbles.coverageUnknown'];
+  if (status.rules?.set === 'normal') {
+    if (status.bubbleServers?.[bubble.id] === false) return ['unknown', 'bubbles.vpnWaiting'];
+    if (bubble.vpnServer && status.bubbleServers?.[bubble.id] !== true) return ['unknown', 'bubbles.coverageUnknown'];
   }
   return null;
 }
@@ -122,14 +125,20 @@ function confirmedCoverage(confirmed) {
 
 function coverage(bubble, app) {
   const status = store.offline ? null : store.status;
-  if (status?.mode !== 'whole' && bubble.enabled && status?.rules?.reservedApps?.[bubble.id]?.includes(app.path)) {
-    return ['unknown', 'bubbles.coverageReserved'];
-  }
+  const exact = exactPathEvidence(status?.rules,bubble.id,app.path);
+  if (bubble.enabled && exactCoverageContext(store) && exact==='reserved') return ['unknown','bubbles.coverageReserved'];
   const general = commonCoverage(bubble);
   if (general) return general;
-  const covered = store.status.rules?.coveredApps;
-  if (!covered) return ['unknown', 'bubbles.coverageUnknown'];
-  return confirmedCoverage(Object.hasOwn(covered, bubble.id) && covered[bubble.id].includes(app.path));
+  if (exact==='unknown' || exact==='reserved') return ['unknown','bubbles.coverageUnknown'];
+  return confirmedCoverage(exact==='covered');
+}
+
+function knownPath(path) {
+  const processes=store.status?.bubble?.processes ?? [];
+  const paths=store.status?.rules?.paths ?? [];
+  if (!Array.isArray(processes) || !processes.every(p=>p && (p.path==null || typeof p.path==='string'))
+    || !Array.isArray(paths) || !paths.every(p=>typeof p==='string')) return /[\\/]/.test(path) ? path : null;
+  return lookupKnownPath(path);
 }
 
 function sharedApp(bubble, app) {
@@ -146,11 +155,12 @@ function sharedApp(bubble, app) {
 function processDetails(bubble, running, expanded) {
   const general = commonCoverage(bubble);
   const covered = store.status?.bubble?.coveredProcesses;
-  const confirmed = new Set(covered || []);
+  const hasRuntimeEvidence = runtimeCoverage(store.status,new Set([bubble.id])) !== null;
+  const confirmed = new Set(hasRuntimeEvidence ? covered : []);
   let pending = 0;
   const groups = new Map();
   for (const process of running) {
-    const [tone, label] = general || (Array.isArray(covered)
+    const [tone, label] = general || (hasRuntimeEvidence
       ? confirmedCoverage(confirmed.has(process.pid)) : ['unknown', 'bubbles.coverageUnknown']);
     if (!general && label === 'bubbles.coveragePending') pending++;
     const key = `${process.name.toLowerCase()}\0${label}`;
@@ -163,6 +173,7 @@ function processDetails(bubble, running, expanded) {
   const details = el(`<details class="bubble-processes" ${expanded.has(bubble.id) ? 'open' : ''}>
     <summary><span>${esc(t('bubbles.processList', { count: running.length }))}</span>${pending ? `<span class="process-warning">${icon('warn')}${esc(t('bubbles.processAttention', { count: pending }))}</span>` : ''}</summary>
     <ul>${rows.join('')}</ul></details>`);
+  details.querySelector('summary').dataset.focusKey = 'coverage-process';
   details.addEventListener('toggle', () => {
     if (!details.isConnected) return;
     if (details.open) expanded.add(bubble.id);
@@ -172,7 +183,8 @@ function processDetails(bubble, running, expanded) {
 }
 
 function cardFor(b, expanded, changed) {
-  const procs = bubbleProcesses(b.id);
+  const observed = store.status?.bubble?.processes;
+  const procs = Array.isArray(observed) ? observed.filter(p=>p?.bubble===b.id && typeof p.name==='string' && Number.isSafeInteger(p.pid)) : [];
   const learned = store.status?.rules?.learned?.[b.id] || 0;
   const card = el(`<article class="bubble-card ${b.enabled ? '' : 'off'}">
     <div class="top"><div class="orb"></div>
@@ -193,13 +205,17 @@ function cardFor(b, expanded, changed) {
   }
   if (!b.apps.length) apps.append(el(`<p class="learn-note">${esc(t('bubbles.empty'))}</p>`));
   for (const a of b.apps) {
-    const path = knownPath(a.path);
+    const path = /[\\/]/.test(a.path) ? a.path : knownPath(a.path);
     const [tone, label] = coverage(b, a);
     const shared = sharedApp(b, a) ? `<span class="app-share-note">${esc(t('bubbles.sharedPath'))}</span>` : '';
-    const row = el(`<div class="app-row"><span class="text"><div class="name">${esc(a.name)}</div><div class="path" title="${esc(path || a.path)}">${esc(path || a.path)}</div>${shared}</span>
+    const row = el(`<div class="app-row"><span class="text"><div class="name">${esc(a.name)}</div><div class="path" title="${esc(a.path)}">${esc(a.path)}</div>${shared}</span>
       <span class="app-coverage ${tone}">${esc(t(label))}</span>
       <button class="icon-btn" aria-label="${esc(t('bubbles.remove'))}" title="${esc(t('bubbles.remove'))}">${icon('trash')}</button></div>`);
     row.prepend(appIcon(a.name, path));
+    row.dataset.focusKey = 'coverage-app:' + a.path;
+    row.tabIndex = -1;
+    row.setAttribute('role','group');
+    row.setAttribute('aria-label',`${a.name}: ${t(label)}`);
     const remove = row.querySelector('button');
     remove.dataset.focusKey = 'remove:' + a.path;
     remove.addEventListener('click', () =>
@@ -230,7 +246,7 @@ function cardFor(b, expanded, changed) {
   if (!available()) card.querySelectorAll('button').forEach((button) => { button.disabled = true; });
   const orb = new Stage(card.querySelector('.orb'), { variant: 'mini' });
   orbs.push(orb);
-  const global = verdict({ status: store.status, offline: store.offline, policy: store.policy, policyPending: store.policyPending });
+  const global = verdict(store);
   orb.set({ id: b.enabled ? global.id : 'released' });
   return card;
 }
@@ -278,11 +294,11 @@ function presetTile(p) {
   return tile;
 }
 
-export function mount(root) {
+export function mount(root, params = {}) {
   root.innerHTML = `<div class="page-inner">
     <header class="page-head"><div><h1>${esc(t('nav.bubbles'))}</h1><p>${esc(t('bubbles.lead'))}</p></div>
       <div class="actions"><button class="btn solid" data-act="create">${icon('plus')}${esc(t('bubbles.create'))}</button></div></header>
-    <section class="group"><h2>${esc(t('bubbles.yours'))}</h2><div class="bubbles"></div></section>
+    <section class="group"><h2>${esc(t('bubbles.yours'))}</h2><p class="coverage-target-note hint" role="status" tabindex="-1" hidden></p><div class="bubbles"></div></section>
     <section class="group"><h2>${esc(t('bubbles.ready'))}</h2><p class="hint">${esc(t('bubbles.readyHint'))}</p><div class="ready"></div>
       <p class="hint" style="margin-top:14px">${esc(t('bubbles.webNote'))}</p></section>
     <div class="page-footer"></div></div>`;
@@ -292,13 +308,49 @@ export function mount(root) {
   let disposed = false;
   let enabled = new Map();
   const expanded = new Set();
+  const requested = params.coverageTarget || null;
+  const notice = root.querySelector('.coverage-target-note');
+  let initialFocus = Boolean(requested);
+  let marked = null;
+  let targetExpired = false;
+  function highlight(box) {
+    const target = targetExpired ? null : resolveCoverageTarget(store,requested);
+    const card = target && [...box.children].find(c=>c.dataset.focusKey===target.bubbleId);
+    const key = target?.kind==='app' ? 'coverage-app:'+target.appPath
+      : target?.kind==='process' ? 'coverage-process' : 'vpn';
+    const node = card && [...card.querySelectorAll('[data-focus-key]')].find(el=>el.dataset.focusKey===key);
+    marked = node || null;
+    if (requested && !marked) targetExpired = true;
+    if (marked) {
+      marked.setAttribute('data-coverage-focus','');
+      if (target.kind==='process') { marked.parentElement.open=true; expanded.add(target.bubbleId); }
+    }
+    notice.hidden = !requested || Boolean(marked);
+    notice.textContent = notice.hidden ? '' : t('coverage.targetGone');
+  }
+  function focusRequested() {
+    // main.go restores page scroll and focuses its root after mount. Defer our
+    // one explicit target focus until that is done, without re-scrolling polls.
+    if (!initialFocus) return;
+    initialFocus = false;
+    queueMicrotask(() => {
+      if (disposed || root.dataset.page!=='bubbles') return;
+      if (!resolveCoverageTarget(store,requested) && marked) {
+        marked.removeAttribute('data-coverage-focus'); marked=null; targetExpired=true;
+        notice.hidden=false; notice.textContent=t('coverage.targetGone');
+      }
+      const target = marked?.isConnected ? marked : notice;
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:'nearest',inline:'nearest',behavior:'auto'});
+    });
+  }
   const render = () => {
     if (disposed || root.dataset.page !== 'bubbles') return;
     const list = store.policy?.bubbles || [];
     const status = store.status;
     const rules = status?.rules;
-    const coverageState = [store.offline, store.policyPending, Boolean(store.policy), store.policy?.mode, status?.busy, status?.dryRun, status?.mode, status?.canary?.leaked, Boolean(status?.lastFailure), rules?.set, rules?.filters, rules?.verified, rules?.coveredApps, rules?.reservedApps, status?.bubbleServers];
-    const running = (status?.bubble?.processes || []).map((p) => [p.bubble, p.pid, p.name, p.path]);
+    const coverageState = [store.offline, store.forbidden, store.policyFresh, store.policyPending, Boolean(store.policy), store.policy?.mode, status?.busy, status?.dryRun, status?.mode, status?.canary?.leaked, Boolean(status?.lastFailure), rules?.set, rules?.filters, rules?.verified, rules?.coveredApps, rules?.reservedApps, status?.bubbleServers, exactCoverageContext(store)];
+    const running = Array.isArray(status?.bubble?.processes) ? status.bubble.processes.map(p=>[p?.bubble,p?.pid,p?.name,p?.path]) : null;
     const next = JSON.stringify([list, running, status?.bubble?.coveredProcesses, rules?.learned, status?.state, coverageState, [...found]]);
     if (next === sig) return;
     sig = next;
@@ -306,10 +358,18 @@ export function mount(root) {
     orbs.forEach((orb) => orb.destroy());
     orbs = [];
     const box = root.querySelector('.bubbles');
+    const focusedMark = marked && document.activeElement===marked;
+    const priorFocusKey = focusedMark && marked.dataset.focusKey;
     keepFocus(box, () => box.replaceChildren(...list.map((bubble) => {
       const previous = enabled.get(bubble.id);
       return cardFor(bubble, expanded, previous !== undefined && previous !== bubble.enabled);
     })));
+    highlight(box);
+    if (focusedMark && !marked && document.activeElement?.dataset.focusKey !== priorFocusKey) {
+      notice.focus({preventScroll:true});
+      notice.scrollIntoView({block:'nearest',inline:'nearest',behavior:'auto'});
+    }
+    focusRequested();
     enabled = new Map(list.map((bubble) => [bubble.id, bubble.enabled]));
     const ready = root.querySelector('.ready');
     ready.replaceChildren(

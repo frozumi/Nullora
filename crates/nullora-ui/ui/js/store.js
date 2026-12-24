@@ -27,6 +27,7 @@ function loadPrefs() {
 export const store = {
   status: null,
   policy: null,
+  policyFresh: false,
   policyPending: false,
   pipe: null,
   offline: false,
@@ -113,6 +114,12 @@ let savingPolicy = false;
 let reloadPolicy = false;
 let policyPipe = null;
 
+function markPolicyStale() {
+  if (!store.policyFresh) return;
+  store.policyFresh = false;
+  emit('policy');
+}
+
 const denied = error => String(error).includes('access denied:');
 const startStatus = () => ({ epoch: ++statusEpoch, connection: connectionEpoch, serial: ++requestSerial });
 const currentStatus = stamp => stamp.epoch === statusEpoch && stamp.connection === connectionEpoch
@@ -136,10 +143,12 @@ function connectionFailed(error, serial) {
     policyPipe = null;
     store.status = null;
     store.policy = null;
+    store.policyFresh = false;
     store.policyPending = false;
     resetLog();
     emit('policy');
   }
+  markPolicyStale();
   if (changed) emit('status');
 }
 
@@ -156,6 +165,7 @@ function acceptStatus(reply, stamp) {
     reloadPolicy = true;
     policyPipe = null;
     store.policy = null;
+    store.policyFresh = false;
     store.policyPending = false;
     resetLog(reply.data.logClearedAt ?? 0);
     policyChanged = true;
@@ -223,10 +233,12 @@ export async function loadPolicy() {
     const reply = await withTimeout(svc({ cmd: 'policyGet' }), STATUS_TIMEOUT_MS);
     if (!current()) return store.policy;
     if (differentPipe(reply) || !policyData(reply?.data)) {
+      markPolicyStale();
       reloadPolicy = true;
       return store.policy;
     }
     store.policy = reply.data;
+    store.policyFresh = !store.offline && samePolicy(reply.data, reply.data);
     policyPipe = reply.pipe ?? store.pipe ?? policyPipe;
     reloadPolicy = false;
     emit('policy');
@@ -235,7 +247,10 @@ export async function loadPolicy() {
       // A routine failed read does not destroy the last confirmed settings.
       // An authoritative access denial clears all protected state.
       if (denied(error)) connectionFailed(error, serial);
-      else reloadPolicy = true;
+      else {
+        markPolicyStale();
+        reloadPolicy = true;
+      }
     }
   }
   return store.policy;
@@ -302,13 +317,84 @@ export async function copyHistory(entries, button) {
   }
 }
 
-export async function savePolicy(next, { quiet = false, confirmed = false } = {}) {
-  if (savingPolicy || store.policyPending) {
-    toast(t('err.busy'), 'alarm');
+// Import observes policy freshness before write and requires authoritative
+// reconciliation afterwards. This is not a CAS: the service still owns its
+// confirmation gate and the protocol has no atomic compare-and-set revision.
+function profileGuardState(baseline, isCurrent) {
+  if (store.offline || store.forbidden) return 'offline';
+  if (store.policyPending || store.status?.busy) return 'busy';
+  return samePolicy(baseline, store.policy) && isCurrent() ? 'applied' : 'stale';
+}
+
+async function readProfileBaseline(baseline, isCurrent, connection) {
+  const prior = profileGuardState(baseline, isCurrent);
+  if (prior !== 'applied') return prior;
+  const pipe = policyPipe ?? store.pipe;
+  const serial = ++requestSerial;
+  try {
+    const fresh = await withTimeout(svc({ cmd: 'policyGet' }), STATUS_TIMEOUT_MS);
+    if (connection !== connectionEpoch || differentPipe(fresh) ||
+        (pipe != null && fresh?.pipe !== pipe)) return 'stale';
+    const current = profileGuardState(baseline, isCurrent);
+    if (current !== 'applied') return current;
+    if (!samePolicy(fresh?.data, fresh?.data)) return 'unknown';
+    return samePolicy(baseline, fresh.data) ? 'applied' : 'stale';
+  } catch (error) {
+    if (connection === connectionEpoch && denied(error)) connectionFailed(error, serial);
+    return 'unknown';
+  }
+}
+
+// Selected policy categories can be a no-op (e.g. Keep existing duplicates).
+// Still verify the baseline before allowing any accompanying local preferences.
+export async function verifyProfileBaseline(baseline, isCurrent) {
+  if (savingPolicy || store.policyPending || store.status?.busy) return 'busy';
+  savingPolicy = true;
+  policyEpoch++;
+  try {
+    const result = await readProfileBaseline(baseline, isCurrent, connectionEpoch);
+    if (result !== 'applied') {
+      markPolicyStale();
+      reloadPolicy = true;
+    }
+    return result;
+  } finally {
+    savingPolicy = false;
+  }
+}
+
+export async function saveProfilePolicy(next, { baseline, isCurrent }) {
+  const guard = { baseline: structuredClone(baseline), isCurrent, outcome: 'notApplied' };
+  const draft = structuredClone(next);
+  const accepted = await savePolicy(draft, { quiet: true, profileImport: guard });
+  if (guard.outcome !== 'notApplied') return guard.outcome;
+  if (!accepted) return guard.acknowledged ? 'unknown' : 'notApplied';
+  // A staged candidate can be returned by savePolicy even if a subsequent
+  // refresh rolls it back. Only a fresh, exact authoritative snapshot counts.
+  if (savingPolicy || store.policyPending || store.status?.busy) return 'pending';
+  if (store.offline || store.forbidden || !store.policyFresh ||
+      !samePolicy(draft, store.policy)) return 'unknown';
+  return isCurrent() ? 'applied' : 'unknown';
+}
+
+export async function savePolicy(next, { quiet = false, confirmed = false, profileImport = null } = {}) {
+  const notice = (message, kind) => { if (!profileImport) toast(message, kind); };
+  const outcome = value => { if (profileImport) profileImport.outcome = value; };
+  const importError = error => {
+    if (!profileImport || profileImport.outcome !== 'notApplied') return;
+    const message = String(error?.message ?? error);
+    if (message.startsWith('busy:')) outcome('busy');
+    else if (!message.startsWith('invalid policy:') && !message.startsWith('notNow:') &&
+        !message.includes('access denied:') && !message.includes('close-confirmation-required')) outcome('unknown');
+  };
+  if (savingPolicy || store.policyPending || (profileImport && store.status?.busy)) {
+    outcome('busy');
+    notice(t('err.busy'), 'alarm');
     return false;
   }
   if (store.offline || store.forbidden || !policyData(next)) {
-    toast(t(store.forbidden ? 'security.accessText' : 'err.offline'), 'alarm');
+    outcome('offline');
+    notice(t(store.forbidden ? 'security.accessText' : 'err.offline'), 'alarm');
     return false;
   }
 
@@ -316,11 +402,15 @@ export async function savePolicy(next, { quiet = false, confirmed = false } = {}
   next = structuredClone(next);
   savingPolicy = true;
   policyEpoch++;
+  reloadPolicy = true;
+  markPolicyStale();
   const connection = connectionEpoch;
   const unchangedConnection = () => connection === connectionEpoch && !store.offline && !store.forbidden;
   let reloadAfter = false;
   let applied = false;
   let stamp;
+  const importCurrent = () => !profileImport ||
+    profileGuardState(profileImport.baseline, profileImport.isCurrent) === 'applied';
   try {
     const enableClosing = next.bubbleAction === 'kill' && baseline?.bubbleAction !== 'kill';
     if (enableClosing) {
@@ -334,8 +424,18 @@ export async function savePolicy(next, { quiet = false, confirmed = false } = {}
       });
       if (!accepted) return false;
     }
+    if (profileImport) {
+      const preflight = await readProfileBaseline(profileImport.baseline, profileImport.isCurrent, connection);
+      if (preflight !== 'applied') {
+        outcome(preflight);
+        return false;
+      }
+    }
     const send = async (confirm) => {
-      if (!unchangedConnection()) throw new Error('policy session changed');
+      if (!unchangedConnection() || !importCurrent()) {
+        outcome('stale');
+        throw new Error('policy session changed');
+      }
       stamp = startStatus();
       try {
         return await svc({
@@ -348,20 +448,22 @@ export async function savePolicy(next, { quiet = false, confirmed = false } = {}
     };
     let reply;
     try {
-      reply = await send(confirmed);
+      reply = await send(profileImport ? false : confirmed);
     } catch (e) {
       const wholePc = String(e).includes('whole PC protection needs confirmation');
       if (!wholePc && !String(e).includes('weakens protection')) {
         reloadAfter = String(e).includes('bubble:close-confirmation-required') || String(e).includes('policy session changed');
-        toast(explain(e), 'alarm');
+        importError(e);
+        notice(explain(e), 'alarm');
         return false;
       }
       // The service itself refused the unconfirmed mutation. Show a review of
       // exactly this immutable draft; never infer or grant confirmation here.
-      const currentBaseline = () => unchangedConnection() && samePolicy(baseline, store.policy);
+      const currentBaseline = () => unchangedConnection() && samePolicy(baseline, store.policy) && importCurrent();
       const stale = () => {
         reloadAfter = true;
-        toast(t('review.stale'), 'warn');
+        outcome('stale');
+        notice(t('review.stale'), 'warn');
         return false;
       };
       if (!currentBaseline()) return stale();
@@ -383,7 +485,8 @@ export async function savePolicy(next, { quiet = false, confirmed = false } = {}
       const serial = ++requestSerial;
       try {
         const fresh = await withTimeout(svc({ cmd: 'policyGet' }), STATUS_TIMEOUT_MS);
-        if (!currentBaseline() || differentPipe(fresh) || !samePolicy(baseline, fresh?.data)) return stale();
+        if (!currentBaseline() || differentPipe(fresh) || !samePolicy(baseline, fresh?.data) ||
+            (profileImport && (policyPipe ?? store.pipe) != null && fresh?.pipe !== (policyPipe ?? store.pipe))) return stale();
       } catch (error) {
         if (unchangedConnection() && denied(error)) connectionFailed(error, serial);
         return stale();
@@ -391,16 +494,21 @@ export async function savePolicy(next, { quiet = false, confirmed = false } = {}
       try {
         reply = await send(true);
       } catch (e2) {
-        toast(explain(e2), 'alarm');
+        importError(e2);
+        notice(explain(e2), 'alarm');
         return false;
       }
     }
     if (!unchangedConnection() || differentPipe(reply) || (reply?.data !== true && !policyData(reply?.data))) {
+      outcome('unknown');
       if (unchangedConnection()) reloadAfter = true;
       return false;
     }
 
+    if (profileImport) profileImport.acknowledged = true;
     store.policyPending = Boolean(reply.data.busy);
+    if (store.policyPending) outcome('pending');
+    store.policyFresh = false;
     store.policy = next;
     policyPipe = reply.pipe ?? store.pipe ?? policyPipe;
     policyEpoch++;
@@ -409,7 +517,7 @@ export async function savePolicy(next, { quiet = false, confirmed = false } = {}
     statusEpoch++;
     reloadPolicy = !store.policyPending;
     emit('policy');
-    if (!quiet) toast(t(store.policyPending ? 'set.scopeApplying' : 'bubbles.saved'), 'ok');
+    if (!quiet) notice(t(store.policyPending ? 'set.scopeApplying' : 'bubbles.saved'), 'ok');
     applied = true;
   } finally {
     savingPolicy = false;

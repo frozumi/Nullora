@@ -1,3 +1,15 @@
+# Проверки локального кандидата 1.7.0 / Local candidate 1.7.0 checks
+
+24 декабря 2026 г. / December 24, 2026. Base source candidate `85cfc9418533ede150d4503fc64c69b63d0315f2` (1.6.0; its hosted CI was green, not native live acceptance).
+
+- Final independent Node: 122/122 UI; 6/6 setup; rustfmt and Git whitespace checks passed. All ten workspace packages and corresponding lockfile/config/preview versions agree on 1.7.0. Exact pure parser/plan 8 groups, exact store 25 Node cases, coverage/diagnostic/verdict/report/i18n scoped regression 35/35 before final all-tests rerun.
+- Real local isolated browser fixture: settings profile source/export 5/5 paths; independent actual Import→preview→apply and Home→target integration 16/16 (including Cancel, individual/all collision semantics, default Keep, explicit legacy confirmation, fresh/stale/denied/pending/rollback, hold cancellation with no confirmed request, verified exact app focus, stale target and no writes). These are synthetic browser/backend responses, not installed app IPC.
+- Designer review geometry 15 states across 380×320 / RU 130%, 420×640 / EN 130%, desktop normal; initial compact blocker fixed and final compact 5/5, other viewport 10/10. Independent visual review confirmed safe default Apply disabled/Cancel focus, conflict text wraps, no horizontal overflow. Coverage 3/3 synthetic functional scenarios and final compact rerun passed, including stronger actual text geometry, no Home scroll/caption overlap and critical dock controls visible. Independent coverage 2/2.
+- Import envelope bound 512 KiB, raw/merged policy bound 256 KiB measured in bytes; near-cap roundtrip tested, no silent defaulting of incomplete raw backup. Old omitted boolean defaults normalized; explicit false preserved. Fresh pre/post authoritative mock read required before applying preferences; no automatic retry or atomic backend CAS guarantee. Exact coverage only from current, coherent, explicit evidence; contradictory/absent maps suppress target and stale positive.
+- No live native application, real profile, process scan, settings writes, VPN/WFP or network probes used. No local release build of 1.7 performed; hosted CI pending at source-candidate preparation. Previous 1.6/1.5 evidence below pertains to those exact versions only.
+
+---
+
 # Проверки локального кандидата 1.6.0 / Local candidate 1.6.0 checks
 
 24 декабря 2026 г. / December 24, 2026. Base source candidate `e82f0f1549806adc8ebc9cda3f5eef0a2b49c19b` (1.5.0). The previous candidate's successful GitHub CI does not establish this version's acceptance.
