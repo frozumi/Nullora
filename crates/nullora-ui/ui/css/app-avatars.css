@@ -1,0 +1,60 @@
+/* Bubble-only original SVG monograms. Shape is decorative, never coverage. */
+.bubble-card .app-row .bubble-app-avatar {
+  display: block;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  color: var(--ink);
+}
+
+.bubble-app-avatar-tile {
+  fill: var(--plane-3);
+  stroke: var(--line-2);
+  stroke-width: 1;
+}
+
+.bubble-app-avatar-mark {
+  stroke: currentColor;
+  stroke-width: 1;
+  opacity: .43;
+}
+
+.bubble-app-avatar-initials {
+  fill: currentColor;
+  font-family: var(--font-display);
+  font-weight: 650;
+}
+
+.bubble-card .app-row .name {
+  overflow-wrap: anywhere;
+}
+
+/* Equal basenames can refer to different executables. Show the existing path
+   text instead of eliding the part needed to choose the right row. */
+.bubble-card .app-row.duplicate-app-basename .path {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* A coverage jump can focus the row programmatically. Its action must not
+   disappear when focus moves from the row to the button. */
+.bubble-card .app-row:focus-within .icon-btn {
+  opacity: 1;
+}
+
+@container (max-width: 530px) {
+  .bubble-card .app-row .bubble-app-avatar {
+    grid-area: 1 / 1 / span 2;
+    align-self: start;
+  }
+
+  .bubble-card .app-row .icon-btn {
+    opacity: 1;
+  }
+}
+
+@media (hover: none) {
+  .bubble-card .app-row .icon-btn {
+    opacity: 1;
+  }
+}

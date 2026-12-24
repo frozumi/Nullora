@@ -1,3 +1,19 @@
+# Проверки локального кандидата 1.8.0 / Local candidate 1.8.0 checks
+
+24 декабря 2026 г. / December 24, 2026. Base source candidate `a6fdb0c402cb41754393670361c0dbee444a2b98` (1.7.0; hosted CI 8/8 passed). These checks concern the 1.8.0 source snapshot, not an installed application.
+
+- Final Node UI 147/147 and setup 6/6; Rust formatting, workspace metadata (10 packages at 1.8.0), JS syntax and Git whitespace checks passed. The same source will be checked by hosted CI.
+- Guided Check: pure guide 8/8 test groups, normalized diagnostic regression 10/10; 8/8 actual isolated-browser guide lifecycle scenarios plus 4/4 existing diagnostic browser paths. Fresh failed rows drive a safe action despite cached OK, current/historical distinction, coverage target exact focus with stale invalidation, explicit recheck and same-config comparison. No automatic emergency or false restoration on incomplete evidence.
+- Incident timeline: 17/17 targeted model/journal/i18n and 2/2 own browser paths. Recorded transition and known boundaries, separate close-in-time incidents, uncertain clocks and missing/interrupted ends, selected immutable snapshot, explicit Check navigation. No invented cause or duration.
+- Independent actual isolated browser end-to-end: 12/12 (9 Check, 3 History). Included same-target and stale-target flows, selected short/full report normalized rows and chronology, no unrelated episode in selected report, exact clipboard text equal to the frozen preview, cancellation with no copy. No raw address/path/app name leakage in selected reports.
+- Visual QA: 21/21 actual captures/checks across 380×320 RU dark 130%, 420×640 EN light 130%, 1100×720 EN dark 100%. Independent image review and reachable controls, no horizontal overflow. Compact Check intentionally scrolls. Report initial focus/header and footer, History mode navigation, long comparison and selected incident details verified.
+- Generated Bubble SVG avatars: 3/3 pure tests, 4/4 actual isolated browser cases (380×320 RU 130%, 1100×720 EN, both themes). Fixed SVG elements and bounded Unicode text, no URL/markup injection or raw paths inside SVG. Same-name rows remain separate, exact focus survives refresh, target-row removal fixture preserves the other selector. No local icon extraction or remote lookup for the configured rows.
+- No live native application, real profile, Windows process scan, network probes, installer execution, VPN, WFP or system policy mutation. Browser tests use synthetic state and block external requests. Native release acceptance and 1.8.0 package are pending.
+
+Итог: проверены полноценные сценарии «диагностика → безопасное действие → повторное сравнение» и «инцидент → выбранный отчёт → явное копирование», плюс SVG-аватарки. Все числа относятся только к указанным проверкам; это не подтверждение реального сетевого фильтра.
+
+---
+
 # Проверки локального кандидата 1.7.0 / Local candidate 1.7.0 checks
 
 24 декабря 2026 г. / December 24, 2026. Base source candidate `85cfc9418533ede150d4503fc64c69b63d0315f2` (1.6.0; its hosted CI was green, not native live acceptance).

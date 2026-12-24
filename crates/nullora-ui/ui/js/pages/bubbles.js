@@ -2,6 +2,7 @@ import { discover, svc } from '../api.js';
 import { GROUPS, PRESETS, slug } from '../catalog.js';
 import { processes, programs, t } from '../i18n.js';
 import { appIcon, icon } from '../icons.js';
+import { appAvatar, duplicateAvatarVariants } from '../app-avatar.js';
 import { Stage } from '../stage.js';
 import { ruleEvidence, scopeUnconfirmed, verdict } from '../verdict.js';
 import { exactCoverageContext, exactPathEvidence, resolveCoverageTarget, runtimeCoverage } from '../coverage-evidence.js';
@@ -182,7 +183,7 @@ function processDetails(bubble, running, expanded) {
   return details;
 }
 
-function cardFor(b, expanded, changed) {
+function cardFor(b, expanded, changed, avatarVariant) {
   const observed = store.status?.bubble?.processes;
   const procs = Array.isArray(observed) ? observed.filter(p=>p?.bubble===b.id && typeof p.name==='string' && Number.isSafeInteger(p.pid)) : [];
   const learned = store.status?.rules?.learned?.[b.id] || 0;
@@ -205,13 +206,13 @@ function cardFor(b, expanded, changed) {
   }
   if (!b.apps.length) apps.append(el(`<p class="learn-note">${esc(t('bubbles.empty'))}</p>`));
   for (const a of b.apps) {
-    const path = /[\\/]/.test(a.path) ? a.path : knownPath(a.path);
     const [tone, label] = coverage(b, a);
     const shared = sharedApp(b, a) ? `<span class="app-share-note">${esc(t('bubbles.sharedPath'))}</span>` : '';
-    const row = el(`<div class="app-row"><span class="text"><div class="name">${esc(a.name)}</div><div class="path" title="${esc(a.path)}">${esc(a.path)}</div>${shared}</span>
+    const variant = avatarVariant(a.path);
+    const row = el(`<div class="app-row${variant !== undefined ? ' duplicate-app-basename' : ''}"><span class="text"><div class="name">${esc(a.name)}</div><div class="path" title="${esc(a.path)}">${esc(a.path)}</div>${shared}</span>
       <span class="app-coverage ${tone}">${esc(t(label))}</span>
       <button class="icon-btn" aria-label="${esc(t('bubbles.remove'))}" title="${esc(t('bubbles.remove'))}">${icon('trash')}</button></div>`);
-    row.prepend(appIcon(a.name, path));
+    row.prepend(appAvatar(a.name, variant));
     row.dataset.focusKey = 'coverage-app:' + a.path;
     row.tabIndex = -1;
     row.setAttribute('role','group');
@@ -360,9 +361,10 @@ export function mount(root, params = {}) {
     const box = root.querySelector('.bubbles');
     const focusedMark = marked && document.activeElement===marked;
     const priorFocusKey = focusedMark && marked.dataset.focusKey;
+    const avatarVariant = duplicateAvatarVariants(list);
     keepFocus(box, () => box.replaceChildren(...list.map((bubble) => {
       const previous = enabled.get(bubble.id);
-      return cardFor(bubble, expanded, previous !== undefined && previous !== bubble.enabled);
+      return cardFor(bubble, expanded, previous !== undefined && previous !== bubble.enabled, avatarVariant);
     })));
     highlight(box);
     if (focusedMark && !marked && document.activeElement?.dataset.focusKey !== priorFocusKey) {

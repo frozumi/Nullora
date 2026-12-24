@@ -1,6 +1,6 @@
 # Сторонние компоненты
 
-Редакция от 22 декабря 2026 г. Применяется к Nullora 1.7.0.
+Редакция от 22 декабря 2026 г. Применяется к Nullora 1.8.0.
 
 Лицензия проекта относится к коду Nullora. Лицензии сторонних компонентов продолжают действовать для соответствующих материалов. К каждому комплекту сборки относятся три файла рядом с загрузкой.
 
@@ -24,7 +24,7 @@
 
 # Third-party components
 
-Revision dated December 22, 2026. Applies to Nullora 1.7.0.
+Revision dated December 22, 2026. Applies to Nullora 1.8.0.
 
 The project license applies to Nullora code. Third-party licenses continue to apply to their respective materials. Three files accompany each build.
 

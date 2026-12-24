@@ -1,5 +1,20 @@
 # Изменения
 
+## 1.8.0 — локальный кандидат
+
+### Диагностика и восстановление
+- Проверка объясняет конкретную причину по свежим подтверждённым результатам, даже если на главном экране ещё виден старый статус. Неполные, противоречивые и устаревшие данные не считаются успешной проверкой.
+- Предлагается одно безопасное следующее действие: открыть нужный раздел или конкретное приложение, повторить проверку вручную. Аварийное снятие защиты больше не предлагается автоматически.
+- Два сопоставимых снимка можно сравнить: что изменилось, прошло проверку или осталось неизвестным. Изменённые настройки и устаревший результат не дают ложного подтверждения восстановления.
+
+### Инциденты и отчёты
+- В журнале доступен отдельный раздел инцидентов: записанные переходы, время, длительность только при известных границах, действия и состояние завершения. Пропущенные события и сбои часов отмечаются явно.
+- Выбранный инцидент и диагностику можно добавить в короткий или подробный обезличенный отчёт; предпросмотр не меняется при обновлении журнала. Копирование только по отдельному действию.
+- Улучшены узкие окна и масштаб 130%: предупреждения, вкладки, содержимое и кнопки доступны без горизонтального переполнения.
+
+### SVG-аватарки в пузырях
+- Приложения получили локальные монохромные SVG-аватарки: инициалы и геометрические метки вместо загрузки иконок. Одноимённые EXE различаются по существующему пути и визуальной метке; действия и точная навигация сохранены.
+
 ## 1.7.0 — локальный кандидат
 
 ### Импорт профиля
@@ -165,6 +180,21 @@
 ---
 
 # Changes
+
+## 1.8.0 — local candidate
+
+### Guided diagnosis and recovery
+- Fresh validated diagnostic rows explain the actual observed issue even when cached status disagrees. Incomplete, contradictory and historical evidence cannot be treated as a successful current check.
+- The guide offers deliberate, safe navigation to relevant settings or an exact app, or a manual recheck; it never opens emergency release automatically.
+- Compare two compatible checks to see individual outcomes that changed, improved or remain unknown. Changed configuration and stale results cannot imply confirmed recovery.
+
+### Incidents and support reports
+- A dedicated incident history shows recorded transitions, boundaries, duration only when known, actions and completion state. Missing boundaries and uncertain timestamps are explicit.
+- A selected incident and diagnostic attempts can be included in short or full redacted reports. The preview is frozen; copying requires a separate action.
+- Compact windows and 130% scaling keep warnings, navigation, content and actions accessible.
+
+### Bubble app avatars
+- Locally generated monochrome SVG monograms and geometric marks replace app-row icon lookups. Duplicate executable names remain distinguishable by existing paths and local variants, without changing row actions or exact navigation.
 
 ## 1.7.0 — local candidate
 
