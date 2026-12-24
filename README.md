@@ -9,7 +9,8 @@
 <h1 align="center">Nullora</h1>
 
 <p align="center"><strong>Set VPN access rules for the Windows apps you choose.</strong></p>
-<p align="center">Group apps into bubbles and inspect Windows-reported rule and tunnel status.</p>
+<p align="center">Group apps into bubbles and see what happens to their network access when the VPN drops.</p>
+
 <p align="center"><sub>Requires an existing VPN in system tunnel mode. Nullora does not provide a VPN.</sub></p>
 
 <p align="center">
