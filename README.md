@@ -1,28 +1,65 @@
 <p align="center">
-  <img src="assets/brand/avatar/nullora-avatar-ink-1024.png" width="88" alt="Nullora logo">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/avatar/nullora-avatar-ink-1024.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/brand/avatar/nullora-avatar-paper-1024.png">
+    <img src="assets/brand/avatar/nullora-avatar-ink-1024.png" width="112" alt="Nullora shield and ghost logo">
+  </picture>
 </p>
 
 <h1 align="center">Nullora</h1>
 
-<p align="center"><strong>VPN-only access for the Windows apps you choose.</strong></p>
-<p align="center">Group apps into bubbles and see what happens to their network access when the VPN drops.</p>
+<p align="center"><strong>Set VPN access rules for the Windows apps you choose.</strong></p>
+<p align="center">Group apps into bubbles and inspect Windows-reported rule and tunnel status.</p>
+<p align="center"><sub>Requires an existing VPN in system tunnel mode. Nullora does not provide a VPN.</sub></p>
 
 <p align="center">
-  <a href="https://github.com/frozumi/Nullora/releases/download/v1.3.1/Nullora-1.3.1-Setup-x64.exe"><img src="https://img.shields.io/badge/Download-Windows%20x64-684FD0?style=for-the-badge&logo=github&logoColor=white" alt="Download Nullora for Windows x64"></a>
-  <a href="https://github.com/frozumi/Nullora/releases/tag/v1.3.1"><img src="https://img.shields.io/badge/Release%20notes-v1.3.1-292D41?style=for-the-badge" alt="Release notes for Nullora 1.3.1"></a>
-</p>
-
-<p align="center">Windows 10 and 11 x64 · <a href="LICENSE">GPL-3.0-or-later</a></p>
-<p align="center">
-  <a href="#installation-and-first-launch">Quick start</a> ·
-  <a href="docs/RELEASE.md">Verify your download</a> ·
-  <a href="docs/RECOVERY.md">Restore connectivity</a> ·
-  <a href="#nullora-на-русском">Русский</a>
+  <a href="https://github.com/frozumi/Nullora/releases/latest"><img src="https://img.shields.io/badge/Get%20Nullora-Windows%20x64-292929?style=for-the-badge&amp;labelColor=111111&amp;logo=github&amp;logoColor=white" alt="Get Nullora for Windows x64 on the official latest release page"></a>
+  <a href="https://github.com/frozumi/Nullora/releases/latest"><img src="https://img.shields.io/github/v/release/frozumi/Nullora?style=for-the-badge&amp;label=Stable&amp;labelColor=3b3b3b&amp;color=111111" alt="Latest published stable release"></a>
 </p>
 
 <p align="center">
-  <a href="assets/brand/screenshot-home.png"><img src="assets/brand/screenshot-home.png" width="960" alt="Nullora overview in the dark theme showing bubble protection, a quick check and emergency release"></a>
+  <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-333333?style=flat-square&amp;labelColor=555555" alt="Platform: Windows 10 and 11 x64">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-333333?style=flat-square&amp;labelColor=555555" alt="Licensed under GPL-3.0-or-later"></a>
+  <a href="docs/BUILD.md"><img src="https://img.shields.io/badge/Built%20with-Rust%20%2B%20Tauri-333333?style=flat-square&amp;labelColor=555555" alt="Built with Rust and Tauri"></a>
 </p>
+
+<p align="center">
+  <a href="#installation-and-first-launch"><strong>Quick start</strong></a> ·
+  <a href="docs/RELEASE.md">Verify download</a> ·
+  <a href="#documentation">Documentation</a> ·
+  <a href="#nullora-на-русском"><strong>Русский</strong></a>
+  <br>
+  <a href="docs/RECOVERY.md">Recovery guide</a> ·
+  <a href="https://github.com/frozumi/Nullora/issues">Issues</a> ·
+  <a href="SECURITY.md">Report a vulnerability</a>
+</p>
+
+---
+
+<p align="center">
+  <a href="assets/brand/screenshot-home.png"><img src="assets/brand/screenshot-home.png" width="880" alt="Nullora overview in the dark theme showing bubble protection, a quick check and emergency release"></a>
+  <br><sub>Home · interface preview. A displayed status is not an independent network test.</sub>
+</p>
+
+## At a glance
+
+| Feature | What it lets you do |
+| :--- | :--- |
+| **Bubbles** | Choose the executables you want to cover, group them and inspect their running processes. |
+| **Whole PC** | Configure restrictions for the wider system, with exceptions for your VPN connection. |
+| **Check** | See what Windows reports about the tunnel, the service and the applied rules. |
+| **Emergency release** | Use a hold-to-confirm recovery path when the VPN cannot reconnect. |
+| **Journal & reports** | Search, filter and expand events. Preview a support report before sharing. |
+| **Personalisation** | Adjust theme, accent, text scale, motion and window size. |
+
+> [!IMPORTANT]
+> Nullora is **not a VPN**. It configures network rules through Windows Filtering Platform; the tunnel, encryption and external IP come from your VPN. A displayed status is not proof against leaks. Check your own configuration and the [version-specific test results](security/TEST_RESULTS.md) before relying on protection.
+
+## Published releases
+
+Use the [latest stable release page](https://github.com/frozumi/Nullora/releases/latest) and select the Windows x64 setup from its assets. The release page contains the release notes and the downloadable files for that version. Development branches and candidate builds may differ from the latest published release.
+
+Before running setup, obtain its `SHA256SUMS.txt` from the same official release, compare the SHA-256 and read `BUILD-INFO.json` for the file's signature status. Published builds are unsigned on Windows; SmartScreen may show a warning or block execution. A matching checksum does not establish safety. Do not bypass Windows security protections or organizational policies. [Detailed verification guide](docs/RELEASE.md).
 
 ## When to use Nullora
 
@@ -51,7 +88,7 @@ The app and installer open in English and match the Windows light or dark theme 
 
 Open Whole PC in the action panel at the bottom of Home. Enter the path to your VPN client, the server IP address, port and protocol. If the VPN is already connected, Nullora can show active TCP connections. Compare suggestions with your VPN settings and add any other servers manually. Use Check settings before enabling protection to see whether Nullora detects the tunnel and can find the executables you entered.
 
-While protection is active, direct IPv4 and IPv6 internet access is blocked for Windows services and apps. If the VPN drops, this PC stays offline until the tunnel returns. The VPN can reach its configured servers, and local network control traffic helps Windows keep its connection. Direct access to local devices and internet sharing from this PC are restricted. See [emergency recovery](docs/RECOVERY.md) if you need to restore the normal connection.
+Whole PC mode asks Windows to block direct IPv4 and IPv6 connections outside the tunnel, except for the configured VPN endpoints and local control traffic. It can also restrict access to local devices and internet sharing. A tunnel indicator is not proof that the block held during a disconnect. Check the [tested configurations](docs/COMPATIBILITY.md) before relying on it; use [emergency recovery](docs/RECOVERY.md) to release Nullora’s rules.
 
 ## Understanding Home
 
@@ -70,6 +107,7 @@ A successful connectivity check confirms a response from the check site. Verifyi
 
 <p align="center">
   <a href="assets/brand/screenshot-bubbles.png"><img src="assets/brand/screenshot-bubbles.png" width="880" alt="Bubbles in the light theme, with app groups, process details and protection status"></a>
+  <br><sub>Bubbles · interface preview of app groups and process details.</sub>
 </p>
 
 ## Settings and data
@@ -86,9 +124,11 @@ Change the window size in Appearance settings or from the title bar. In Appearan
 
 Select Check for updates in About. If the release source is configured and a newer version is available, open the release page and download its installer. Save your work before updating. Check status and the bubble list after upgrading. To remove Nullora, select it under Installed apps in Windows. The removal wizard offers to keep or erase service settings and history.
 
-If connectivity is unavailable and the Nullora window cannot open, follow [emergency recovery](docs/RECOVERY.md). Releasing the rules restores normal Windows networking for the programs affected by protection.
+If connectivity is unavailable and the Nullora window cannot open, follow [emergency recovery](docs/RECOVERY.md). Releasing Nullora’s own rules is intended to remove its restrictions; other VPN or Windows networking issues may still need attention.
 
 ## Documentation
+
+Start with the guide that fits what you need. The [release history](https://github.com/frozumi/Nullora/releases) describes published files; the [source changelog](CHANGELOG.md) covers development changes as well.
 
 | Document | What it covers |
 | --- | --- |
@@ -98,6 +138,8 @@ If connectivity is unavailable and the Nullora window cannot open, follow [emerg
 | [Changes](CHANGELOG.md) and [roadmap](ROADMAP.md) | Release changes and work awaiting verification |
 | [Contributing](CONTRIBUTING.md) and [security reporting](SECURITY.md) | How to participate and report issues |
 | [GPL](LICENSE), [limitations](DISCLAIMER.md), [privacy](PRIVACY.md), [component licenses](THIRD_PARTY_NOTICES.md) and [name and mark](TRADEMARK.md) | User rights, data and distribution |
+
+## Project team
 
 **Veyl Github** created Nullora. **foreveryoung** works on network protection and bubbles, and **west1k** works on design, animation and the logo. [Contributor credits](AUTHORS.md).
 
@@ -109,7 +151,21 @@ Nullora code is available under `GPL-3.0-or-later`, GNU GPL version 3 or later. 
 
 Nullora ограничивает сетевой доступ в Windows. Можно добавить выбранные программы в пузыри или включить защиту всего ПК. Когда связь меняется, в окне видно найденный туннель, последнюю проверку и состояние защиты. За VPN-подключение, шифрование и внешний IP-адрес отвечает ваш VPN-клиент.
 
-[Первый запуск](#установка-и-первый-запуск) · [Что видно в окне](#что-показывает-главный-экран) · [Вернуть доступ к сети](docs/RECOVERY.md) · [Команда](AUTHORS.md)
+[English](#when-to-use-nullora) · [Скачать стабильный выпуск](https://github.com/frozumi/Nullora/releases/latest) · [Проверить загрузку](docs/RELEASE.md) · [Документы](#документы)
+
+**Возможности:**
+
+- **Пузыри:** группируйте выбранные исполняемые файлы и проверяйте связанные процессы.
+- **Весь ПК:** настройте правила для более широкой области с исключениями для подключения VPN.
+- **Проверка и восстановление:** смотрите сведения о туннеле и правилах; при необходимости используйте аварийное отключение с удержанием.
+- **Журнал и оформление:** поиск, фильтры, раскрываемые события, предпросмотр отчёта, светлая и тёмная темы, масштаб и анимации.
+
+> [!IMPORTANT]
+> Nullora не заменяет VPN: правила сети задаются через Windows Filtering Platform, а за туннель, шифрование и внешний IP отвечает ваш VPN-клиент. Индикатор защиты не доказывает отсутствие утечек. Сверяйте [совместимость](docs/COMPATIBILITY.md) и [испытания точной версии](security/TEST_RESULTS.md).
+
+Актуальные файлы и примечания доступны на странице [последнего опубликованного стабильного выпуска](https://github.com/frozumi/Nullora/releases/latest). Ветки разработки и кандидаты могут содержать другой код. Скачивайте установщик и `SHA256SUMS.txt` из одного выпуска. У опубликованных сборок нет подписи Windows; SmartScreen может предупредить или заблокировать запуск. Совпадение хеша не доказывает безопасность. Не обходите настройки защиты Windows. [Подробная проверка загрузки](docs/RELEASE.md).
+
+[Первый запуск](#установка-и-первый-запуск) · [Что видно в окне](#что-показывает-главный-экран) · [Вернуть доступ к сети](docs/RECOVERY.md) · [Поддержка](SUPPORT.md)
 
 ## Когда пригодится Nullora
 
@@ -138,7 +194,7 @@ Nullora ограничивает сетевой доступ в Windows. Мож�
 
 Откройте «Весь ПК» в блоке действий внизу главной. Добавьте полный путь к файлу VPN-клиента, IP-адрес его сервера, порт и протокол. Если VPN уже подключён, Nullora может показать текущие TCP-подключения. Сверьте предложенный адрес со своим VPN и при необходимости добавьте остальные серверы вручную. Перед включением нажмите «Проверить настройки», чтобы увидеть, найден ли туннель и доступны ли указанные файлы.
 
-При включённой защите прямой интернет для приложений и служб Windows блокируется как по IPv4, так и по IPv6. При обрыве VPN компьютер остаётся без прямого доступа до восстановления туннеля. Для подключений самого VPN сохраняются указанные адреса, а локальные служебные подключения помогают Windows поддерживать сеть. Доступ к устройствам в локальной сети и раздача интернета с этого ПК ограничены. Если нужно вернуть обычное подключение, воспользуйтесь [аварийным восстановлением](docs/RECOVERY.md).
+В режиме «Весь ПК» Nullora задаёт в Windows правила, которые должны блокировать прямые подключения IPv4 и IPv6 вне туннеля. Для заданных адресов VPN и локального служебного трафика предусмотрены исключения. Доступ к локальным устройствам и раздача интернета тоже могут быть ограничены. Индикатор туннеля не показывает, удержалась ли блокировка в момент обрыва. Сверьтесь с [проверенными конфигурациями](docs/COMPATIBILITY.md); чтобы снять правила Nullora, используйте [аварийное восстановление](docs/RECOVERY.md).
 
 ## Что показывает главный экран
 
@@ -168,9 +224,11 @@ Nullora ограничивает сетевой доступ в Windows. Мож�
 
 В разделе «О программе» нажмите «Проверить обновления». Если источник выпусков подключён и есть новая версия, откройте страницу выпуска и скачайте установщик. Перед обновлением сохраните работу. После него проверьте статус Nullora и ваши пузыри. Для удаления откройте «Установленные приложения» в Windows и выберите Nullora. В мастере удаления можно сохранить журнал и настройки или убрать их.
 
-Если интернет недоступен и окна Nullora нет, воспользуйтесь [аварийным снятием правил](docs/RECOVERY.md). Снятие правил возвращает обычное подключение Windows для программ, на которые распространялись ограничения.
+Если интернет недоступен и окна Nullora нет, воспользуйтесь [аварийным снятием правил](docs/RECOVERY.md). Снятие правил убирает ограничения Nullora; другие проблемы VPN или сети Windows могут потребовать отдельного решения.
 
 ## Документы
+
+Уязвимости сообщайте приватно по [инструкции](SECURITY.md). Для обычных вопросов есть [Issues](https://github.com/frozumi/Nullora/issues) и [руководство поддержки](SUPPORT.md).
 
 | Документ | Для чего нужен |
 | --- | --- |
@@ -180,6 +238,8 @@ Nullora ограничивает сетевой доступ в Windows. Мож�
 | [Изменения](CHANGELOG.md) и [планы](ROADMAP.md) | Что вошло в версию и что предстоит подтвердить |
 | [Правила участия](CONTRIBUTING.md) и [сообщения об уязвимостях](SECURITY.md) | Как помочь проекту и куда сообщить о проблеме |
 | [GPL](LICENSE), [ограничения](DISCLAIMER.md), [конфиденциальность](PRIVACY.md), [лицензии компонентов](THIRD_PARTY_NOTICES.md) и [название и знак](TRADEMARK.md) | Права пользователя, данные и условия распространения |
+
+## Команда
 
 Nullora создал **Veyl Github**. Над сетевой защитой и пузырями работает **foreveryoung**, над дизайном, анимацией и логотипом работает **west1k**. [Вклад авторов](AUTHORS.md).
 
