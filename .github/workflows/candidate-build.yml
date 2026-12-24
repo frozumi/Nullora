@@ -1,0 +1,127 @@
+name: Prepare candidate files
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_ref:
+        description: 'Existing release-candidate/X.Y.Z branch with a successful push CI'
+        required: true
+        type: string
+      candidate_sha:
+        description: 'Exact 40-character commit SHA'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: nullora-candidate-package
+  cancel-in-progress: false
+
+jobs:
+  package:
+    # The trusted workflow itself must run from the default branch. The
+    # candidate is inspected and checked out only after strict validation.
+    if: github.repository == 'frozumi/Nullora' && github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      RUSTUP_TOOLCHAIN: '1.100.1'
+      NULLORA_RELEASE_REPO: frozumi/Nullora
+    steps:
+      - name: Confirm candidate branch and completed CI
+        id: candidate
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_REF: ${{ inputs.candidate_ref }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:CANDIDATE_REF -cnotmatch '^release-candidate/(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+            throw 'The target must be an existing release-candidate/X.Y.Z branch.'
+          }
+          if ($env:CANDIDATE_SHA -cnotmatch '^[a-f0-9]{40}$') {
+            throw 'The full lower-case commit SHA is required.'
+          }
+          $version = $env:CANDIDATE_REF.Substring('release-candidate/'.Length)
+          if (($version -split '\.') | Where-Object { $_.Length -gt 10 -or [uint64]$_ -gt [uint32]::MaxValue }) {
+            throw 'The version components must fit u32.'
+          }
+          $ref = gh api "repos/frozumi/Nullora/git/ref/heads/$($env:CANDIDATE_REF)" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $ref.object.type -cne 'commit' -or $ref.object.sha -cne $env:CANDIDATE_SHA) {
+            throw 'The candidate branch does not point to the exact supplied commit.'
+          }
+          $runs = gh run list --repo frozumi/Nullora --workflow ci.yml --branch $env:CANDIDATE_REF --commit $env:CANDIDATE_SHA --limit 20 --json event,conclusion,headSha
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify candidate CI.' }
+          if (!(($runs | ConvertFrom-Json) | Where-Object { $_.event -eq 'push' -and $_.conclusion -eq 'success' -and $_.headSha -ceq $env:CANDIDATE_SHA })) {
+            throw 'The exact candidate commit needs successful push CI.'
+          }
+          "sha=$($env:CANDIDATE_SHA)" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          ref: ${{ steps.candidate.outputs.sha }}
+          persist-credentials: false
+      - name: Verify the clean checkout and workspace version
+        shell: pwsh
+        env:
+          EXPECTED_SHA: ${{ steps.candidate.outputs.sha }}
+          EXPECTED_VERSION: ${{ steps.candidate.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD).Trim() -cne $env:EXPECTED_SHA -or $LASTEXITCODE -ne 0) {
+            throw 'Checkout does not match the candidate commit.'
+          }
+          if (@(git status --porcelain --untracked-files=normal).Count -ne 0 -or $LASTEXITCODE -ne 0) {
+            throw 'Candidate checkout is not clean.'
+          }
+          $version = (Select-String -LiteralPath Cargo.toml -Pattern '^version = "([0-9]+\.[0-9]+\.[0-9]+)"$').Matches.Groups[1].Value
+          if ($version -cne $env:EXPECTED_VERSION) { throw 'Cargo workspace version does not match the candidate branch.' }
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Build and verify unsigned candidate bundle
+        shell: pwsh
+        env:
+          EXPECTED_SHA: ${{ steps.candidate.outputs.sha }}
+          EXPECTED_VERSION: ${{ steps.candidate.outputs.version }}
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $python = (Get-Command python -CommandType Application | Select-Object -First 1).Source
+          ./packaging/build-release.ps1 -OutputDirectory ./candidate-output -PythonExecutable $python
+          $metadata = Get-Content -Raw -LiteralPath ./candidate-output/BUILD-INFO.json | ConvertFrom-Json
+          if ($metadata.version -cne $env:EXPECTED_VERSION -or $metadata.gitCommit -cne $env:EXPECTED_SHA -or $metadata.sourceModified -ne $false -or $metadata.signedRelease -ne $false -or $metadata.gitTag) {
+            throw 'Candidate metadata must match the clean untagged unsigned source.'
+          }
+          & $python -I -B ./packaging/release-assets.py verify ./candidate-output $env:EXPECTED_VERSION
+          if ($LASTEXITCODE -ne 0) { throw 'Independent package verification failed.' }
+          $prefix = "Nullora-$($env:EXPECTED_VERSION)"
+          $expected = @("$prefix-Setup-x64.exe", "$prefix-windows-x64.zip", "$prefix-source.zip", "$prefix-LICENSES.zip", "$prefix-SBOM.cdx.json", 'BUILD-INFO.json', 'TEST_RESULTS.md', 'RELEASE-MANIFEST.json')
+          $seen = @()
+          foreach ($line in Get-Content -LiteralPath ./candidate-output/SHA256SUMS.txt) {
+            if ($line -cnotmatch '^([a-f0-9]{64})  ([A-Za-z0-9._-]+)$') { throw 'Invalid checksum entry.' }
+            $hash = $Matches[1]; $name = $Matches[2]
+            if ($name -cnotin $expected -or $name -cin $seen) { throw 'Unexpected checksum entry.' }
+            $seen += $name
+            $actual = (Get-FileHash -LiteralPath (Join-Path ./candidate-output $name) -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -cne $hash) { throw "Checksum mismatch for $name" }
+          }
+          if ($seen.Count -ne $expected.Count) { throw 'Incomplete checksum list.' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nullora-candidate-${{ steps.candidate.outputs.version }}-${{ steps.candidate.outputs.sha }}
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
+          path: |
+            candidate-output/Nullora-${{ steps.candidate.outputs.version }}-Setup-x64.exe
+            candidate-output/Nullora-${{ steps.candidate.outputs.version }}-windows-x64.zip
+            candidate-output/Nullora-${{ steps.candidate.outputs.version }}-source.zip
+            candidate-output/Nullora-${{ steps.candidate.outputs.version }}-LICENSES.zip
+            candidate-output/Nullora-${{ steps.candidate.outputs.version }}-SBOM.cdx.json
+            candidate-output/BUILD-INFO.json
+            candidate-output/TEST_RESULTS.md
+            candidate-output/RELEASE-MANIFEST.json
+            candidate-output/SHA256SUMS.txt
