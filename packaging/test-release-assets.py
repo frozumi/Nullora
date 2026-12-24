@@ -2,6 +2,8 @@ import io
 import hashlib
 import json
 import os
+import re
+import tomllib
 import runpy
 import shutil
 import subprocess
@@ -129,6 +131,43 @@ class FlatHelpTests(unittest.TestCase):
                              '<a href="NLR-HELP-TESTING.md#guide">Руководство</a>\n'
                              '<a href="NLR-HELP-HOME.png"><img src="NLR-HELP-HOME.png"></a>\n'
                              '<a href="https://example.invalid/">Release</a>\n')
+
+
+    def test_curated_build_source_includes_all_help_links_and_icon_provenance(self):
+        # Exercise the actual build's curated PowerShell source selection, not
+        # the full checkout which can mask a missing document in source.zip.
+        root = Path(__file__).resolve().parents[1]
+        script = (root / "packaging/build-release.ps1").read_text(encoding="utf-8")
+        def selected(pattern):
+            match = re.search(pattern, script, re.S)
+            self.assertIsNotNone(match)
+            return re.findall(r"'([^']+)'", match.group(1))
+        docs = selected(r"\$docs = (.*?)\n\$releaseNotes =")
+        items = selected(r"\$items = (.*?)\n    foreach \(\$item in \$items\)")
+        version = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"]
+        release_notes = f"RELEASE_NOTES_{version}.md"
+        if (root / "docs" / release_notes).is_file():
+            docs.append(release_notes)
+        with tempfile.TemporaryDirectory() as temp:
+            source, out = Path(temp) / "source", Path(temp) / "app"
+            source.mkdir()
+            out.mkdir()
+            for item in items:
+                origin = root / item
+                if origin.is_file():
+                    shutil.copyfile(origin, source / item)
+            for section, filenames in (("docs", docs), ("security", ["TEST_RESULTS.md", "SECURITY_AUDIT.md"])):
+                (source / section).mkdir()
+                for name in filenames:
+                    shutil.copyfile(root / section / name, source / section / name)
+            for rel in release["HELP_ART"]:
+                dest = source / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(root / rel, dest)
+            release["stage_flat_help"](source, out)
+            self.assertTrue((out / "NLR-HELP-APP_ICONS.md").is_file())
+            self.assertIn("NLR-HELP-APP_ICONS.md", (out / "NLR-HELP-TEST_RESULTS.md").read_text(encoding="utf-8"))
+            self.assertTrue((source / ".gitattributes").is_file())
 
 
 class InventoryTests(unittest.TestCase):
