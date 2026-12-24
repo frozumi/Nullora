@@ -166,6 +166,7 @@ class FlatHelpTests(unittest.TestCase):
                 shutil.copyfile(root / rel, dest)
             release["stage_flat_help"](source, out)
             self.assertTrue((out / "NLR-HELP-APP_ICONS.md").is_file())
+            self.assertTrue((out / "NLR-HELP-FONTS.md").is_file())
             self.assertIn("NLR-HELP-APP_ICONS.md", (out / "NLR-HELP-TEST_RESULTS.md").read_text(encoding="utf-8"))
             self.assertTrue((source / ".gitattributes").is_file())
 
@@ -207,6 +208,114 @@ class InventoryTests(unittest.TestCase):
                 self.assertEqual(component["licenses"], [{"expression": "CC0-1.0"}])
                 self.assertEqual(component["hashes"][0]["content"], hashlib.sha256((assets / component["name"]).read_bytes()).hexdigest())
                 self.assertTrue(component["externalReferences"][0]["url"].endswith("/logos/" + component["name"]))
+
+
+
+class FontInventoryTests(unittest.TestCase):
+    def fixture(self, root):
+        fonts = root / "crates/nullora-ui/ui/fonts"
+        fonts.mkdir(parents=True)
+        (root / "docs").mkdir()
+        (root / "docs/FONTS.md").write_text("Fixture provenance\n", encoding="utf-8")
+        revision = "a" * 40
+        entries = []
+        for slug, mode in (("bundled", "bundled"), ("optional", "optional")):
+            data, license_text = b"fixture font bytes", b"fixture OFL notice"
+            filename, license_name = slug + ".ttf", slug + "-OFL.txt"
+            if mode == "bundled":
+                (fonts / filename).write_bytes(data)
+            (fonts / license_name).write_bytes(license_text)
+            url = f"https://raw.githubusercontent.com/google/fonts/{revision}/ofl/{slug}/{filename}"
+            entries.append({"id": slug, "mode": mode, "family": slug.title(), "filename": filename,
+                            "size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+                            "sourceUrl": url, "url": url, "version": revision,
+                            "licenseFilename": license_name, "licenseSize": len(license_text),
+                            "licenseSha256": hashlib.sha256(license_text).hexdigest()})
+        entries.append({"id": "system", "family": "System", "mode": "system", "size": 0,
+                        "filename": None, "sha256": None, "licenseFilename": None})
+        catalog = {"version": 1, "sourceCommit": revision, "fonts": entries}
+        (fonts / "catalog.json").write_text(json.dumps(catalog), encoding="utf-8")
+        notices = root / "notices"
+        notices.mkdir()
+        return fonts, notices, catalog
+
+    def test_optional_inventory_is_distinct_from_bundled_and_has_licenses(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            _, notices, _ = self.fixture(root)
+            components, graph = [], [{"ref": "product", "dependsOn": []}]
+            release["font_inventory"](root, notices, components, graph)
+            self.assertEqual([x["scope"] for x in components], ["required", "optional"])
+            self.assertEqual(len(graph[0]["dependsOn"]), 2)
+            self.assertEqual((notices / "optional/OFL.txt").read_bytes(), b"fixture OFL notice")
+            self.assertTrue((notices / "font-catalog/FONTS.md").is_file())
+            self.assertTrue((notices / "font-catalog/catalog.json").is_file())
+            self.assertIn("not bundled", components[1]["properties"][0]["value"])
+
+    def test_rejects_tampering_unapproved_url_duplicates_and_optional_binary(self):
+        for mutation in ("binary", "license", "optional-copy", "foreign-host", "duplicate", "traversal"):
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                fonts, notices, catalog = self.fixture(root)
+                if mutation == "binary":
+                    (fonts / "bundled.ttf").write_bytes(b"not matching")
+                elif mutation == "license":
+                    (fonts / "optional-OFL.txt").write_bytes(b"changed license")
+                elif mutation == "optional-copy":
+                    (fonts / "optional.ttf").write_bytes(b"fixture font bytes")
+                elif mutation == "foreign-host":
+                    catalog["fonts"][1]["url"] = "https://example.invalid/font.ttf"
+                elif mutation == "duplicate":
+                    catalog["fonts"][1]["id"] = "bundled"
+                else:
+                    catalog["fonts"][0]["licenseFilename"] = "../outside.txt"
+                (fonts / "catalog.json").write_text(json.dumps(catalog), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    release["font_inventory"](root, notices, [], [{"ref": "product", "dependsOn": []}])
+
+    def test_standalone_font_evidence_detects_consistent_archive_tampering(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            fonts, notices, catalog = self.fixture(root)
+            components = []
+            release["font_inventory"](root, notices, components, [{"ref": "product", "dependsOn": []}])
+            def evidence(mutation=None):
+                source_data, license_data = io.BytesIO(), io.BytesIO()
+                with zipfile.ZipFile(source_data, "w") as source, zipfile.ZipFile(license_data, "w") as license_zip:
+                    for p in fonts.iterdir():
+                        b = p.read_bytes()
+                        if mutation == "font" and p.name == "bundled.ttf":
+                            b = b"tampered bytes"
+                        source.writestr(p.relative_to(root).as_posix(), b)
+                    source.writestr("docs/FONTS.md", (root / "docs/FONTS.md").read_bytes())
+                    if mutation == "optional":
+                        source.writestr("crates/nullora-ui/ui/fonts/optional.ttf", b"fixture font bytes")
+                    for p in notices.rglob("*"):
+                        if p.is_file():
+                            license_zip.writestr(p.relative_to(notices).as_posix(), p.read_bytes())
+                sbom = {"components": json.loads(json.dumps(components))}
+                if mutation == "sbom":
+                    sbom["components"][1]["scope"] = "required"
+                with zipfile.ZipFile(source_data) as source, zipfile.ZipFile(license_data) as license_zip:
+                    release["verify_font_evidence"](source, license_zip, sbom)
+            evidence()
+            for mutation in ("font", "optional", "sbom"):
+                with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                    evidence(mutation)
+
+    def test_repository_font_catalog_matches_bundled_bytes_and_all_licenses(self):
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as temp:
+            notices = Path(temp)
+            components, graph = [], [{"ref": "product", "dependsOn": []}]
+            release["font_inventory"](root, notices, components, graph)
+            self.assertEqual(len(components), 12)
+            self.assertEqual(sum(c["scope"] == "required" for c in components), 7)
+            self.assertEqual(sum(c["scope"] == "optional" for c in components), 5)
+            self.assertEqual(len(graph[0]["dependsOn"]), 12)
+            for c in components:
+                self.assertEqual(c["licenses"], [{"expression": "OFL-1.1"}])
+                self.assertEqual(len(c["hashes"][0]["content"]), 64)
 
 
 class ReleaseTests(unittest.TestCase):

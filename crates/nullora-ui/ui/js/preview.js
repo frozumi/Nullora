@@ -41,7 +41,7 @@ export function createPreview() {
     checkTargets: ['https://checkip.amazonaws.com', 'https://api.ipify.org'],
   };
   const status = {
-    version: '1.10.0',
+    version: '1.11.0',
     mode: policy.mode,
     dryRun: params.get('dry') !== '0',
     state: params.get('state') || 'OK',
@@ -88,9 +88,9 @@ export function createPreview() {
       if (updateFixture.reply) return structuredClone(updateFixture.reply);
       const status = updateFixture.status;
       if (status === 'error') throw new Error('preview-error');
-      const result = { status, currentVersion: '1.10.0', repository: 'frozumi/Nullora', checkedAt: Date.now() };
+      const result = { status, currentVersion: '1.11.0', repository: 'frozumi/Nullora', checkedAt: Date.now() };
       if (['available', 'current', 'ahead'].includes(status)) {
-        const version = status === 'available' ? '1.10.1' : status === 'ahead' ? '1.9.0' : '1.10.0';
+        const version = status === 'available' ? '1.11.1' : status === 'ahead' ? '1.10.0' : '1.11.0';
         Object.assign(result, { tag: 'v' + version, latestVersion: version, publishedAt: '2026-12-24T12:00:00Z',
           name: 'Preview release', notes: 'Synthetic preview only.\nRelease notes are plain text.', notesTruncated: false });
       }
@@ -222,6 +222,17 @@ export function createPreview() {
       if (/missing/i.test(path)) return {status:'missing',reason:'notFound'};
       if (/unknown/i.test(path)) return {status:'unknown',reason:'metadataUnavailable'};
       return {status:'found',reason:'metadataOnly'};
+    },
+    // Browser preview cannot make optional font network or filesystem calls.
+    // Isolated fixture tests may replace these synthetic results.
+    async fontCacheStatus(id) {
+      return {id,status:'missing'};
+    },
+    async downloadFont(id) {
+      return {id,status:'unreachable'};
+    },
+    async fontBytes(id) {
+      return {status:'missing',bytes:null};
     },
     async discover(query) {
       const all = [

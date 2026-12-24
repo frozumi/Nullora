@@ -1,6 +1,6 @@
 # Политика конфиденциальности Nullora
 
-Редакция от 22 декабря 2026 г. для локальной сборки Nullora 1.10.0.
+Редакция от 22 декабря 2026 г. для локальной сборки Nullora 1.11.0.
 
 В «Безопасности» можно посмотреть адрес последней проверки и управлять локальным журналом. Для выбора адресов и отключения запросов откройте «Настройки», затем «Подключение». Сведения о том, что может увидеть получатель запроса, приведены ниже.
 
@@ -11,6 +11,8 @@
 ## Что происходит в сети
 
 Центр обновлений обращается к метаданным официальных выпусков GitHub только по ручной команде «Проверить обновления». GitHub получает обычные данные HTTPS-запроса, включая видимый ему IP-адрес и время запроса. Для проверки не передаются установленная версия, настройки, список программ и история. Nullora показывает сведения о выпуске; открыть официальную страницу можно отдельно по желанию. Приложение не скачивает и не запускает установщик. [Конфиденциальность на GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+
+Typography Lab загружает дополнительный шрифт только после отдельного явного действия. Показ каталога, предпросмотр уже доступных шрифтов, импорт настроек и запуск программы не вызывают загрузку из сети. Запрос на получение выбранного файла отправляется на `raw.githubusercontent.com` по фиксированному HTTPS-адресу конкретной ревизии Google Fonts. GitHub видит обычные сетевые сведения, включая видимый IP-адрес, время и путь файла. Настройки, список программ, содержимое предпросмотра, журнал и личные файлы в запрос не включаются. Размер и SHA-256 файла проверяются до использования. Шрифт хранится в локальном кэше приложения, не устанавливается в Windows. Автоматические перенаправления, cookies и аутентификация отключены. Это отдельное ручное действие, а не проверка VPN или маршрута. [Сведения о шрифтах](docs/FONTS.md).
 
 При одной проверке доступности Nullora может параллельно отправить HTTPS-запросы к нескольким включённым адресам. В результате отображается первый успешный ответ, если он получен; другие уже начатые запросы при этом могут завершиться позже. В комплект входят адреса Cloudflare, AWS и ipify. Можно оставить их, указать свои публичные HTTPS-адреса без параметров запроса или отключить проверку. Каждому сервису, с которым установлено соединение, могут быть видны IP-адрес, с которого пришёл запрос, время, путь запроса и название клиента проверки. Диагностика читает код ответа и сведения о соединении. Cookies, автоматическая аутентификация и HTTP-перенаправления отключены.
 
@@ -37,6 +39,8 @@
 
 Чтобы убрать данные окна и мастера из своего профиля Windows, закройте Nullora и мастер удаления. Откройте `%LOCALAPPDATA%` в Проводнике и удалите папки `org.nullora.desktop` и `org.nullora.setup`, если они есть. Экспортированные копии удаляются там, где вы их сохранили.
 
+Чтобы удалить только загруженные дополнительные шрифты, сначала верните Typography Lab в исходное состояние и закройте Nullora. В папке локальных данных приложения `%LOCALAPPDATA%\org.nullora.desktop` можно удалить только `font-cache-v1`, если она существует. Это не удаляет встроенные шрифты и не меняет правила защиты.
+
 Экспортированная конфигурация может содержать пути выбранных приложений. Если вы хотите перенести её на другой компьютер, храните файл в удобном вам месте и перед импортом сверяйте список программ. Для обращения в поддержку начните с обезличенного описания. [Что приложить к обращению](SUPPORT.md).
 
 ## Обращения и отправка журналов
@@ -57,7 +61,7 @@
 
 # Nullora privacy policy
 
-Revision dated December 22, 2026, for the local Nullora 1.10.0 build.
+Revision dated December 22, 2026, for the local Nullora 1.11.0 build.
 
 Open Safety to see the last check address and manage local history. For probe addresses or to disable the requests, open Settings and choose Connection. The sections below explain what a receiving service can see.
 
@@ -68,6 +72,8 @@ Nullora has no accounts, its own telemetry or analytics, or automatic update dow
 ## Network activity
 
 The Update Center contacts only the official GitHub release metadata endpoint when you manually select Check for updates. GitHub receives ordinary HTTPS request information, such as the visible source IP and request time. The check does not send the installed version, settings, program lists or history. Nullora shows release metadata and you open the official release page separately if desired; the app does not download or run an installer. [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+
+Typography Lab downloads an additional font only after a separate explicit action. Opening the catalog, previewing available fonts, importing settings or starting the app does not download fonts. The selected file is requested from `raw.githubusercontent.com` using a fixed HTTPS URL for a pinned Google Fonts revision. GitHub sees ordinary request information, such as the visible source IP, time and file path. Settings, program lists, specimen text, history and personal files are not included. Expected size and SHA-256 are checked before use. The font stays in the application-local cache, without installing it in Windows. Automatic redirects, cookies and authentication are disabled. This is a separate manual action, not VPN or route verification. [Font details](docs/FONTS.md).
 
 A single connectivity check can send HTTPS requests to several enabled addresses in parallel. The result shows the first successful response, if any; requests already in progress may finish later. It includes addresses operated by Cloudflare, AWS and ipify. You can keep them, enter your own public HTTPS addresses without query strings, or turn the checks off. Each service contacted may see the source IP of the request, its time, its requested path and the check client's name. Diagnostics reads the status code and connection information. Cookies, automatic authentication and HTTP redirects are disabled.
 
@@ -93,6 +99,8 @@ The application window and setup use the Microsoft Edge WebView2 Runtime. WebVie
 The Windows account granted access during installation and suitably elevated administrators can control the service. That account can read the service's local settings and history. Windows system services and administrators have maintenance access. The window shows up to 500 recent events. The journal keeps a current and a previous file on disk. When the current file exceeds 4 MiB, the program tries to move it in place of the previous file. Retention depends on the number and size of events. Ordinary removal keeps protection settings and history. Select Remove protection settings and history in the removal wizard to erase them.
 
 To clear data left by the window and wizard from your Windows profile, close Nullora and its removal wizard. Open `%LOCALAPPDATA%` in File Explorer and delete `org.nullora.desktop` and `org.nullora.setup` if present. Delete exported copies from the locations where you saved them.
+
+To remove only downloaded optional fonts, first reset Typography Lab and close Nullora. In the app-local data directory `%LOCALAPPDATA%\org.nullora.desktop`, remove only `font-cache-v1` if it is present. This does not remove bundled fonts or change protection rules.
 
 An exported configuration can include paths to selected apps. Keep it where you choose and review the app list before importing it on another computer. For support, start with a redacted description. [What to include in a report](SUPPORT.md).
 
