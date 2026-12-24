@@ -7,6 +7,8 @@ pub mod check;
 #[cfg(windows)]
 pub mod daemon;
 #[cfg(windows)]
+mod evidence;
+#[cfg(windows)]
 pub mod host;
 #[cfg(windows)]
 pub mod recovery;

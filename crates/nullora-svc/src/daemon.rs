@@ -400,9 +400,15 @@ impl Daemon {
             }
         }
 
+        let sample_at = Instant::now();
         let sampled_from = procs::current_file_time();
-        let procs = procs::processes().unwrap_or_default();
-        let changed = self.rt.host_mut().update_bubble(&procs, sampled_from);
+        let result = procs::processes();
+        let sampled = result.is_ok().then_some(sample_at);
+        let procs = result.unwrap_or_default();
+        let changed = self
+            .rt
+            .host_mut()
+            .update_bubble(&procs, sampled_from, sampled);
         self.happ_running = procs
             .iter()
             .any(|p| HAPP_NAMES.contains(&p.name.to_lowercase().as_str()));
@@ -473,8 +479,10 @@ impl Daemon {
             }
             _ => {}
         }
+        let sample_at = Instant::now();
         let sampled_from = procs::current_file_time();
         let Ok(list) = procs::processes() else {
+            self.rt.host_mut().evidence.failed();
             if self.rt.host_mut().set_observed_servers([]) {
                 self.refresh_rules("selected VPN connection unavailable");
             }
@@ -506,7 +514,11 @@ impl Daemon {
                 .unwrap_or_default()
         };
         let servers_changed = self.rt.host_mut().set_observed_servers(observed);
-        if self.rt.host_mut().update_bubble(&list, sampled_from) {
+        if self
+            .rt
+            .host_mut()
+            .update_bubble(&list, sampled_from, Some(sample_at))
+        {
             self.refresh_rules("new program in the bubble");
         } else if servers_changed {
             self.refresh_rules("selected VPN connection changed");
@@ -626,6 +638,7 @@ impl Daemon {
             return;
         };
         self.rt.host_mut().rules_verified = Some(!leaked);
+        self.rt.host_mut().evidence_rules_at = (!leaked).then_some(now);
         if leaked {
             self.note(
                 "alarm",
@@ -861,6 +874,7 @@ impl Daemon {
                 self.policy_known = true;
                 self.rt.reconfigure(&policy);
                 self.rt.host_mut().policy = policy;
+                self.rt.host_mut().evidence.revise();
                 self.note("info", "policy", "bubble action saved");
                 return api::ok(self.status());
             }
@@ -967,7 +981,7 @@ impl Daemon {
         let secs = |d: Option<Duration>| d.map(|d| d.as_secs());
         let ago = |at: Option<Instant>| at.map(|a| now.saturating_duration_since(a).as_secs());
         let journal = self.journal.borrow();
-        json!({
+        let mut status = json!({
             "version": env!("CARGO_PKG_VERSION"),
             "dryRun": h.dry,
             "checksEnabled": !h.policy.check_targets.is_empty(),
@@ -1014,7 +1028,18 @@ impl Daemon {
             "lastFailure": h.last_failure.as_ref().map(|(t, text)| json!({ "t": t, "text": text })),
             "lastLogId": journal.last_id(),
             "logClearedAt": journal.cleared_at(),
-        })
+        });
+        h.add_process_evidence(
+            &mut status,
+            now,
+            self.policy_known,
+            m.state() == State::Ok
+                && m.busy().is_none()
+                && self.rules_stale.is_none()
+                && !self.simulated
+                && !self.canary.is_some_and(|(_, leaked)| leaked),
+        );
+        status
     }
 }
 
@@ -1065,6 +1090,47 @@ mod tests {
         let channel = channel().0;
         assert!(api::parse_reply(&d.handle(&ack, &channel, now).unwrap()).is_ok());
         assert!(api::parse_reply(&d.handle(&ack, &channel, now - REPLY_TIMEOUT).unwrap()).is_err());
+    }
+
+    #[test]
+    fn evidence_status_entry_reads_only_cached_sample_and_never_promotes_dry_rules() {
+        let now = Instant::now();
+        let mut d = synthetic_daemon(&[]);
+        let mut batch = crate::evidence::Batch::default();
+        let b = &d.rt.host().policy.bubbles[0].id;
+        batch.observe(
+            b,
+            &procs::Proc {
+                pid: 86,
+                ppid: 22,
+                name: "helper.exe".into(),
+            },
+            &procs::ProcessInfo {
+                path: r"C:\Test\helper.exe".into(),
+                start: 123,
+            },
+            false,
+            || "none",
+        );
+        d.rt.host_mut().evidence.accept(now, batch);
+        let line = serde_json::to_string(&Request::Status).unwrap();
+        let ch = channel().0;
+        let status = |d: &mut Daemon| {
+            api::parse_reply(&d.handle(&line, &ch, Instant::now()).unwrap()).unwrap()
+        };
+        let a = status(&mut d);
+        let b = status(&mut d);
+        assert_eq!(
+            a["processEvidence"]["generation"],
+            b["processEvidence"]["generation"]
+        );
+        assert_eq!(a["processEvidence"]["rows"][0]["role"], "descendant");
+        assert_eq!(a["processEvidence"]["rows"][0]["rule"], "unknown");
+        assert_eq!(a["bubble"]["processes"], json!([]));
+        d.rt.host_mut().evidence.failed();
+        assert_eq!(status(&mut d)["processEvidence"]["outcome"], "retained");
+        d.policy_known = false;
+        assert_eq!(status(&mut d)["processEvidence"]["outcome"], "unavailable");
     }
 
     #[test]
