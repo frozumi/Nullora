@@ -3,7 +3,7 @@ import { GROUPS, PRESETS, slug } from '../catalog.js';
 import { processes, programs, t } from '../i18n.js';
 import { appIcon, icon } from '../icons.js';
 import { Stage } from '../stage.js';
-import { ruleEvidence, verdict } from '../verdict.js';
+import { ruleEvidence, scopeUnconfirmed, verdict } from '../verdict.js';
 import { bubbleProcesses, knownPath, on, savePolicy, store } from '../store.js';
 import { animateSwitch, dialog, el, esc, keepFocus, menu, switchEl, toast } from '../ui.js';
 import { openPicker } from './picker.js';
@@ -103,6 +103,7 @@ function commonCoverage(bubble) {
   if (!status || status.lastFailure || status.canary?.leaked) return ['unknown', 'bubbles.coverageUnknown'];
   if (status.dryRun) return ['unknown', 'bubbles.coverageTest'];
   if (status.rules?.set === 'off') return ['off', 'bubbles.coverageOff'];
+  if (scopeUnconfirmed({ ...store, status })) return ['unknown', 'bubbles.coverageUnknown'];
   if (status.mode !== 'whole' && !bubble.enabled) return ['off', 'bubbles.coverageDisabled'];
   if (ruleEvidence(status).state !== 'ok') return ['unknown', 'bubbles.coverageUnknown'];
   if (status.mode === 'whole') return status.rules?.filters ? ['on', 'bubbles.coverageWhole'] : ['unknown', 'bubbles.coverageUnknown'];
@@ -229,7 +230,7 @@ function cardFor(b, expanded, changed) {
   if (!available()) card.querySelectorAll('button').forEach((button) => { button.disabled = true; });
   const orb = new Stage(card.querySelector('.orb'), { variant: 'mini' });
   orbs.push(orb);
-  const global = verdict({ status: store.status, offline: store.offline, policy: store.policy });
+  const global = verdict({ status: store.status, offline: store.offline, policy: store.policy, policyPending: store.policyPending });
   orb.set({ id: b.enabled ? global.id : 'released' });
   return card;
 }
@@ -296,7 +297,7 @@ export function mount(root) {
     const list = store.policy?.bubbles || [];
     const status = store.status;
     const rules = status?.rules;
-    const coverageState = [store.offline, store.policyPending, Boolean(store.policy), status?.dryRun, status?.mode, status?.canary?.leaked, Boolean(status?.lastFailure), rules?.set, rules?.filters, rules?.verified, rules?.coveredApps, rules?.reservedApps, status?.bubbleServers];
+    const coverageState = [store.offline, store.policyPending, Boolean(store.policy), store.policy?.mode, status?.busy, status?.dryRun, status?.mode, status?.canary?.leaked, Boolean(status?.lastFailure), rules?.set, rules?.filters, rules?.verified, rules?.coveredApps, rules?.reservedApps, status?.bubbleServers];
     const running = (status?.bubble?.processes || []).map((p) => [p.bubble, p.pid, p.name, p.path]);
     const next = JSON.stringify([list, running, status?.bubble?.coveredProcesses, rules?.learned, status?.state, coverageState, [...found]]);
     if (next === sig) return;

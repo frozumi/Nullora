@@ -15,7 +15,7 @@ export function createPreview() {
     checkTargets: ['https://checkip.amazonaws.com', 'https://api.ipify.org'],
   };
   const status = {
-    version: '1.5.0',
+    version: '1.6.0',
     mode: policy.mode,
     dryRun: params.get('dry') !== '0',
     state: params.get('state') || 'OK',
@@ -62,9 +62,9 @@ export function createPreview() {
       if (updateFixture.reply) return structuredClone(updateFixture.reply);
       const status = updateFixture.status;
       if (status === 'error') throw new Error('preview-error');
-      const result = { status, currentVersion: '1.5.0', repository: 'frozumi/Nullora', checkedAt: Date.now() };
+      const result = { status, currentVersion: '1.6.0', repository: 'frozumi/Nullora', checkedAt: Date.now() };
       if (['available', 'current', 'ahead'].includes(status)) {
-        const version = status === 'available' ? '1.5.1' : status === 'ahead' ? '1.4.2' : '1.5.0';
+        const version = status === 'available' ? '1.6.1' : status === 'ahead' ? '1.5.0' : '1.6.0';
         Object.assign(result, { tag: 'v' + version, latestVersion: version, publishedAt: '2026-12-24T12:00:00Z',
           name: 'Preview release', notes: 'Synthetic preview only.\nRelease notes are plain text.', notesTruncated: false });
       }

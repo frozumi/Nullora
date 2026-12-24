@@ -391,6 +391,13 @@
   color: #fff;
 }
 
+/* Diagnostic observations may contain long OS adapter or program names. */
+.check-page .check-item > :is(.title, .value, .desc, .fix),
+.check-page .verdict-copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .check-item .title {
   font-weight: 500;
 }

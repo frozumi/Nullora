@@ -57,3 +57,23 @@ test('copied journal contains only timestamps, levels and allowlisted events', (
   for (const token of ['Fixture Person', 'synthetic', 'fixture-share', 'example.invalid', 'marker', 'APPDATA', 'new-event'])
     assert.ok(!lines.includes(token));
 });
+
+test('reports do not claim new rules or scope when settings are unconfirmed', () => {
+  const sample = {log:[], offline:false, policy:{mode:'whole',bubbles:[]},status:{
+    mode:'whole', state:'OK', tunnel:{alias:'happ'}, lastCheck:{ok:true,viaTunnel:true,agoS:0},
+    rules:{set:'normal',filters:6,verified:true},
+  }};
+  for (const full of [false,true]) {
+    assert.match(reportText(full,sample), /Protection is on/m);
+    for (const changed of [
+      {...sample,policyPending:true},
+      {...sample,status:{...sample.status,busy:true}},
+      {...sample,policy:{mode:'bubble',bubbles:[]}},
+    ]) {
+      const output=reportText(full,changed);
+      assert.match(output,/Protection is only partly on/);
+      assert.doesNotMatch(output,/Protection is on$/m);
+      assert.match(output,/The current rules could not be confirmed yet/);
+    }
+  }
+});

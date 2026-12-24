@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { compatOf, sceneFor, verdict, VERDICT_IDS } from '../ui/js/verdict.js';
 
-const policy = { bubbles: [{ id: 'claude', enabled: true, apps: [{ name: 'Claude', path: 'Claude.exe' }] }] };
+const policy = { mode: 'bubble', bubbles: [{ id: 'claude', enabled: true, apps: [{ name: 'Claude', path: 'Claude.exe' }] }] };
 const base = {
   state: 'OK',
   dryRun: false,
@@ -42,7 +42,7 @@ test('an unconfirmed VPN never gets the plain green verdict', () => {
 });
 
 test('whole PC rules do not depend on selected bubble apps', () => {
-  const noApps = { bubbles: [] };
+  const noApps = { mode: 'whole', bubbles: [] };
   const status = { ...base, mode: 'whole' };
   const result = verdict({ status, policy: noApps });
   assert.equal(result.id, 'active');
@@ -54,7 +54,7 @@ test('whole PC rules do not depend on selected bubble apps', () => {
 test('a bubble waiting for its VPN server gets a partial verdict', () => {
   assert.equal(ask({ bubbleServers: { claude: false } }), 'partial');
   assert.equal(ask({ bubbleServers: { claude: true } }), 'active');
-  assert.equal(ask({ mode: 'whole', bubbleServers: { claude: false } }), 'active');
+  assert.equal(ask({ mode: 'whole', bubbleServers: { claude: false } }, { ...policy, mode: 'whole' }), 'active');
 });
 
 test('a configured application without confirmed coverage identifies the rules problem', () => {
@@ -106,4 +106,30 @@ test('normal protection needs intact, normal rules and coverage of observed runn
     { bubble: { processes: [{ pid: 7, bubble: 'claude' }] } },
   ]) assert.equal(ask(patch), 'partial', JSON.stringify(patch));
   assert.equal(ask({bubble:{processes:[{pid:7,bubble:'claude'}],coveredProcesses:[7]}}), 'active');
+});
+
+test('pending settings and stale scope never confirm the target', () => {
+  const bubble = { ...policy, mode: 'bubble' };
+  const whole = { ...policy, mode: 'whole' };
+  const wholeStatus = {...base, mode: 'whole'};
+  for (const input of [
+    {status: base, policy: bubble, policyPending: true},
+    {status: {...base, busy: true}, policy: bubble},
+    {status: base, policy: whole},
+    {status: wholeStatus, policy: bubble},
+    {status: wholeStatus, policy: whole, policyPending:true},
+    {status: {...base, mode: null}, policy: bubble},
+    {status: {...base, mode: 'unknown'}, policy: bubble},
+    {status: wholeStatus, policy: null},
+    {status: base, policy: {bubbles:policy.bubbles}},
+  ]) {
+    const v = verdict(input);
+    assert.equal(v.id, 'partial', JSON.stringify(input));
+    assert.notEqual(v.evidence.find(row => row.id==='rules').state, 'ok');
+  }
+  assert.equal(verdict({status:base,policy:bubble}).id,'active');
+  assert.equal(verdict({status:wholeStatus,policy:whole}).id,'active');
+  assert.equal(verdict({status:{...base,state:'BREACH'},policy:whole,policyPending:true}).id,'breach');
+  assert.equal(verdict({status:{...base,state:'LOCKDOWN'},policy:whole,policyPending:true}).id,'lockdown');
+  assert.equal(verdict({status:{...base,dryRun:true},policy:whole,policyPending:true}).id,'dry');
 });

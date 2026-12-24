@@ -122,6 +122,7 @@ export function dialog({ title, lead = '', body = '', wide = false, actions = []
     const row = back.querySelector('.dialog-actions');
     let closed = false;
     let unlock = () => {};
+    let preferredAction = null;
     const releaseActions = [];
     const close = (value) => {
       if (closed) return;
@@ -137,6 +138,7 @@ export function dialog({ title, lead = '', body = '', wide = false, actions = []
     };
     for (const a of actions) {
       const b = el(`<button type="button" class="btn ${a.kind || ''}"><span>${esc(a.label)}</span></button>`);
+      if (a.initialFocus && !preferredAction) preferredAction = b;
       const submit = () => {
         if (a.validate && !a.validate()) return;
         close(a.value);
@@ -161,7 +163,7 @@ export function dialog({ title, lead = '', body = '', wide = false, actions = []
     document.addEventListener('keydown', onKey, true);
     document.getElementById('layer').append(back);
     unlock = lockBackground(back);
-    const first = back.querySelector('input, textarea, .dialog-actions .btn.solid, .dialog-actions .btn');
+    const first = preferredAction || back.querySelector('input, textarea, .dialog-actions .btn.solid, .dialog-actions .btn');
     if (first && !first.matches(':disabled')) first.focus();
     else {
       const surface = back.querySelector('[role="dialog"]');

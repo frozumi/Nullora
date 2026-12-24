@@ -35,14 +35,14 @@ export function historyText(entries, now = Date.now(), short = false) {
   }).join('\n');
 }
 
-export function reportText(full, { status, offline, policy, log }, now = Date.now()) {
+export function reportText(full, { status, offline, policy, policyPending, log }, now = Date.now()) {
   const timeFormatter = new Intl.DateTimeFormat(getLang(), { dateStyle: 'short', timeStyle: 'medium' });
   const lines = [t(full ? 'report.full' : 'report.short'), timeFormatter.format(now)];
   const field = (label, value) => lines.push(`${t(label)}  ${value}`);
   const current = offline ? null : status;
   const version = /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(current?.version) ? current.version : t('report.unavailable');
   field('about.buildVersion', version);
-  const result = verdict({ status: current, policy });
+  const result = verdict({ status: current, policy, policyPending });
   field('security.status', t(`v.${result.id}.title`));
   field('facts.tunnel', current ? t(current.tunnel ? 'report.detected' : 'facts.noTunnel') : t('report.unavailable'));
   const rules = result.evidence.find((item) => item.id === 'rules');
@@ -52,7 +52,7 @@ export function reportText(full, { status, offline, policy, log }, now = Date.no
     field('facts.rules', t(key));
   }
   if (full && current) {
-    field('set.scope', t(current.mode === 'whole' ? 'set.scopeWhole' : 'set.scopeApps'));
+    field('set.scope', t(result.scopePending ? 'report.unavailable' : current.mode === 'whole' ? 'set.scopeWhole' : 'set.scopeApps'));
     const check = result.evidence.find((item) => item.id === 'check');
     const key = check.note === 'disabled' ? 'ev.check.disabled' : ({ ok: 'report.checkOk', bad: 'report.checkFailed',
       warn: 'report.checkStale', unknown: 'report.unavailable' })[check.state];

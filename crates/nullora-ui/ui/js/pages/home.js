@@ -5,7 +5,7 @@ import { icon } from '../icons.js';
 import { feed } from '../scene.js';
 import { Stage } from '../stage.js';
 import { command, loadPolicy, on, refresh, savePolicy, store } from '../store.js';
-import { ruleEvidence, verdict } from '../verdict.js';
+import { ruleEvidence, scopeUnconfirmed, verdict } from '../verdict.js';
 import { dialog, el, esc, menu, toast } from '../ui.js';
 import { startOnboarding } from './onboarding.js';
 import { confirmRecovery } from './recovery.js';
@@ -44,6 +44,7 @@ async function releaseAfterConfirmation() {
 function wholePcStatus(status) {
   if (store.policyPending) return 'home.whole.applying';
   if (!status || store.forbidden) return 'home.whole.unavailable';
+  if (scopeUnconfirmed({ ...store, status })) return 'home.whole.unconfirmed';
   if (status.mode !== 'whole') return 'home.whole.configure';
   if (status.dryRun) return 'home.whole.test';
   if (status.state === 'PAUSED' || status.state === 'PORTAL') return 'home.whole.paused';
@@ -303,7 +304,7 @@ function setText(node, text) {
 
 function showDetails() {
   const status = store.offline ? null : store.status;
-  const v = verdict({ status, offline: store.offline, policy: store.policy });
+  const v = verdict({ status, offline: store.offline, policy: store.policy, policyPending: store.policyPending });
   const body = el(`<div class="proof">${v.evidence.map((row) => `<div class="proof-row ${row.state}">
     <span class="glyph" aria-hidden="true">${GLYPH[row.state] ? icon(GLYPH[row.state]) : ''}</span>
     <span class="label">${esc(proofLabel(row))}</span><span class="when">${esc(proofWhen(row))}</span></div>`).join('')}</div>`);
@@ -428,7 +429,7 @@ export function mount(root, params = {}) {
 
   const update = () => {
     const s = store.offline ? null : store.status;
-    const v = verdict({ status: s, offline: store.offline, policy: store.policy });
+    const v = verdict({ status: s, offline: store.offline, policy: store.policy, policyPending: store.policyPending });
     const list = store.policy?.bubbles || [];
     const left = s?.pauseLeftS ?? s?.portalLeftS ?? null;
     pauseTotal = left == null ? 0 : Math.max(pauseTotal, left);

@@ -14,7 +14,7 @@ export async function openReport() {
   </div>`);
   const preview = body.querySelector('textarea');
   const choices = [...body.querySelectorAll('button')];
-  const snapshot = { status: store.status, offline: store.offline, policy: store.policy, log: store.log };
+  const snapshot = { status: store.status, offline: store.offline, policy: store.policy, policyPending: store.policyPending, log: store.log };
   const now = Date.now();
   function show(full) {
     preview.value = reportText(full, snapshot, now);

@@ -4,6 +4,7 @@ import { fx } from '../fx.js';
 import { setLang, t } from '../i18n.js';
 import { icon } from '../icons.js';
 import { updateStepTrack } from '../motion.js';
+import { createOnboardingScan, vpnScanStatus } from '../onboarding-scan.js';
 import { feed } from '../scene.js';
 import { Stage } from '../stage.js';
 import { command, loadPolicy, refresh, savePolicy, setPref, store } from '../store.js';
@@ -37,8 +38,8 @@ export function startOnboarding({ rerun = false } = {}) {
     draft: emptyDraft(),
     action: store.policy?.bubbleAction === 'kill' ? 'kill' : 'freeze',
     autoQ: store.policy?.autoQuarantineS ?? 0,
-    scan: null,
-    scanning: false,
+    scan: createOnboardingScan({ check: scanSystem }),
+    skipping: false,
     ack: false,
     result: null,
     applying: false,
@@ -76,6 +77,7 @@ export function startOnboarding({ rerun = false } = {}) {
   const close = () => {
     if (open !== root) return;
     open = null;
+    ctx.scan.abandon();
     document.removeEventListener('keydown', onKey, true);
     unlock({ closing: true });
     cleanupStep();
@@ -83,21 +85,30 @@ export function startOnboarding({ rerun = false } = {}) {
     setTimeout(() => root.remove(), fx.tier() ? 260 : 0);
   };
   const skip = async () => {
-    const ok = await dialog({
-      title: t('ob.skipTitle'),
-      lead: t('ob.skipText'),
-      actions: [{ label: t('ob.stay'), value: false }, { label: t('ob.skip'), value: true, kind: 'solid' }],
-    });
-    if (!ok) return;
-    setPref('onboarded', true);
-    close();
+    if (open !== root || ctx.applying || ctx.skipping || id() === 'done') return;
+    ctx.skipping = true;
+    try {
+      const ok = await dialog({
+        title: t('ob.skipTitle'),
+        lead: t('ob.skipText'),
+        actions: [{ label: t('ob.stay'), value: false }, { label: t('ob.skip'), value: true, kind: 'solid' }],
+      });
+      if (!ok || open !== root || ctx.applying) return;
+      // Only the onboarding preference changes on Skip; never save the draft.
+      setPref('onboarded', true);
+      close();
+    } finally {
+      ctx.skipping = false;
+    }
   };
   skipButton.addEventListener('click', skip);
   const onKey = (e) => {
     if (document.querySelector('.backdrop:not([inert])')) return;
     if (e.key === 'Escape') {
       e.stopPropagation();
-      skip();
+      if (ctx.applying) return;
+      if (id() === 'done') close();
+      else skip();
     }
   };
   document.addEventListener('keydown', onKey, true);
@@ -107,7 +118,8 @@ export function startOnboarding({ rerun = false } = {}) {
   const presetIds = () => [...ctx.draft.presets];
 
   function scene() {
-    const sceneId = { scan: 'diagnosing', vpn: 'checking', drop: 'down', recovery: 'released', review: 'checking', done: ctx.result?.ok ? 'active' : ctx.result ? 'error' : 'checking' }[id()] || 'active';
+    const scanScene = { loading: 'diagnosing', error: 'error' }[ctx.scan.get().status] || 'checking';
+    const sceneId = { scan: scanScene, vpn: 'checking', drop: 'down', recovery: 'released', review: 'checking', done: ctx.result?.ok ? 'active' : ctx.result ? 'error' : 'checking' }[id()] || 'active';
     stage.set({ id: sceneId });
     const bubbles = [...ctx.draft.presets].map((pid) => {
       const p = PRESETS.find((x) => x.id === pid);
@@ -141,6 +153,7 @@ export function startOnboarding({ rerun = false } = {}) {
   }
 
   function go(step) {
+    if (id() === 'scan') ctx.scan.abandon();
     cleanupStep();
     ctx.step = Math.max(0, Math.min(ctx.steps.length - 1, step));
     const body = root.querySelector('.ob-body');
@@ -158,17 +171,10 @@ export function startOnboarding({ rerun = false } = {}) {
   const heading = (title, lead) => `<h1 tabindex="-1">${esc(title)}</h1>${lead ? `<p class="lead">${esc(lead)}</p>` : ''}`;
   const next = () => go(ctx.step + 1);
 
-  async function runScan(body) {
-    ctx.scanning = true;
-    ctx.scan = null;
-    renderScan(body);
-    try {
-      ctx.scan = await scanSystem();
-    } catch (e) {
-      ctx.scan = { error: String(e) };
-    }
-    ctx.scanning = false;
-    if (id() === 'scan') renderScan(body);
+  function runScan(body) {
+    return ctx.scan.run(() => {
+      if (open === root && id() === 'scan') renderScan(body);
+    });
   }
 
   function findingRow(f, i) {
@@ -180,11 +186,24 @@ export function startOnboarding({ rerun = false } = {}) {
   }
 
   function renderScan(body) {
-    const s = ctx.scan;
-    let inner;
-    if (ctx.scanning) inner = `<div class="scan-wait"><div class="spinner"></div><span>${esc(t('scan.running'))}</span></div>`;
-    else if (!s || s.error) inner = `<div class="empty">${esc(t('scan.failed'))}</div>`;
-    else {
+    const { status, data: s } = ctx.scan.get();
+    const summary = body.querySelector('.scan-summary');
+    const spinner = body.querySelector('[data-scan-spinner]');
+    const statusLine = spinner.parentElement;
+    summary.dataset.scanState = status;
+    summary.textContent = t({
+      idle: 'ob.scan.idle', loading: 'scan.running', error: 'scan.failed',
+      empty: 'ob.scan.emptyStatus', success: 'ob.scan.successStatus',
+    }[status], { n: s?.vpn.length ?? 0 });
+    spinner.hidden = status !== 'loading';
+    statusLine.classList.toggle('scan-wait', status === 'loading');
+    const retry = body.querySelector('[data-rescan]');
+    retry.disabled = status === 'loading';
+    retry.setAttribute('aria-busy', String(status === 'loading'));
+    const nextButton = root.querySelector('[data-next]');
+    if (nextButton) nextButton.textContent = t(s ? 'ob.next' : 'ob.scan.without');
+    let inner = status === 'error' ? `<p class="learn-note">${esc(t('ob.scan.errorHint'))}</p>` : '';
+    if (s) {
       const order = { bad: 0, warn: 1, info: 2, good: 3 };
       const rows = [...s.findings].sort((a, b) => order[a.level] - order[b.level]);
       const adapters = s.adapters.map((a) => `<li class="${a.tunnel ? 'tun' : ''}"><b>${esc(a.alias)}</b> <span>${esc(a.description)}</span>${a.tunnel ? `<span class="tag live">${esc(t('scan.tunnel'))}</span>` : ''}${a.virtual_switch ? `<span class="tag">${esc(t('scan.virtual'))}</span>` : ''}</li>`).join('');
@@ -198,7 +217,8 @@ export function startOnboarding({ rerun = false } = {}) {
         <div><h3>${esc(t('scan.adapters'))}</h3><ul class="plain">${adapters}</ul></div></div>
         <p class="learn-note">${esc(t('scan.local'))}</p>`;
     }
-    body.querySelector('.scan-out').innerHTML = inner;
+    body.querySelector('.scan-detail').innerHTML = inner;
+    scene();
   }
 
   async function review(body) {
@@ -210,14 +230,16 @@ export function startOnboarding({ rerun = false } = {}) {
       diag = null;
     }
     if (id() !== 'review') return;
-    const dry = store.pipe === 'nullora-dry' || ctx.scan?.dryRun || store.status?.dryRun;
+    const scanResult = ctx.scan.get();
+    const acceptedScan = scanResult.data;
+    const dry = store.pipe === 'nullora-dry' || acceptedScan?.dryRun || store.status?.dryRun;
     const ok = [];
     const attention = [];
     const unknown = [];
     const progs = apps().count;
     (progs ? ok : attention).push(progs ? t('rv.apps', { n: progs }) : t('rv.noApps'));
     ok.push(t(ctx.action === 'kill' ? 'rv.actionKill' : 'rv.actionFreeze'));
-    for (const f of ctx.scan?.findings || []) {
+    for (const f of acceptedScan?.findings || []) {
       if (f.level === 'bad' || f.level === 'warn') attention.push(`${t(`sf.${f.id}.title`, { v: f.detail || '' })}`);
     }
     if (diag) {
@@ -228,8 +250,8 @@ export function startOnboarding({ rerun = false } = {}) {
       }
       ok.push(t('rv.diagOk'));
     } else unknown.push(t('rv.noDiag'));
-    if (ctx.scan?.vpn?.some((v) => v.compat !== 'confirmed')) unknown.push(t('rv.compat'));
-    if (!ctx.scan) unknown.push(t('rv.noScan'));
+    if (acceptedScan?.vpn.some((v) => v.compat !== 'confirmed')) unknown.push(t('rv.compat'));
+    if (!acceptedScan) unknown.push(t(scanResult.status === 'error' ? 'rv.scanFailed' : 'rv.noScan'));
     unknown.push(t('rv.wsl'));
     const list = (title, items, cls) => (items.length ? `<section class="rv ${cls}"><h3>${esc(title)}</h3><ul>${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></section>` : '');
     out.innerHTML = `${dry ? `<div class="proof-note dry">${esc(t('rv.dry'))}</div>` : ''}
@@ -279,7 +301,7 @@ export function startOnboarding({ rerun = false } = {}) {
     if (store.status?.state === 'SETUP') await command({ cmd: 'setupDone' });
     const status = await settled();
     ctx.applying = false;
-    const v = verdict({ status, offline: !status, policy: store.policy });
+    const v = verdict({ status, offline: !status, policy: store.policy, policyPending: store.policyPending });
     ctx.result = {
       ok: ['active', 'compat'].includes(v.id),
       partial: ['partial', 'checking', 'dry'].includes(v.id),
@@ -347,17 +369,18 @@ export function startOnboarding({ rerun = false } = {}) {
       nav(next);
     },
     scan(body) {
-      body.innerHTML = `${heading(t('ob.scan.title'), t('ob.scan.text'))}<div class="scan-out"></div>
-        <details class="why"><summary>${esc(t('ob.scan.whyTitle'))}</summary><p>${esc(t('ob.scan.why'))}</p></details>
-        <button class="btn quiet" data-rescan>${icon('spin')}${esc(t('scan.again'))}</button>`;
+      body.innerHTML = `${heading(t('ob.scan.title'), t('ob.scan.text'))}<div class="scan-out">
+        <div><span class="spinner" data-scan-spinner hidden aria-hidden="true"></span>
+          <p class="scan-summary" role="status" aria-live="polite"></p></div>
+        <button class="btn quiet" type="button" data-rescan>${icon('spin')}${esc(t('scan.again'))}</button>
+        <div class="scan-detail"></div></div>
+        <details class="why"><summary>${esc(t('ob.scan.whyTitle'))}</summary><p>${esc(t('ob.scan.why'))}</p></details>`;
       body.querySelector('[data-rescan]').addEventListener('click', () => runScan(body));
       nav(next);
       runScan(body);
     },
     vpn(body) {
-      const s = ctx.scan;
-      const v = s?.vpn?.[0];
-      const status = !s ? 'unknown' : !v ? 'none' : v.compat;
+      const { status, client: v } = vpnScanStatus(ctx.scan.get());
       body.innerHTML = `${heading(t('ob.vpn.title'), t('ob.vpn.text'))}
         <div class="rv-grid"><section class="rv ${status === 'confirmed' ? 'ok' : 'warn'}"><h3>${esc(t(`ob.vpn.s.${status}.title`, { v: v?.name || '' }))}</h3><p>${esc(t(`ob.vpn.s.${status}.text`, { v: v?.name || '' }))}</p></section>
         <section class="rv ok"><h3>${esc(t('ob.vpn.supported'))}</h3><ul><li>${esc(t('ob.vpn.y1'))}</li><li>${esc(t('ob.vpn.y2'))}</li></ul></section>

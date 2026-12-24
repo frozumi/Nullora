@@ -54,15 +54,24 @@ function evidence(status, enabledApps) {
   ];
 }
 
-export function verdict({ status, offline = false, policy = null }) {
+// A service OK can refer to the prior policy while a new scope is being applied.
+// Missing or inconsistent scope is not confirmation of the selected settings.
+export function scopeUnconfirmed({ status, policy, policyPending = false }) {
+  return policyPending === true || status?.busy === true || !policy ||
+    !['bubble', 'whole'].includes(status?.mode) ||
+    policy.mode !== status.mode;
+}
+
+export function verdict({ status, offline = false, policy = null, policyPending = false }) {
   if (offline || !status) return build('unknown', [], {});
   const st = status.state;
   const bubbles = (policy?.bubbles || []).filter((b) => b.enabled);
   const enabledApps = bubbles.reduce((n, b) => n + b.apps.length, 0);
   const rows = evidence(status, enabledApps);
+  const scopePending = scopeUnconfirmed({ status, policy, policyPending });
   const compat = compatOf(`${status.tunnel?.alias || ''} ${status.tunnel?.description || ''}`);
   const whole = status.mode === 'whole';
-  const waitingServers = !whole && (Object.values(status.bubbleServers || {}).includes(false) ||
+  const waitingServers = !scopePending && !whole && (Object.values(status.bubbleServers || {}).includes(false) ||
     bubbles.some((b) => b.vpnServer && status.bubbleServers?.[b.id] !== true));
   const unconfirmedApps = !whole && bubbles.some((bubble) =>
     bubble.apps.some((app) => !status.rules?.coveredApps?.[bubble.id]?.includes(app.path)));
@@ -75,7 +84,11 @@ export function verdict({ status, offline = false, policy = null }) {
     rows[3].state = 'warn';
     rows[3].note = 'coverage';
   }
-  const extra = { compat, failure: status.lastFailure || null, enabledApps, whole, waitingServers };
+  if (scopePending && rows[3].state === 'ok') {
+    rows[3].state = 'warn';
+    rows[3].note = 'unverified';
+  }
+  const extra = { compat, failure: status.lastFailure || null, enabledApps, whole, waitingServers, scopePending };
 
   if (st === 'BREACH') return build('breach', rows, extra);
   if (st === 'LOCKDOWN') return build('lockdown', rows, extra);
@@ -95,8 +108,8 @@ export function verdict({ status, offline = false, policy = null }) {
   if (st === 'OK') {
     if (status.dryRun) return build('dry', rows, extra);
     const problems = rows.filter((r) => r.state !== 'ok').map((r) => r.id);
-    const noApps = !whole && !enabledApps;
-    if (problems.length || noApps || waitingServers || status.lastFailure) {
+    const noApps = !scopePending && !whole && !enabledApps;
+    if (scopePending || problems.length || noApps || waitingServers || status.lastFailure) {
       return build('partial', rows, { ...extra, problems, noApps });
     }
     if (compat !== 'confirmed') return build('compat', rows, extra);
