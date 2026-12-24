@@ -1,6 +1,6 @@
 # Bubble application icons
 
-Nullora displays these bundled SVGs as small, decorative app-identification aids in the Bubbles list. They are **not verified executable logos**, code-signing results, security state, endorsements, partnership claims or Nullora branding. An exact filename match is only a visual hint. Unmatched apps display an original neutral window glyph; distinct full paths remain separate and visible when executable basenames match. No external icon service or executable extraction is used by these rows.
+Nullora displays these bundled SVGs as small, decorative app-identification aids in Bubble and picker lists and the app orbit. They are **not verified executable logos**, code-signing results, security state, endorsements, partnership claims or Nullora branding. An exact filename match is only a visual hint. Unmatched apps display an original neutral window glyph; distinct full paths remain separate and visible when executable basenames match. No external icon service or executable extraction is used by these displays.
 
 ## Reproducible source
 

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod discover;
+mod discovery_model;
 mod notifications;
 mod recovery;
 mod scan;
@@ -123,34 +124,31 @@ async fn quick_vpn_check() -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
-async fn discover(query: String) -> Vec<Value> {
-    let query: String = query.chars().take(100).collect();
+async fn discover(query: String) -> Value {
     tauri::async_runtime::spawn_blocking(move || discover::find(&query))
         .await
-        .unwrap_or_default()
+        .unwrap_or_else(|_| discover::search_failed())
 }
 
 #[tauri::command]
 async fn running_apps() -> Vec<Value> {
     tauri::async_runtime::spawn_blocking(discover::running)
         .await
-        .unwrap_or_default()
+        .unwrap_or_else(|_| vec![json!({"hidden":0,"incomplete":true})])
 }
 
 #[tauri::command]
-async fn inspect_app(path: String) -> Value {
+async fn check_app_path(path: String) -> Value {
     tauri::async_runtime::spawn_blocking(move || discover::inspect(&path))
         .await
-        .unwrap_or_else(|_| json!({ "valid": false }))
+        .unwrap_or_else(|_| discover::check_unknown())
 }
 
 #[tauri::command]
-async fn app_icon(path: String) -> Result<tauri::ipc::Response, String> {
-    tauri::async_runtime::spawn_blocking(move || discover::icon_png(&path))
+async fn check_app_paths(paths: Vec<String>) -> Value {
+    tauri::async_runtime::spawn_blocking(move || discover::inspect_many(&paths))
         .await
-        .map_err(|e| e.to_string())?
-        .map(tauri::ipc::Response::new)
-        .ok_or_else(|| "no icon".to_string())
+        .unwrap_or_else(|_| json!({"status":"error","results":[]}))
 }
 
 #[tauri::command]
@@ -331,8 +329,8 @@ fn main() {
             quick_vpn_check,
             discover,
             running_apps,
-            inspect_app,
-            app_icon,
+            check_app_path,
+            check_app_paths,
             exit_app,
             run_at_login,
             set_run_at_login,

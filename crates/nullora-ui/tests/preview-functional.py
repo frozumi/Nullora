@@ -66,7 +66,7 @@ def removal_after_refresh(page, errors):
     nav(page, "bubbles")
     expect(page.locator(".bubble-card").first.locator(".app-row")).to_have_count(1)
     page.evaluate("async () => { const m=await import('./js/store.js'); await m.loadPolicy() }")
-    page.locator(".bubble-card").first.locator(".app-row button").click()
+    page.locator(".bubble-card").first.locator(".app-row [data-app-remove]").click()
     page.wait_for_function("window.__nullora.store.policy.bubbles[0].apps.length === 0")
     assert not errors, errors
 
@@ -105,36 +105,39 @@ def close_focus(page, errors):
 def picker_selection(page, errors):
     nav(page, "bubbles")
     expect(page.locator(".bubble-card")).to_have_count(2)
+    before = page.evaluate("structuredClone(window.__nullora.store.policy.bubbles[0].apps)")
     page.locator(".bubble-card").first.locator(".apps > button.btn.quiet").last.click()
-    search = page.locator(".dialog input[type=search]")
+    search = page.locator(".picker-draft input[type=search]")
     search.fill("Claude")
-    expect(page.locator(".dialog .pick.chosen").filter(has_text="Claude")).to_have_count(1)
+    expect(page.locator(".picker-results .pick[data-in-bubble]").filter(has_text="Claude")).to_have_count(1)
     search.fill("Firefox")
-    button = page.locator(".dialog .pick").filter(has_text="Firefox").first
+    button = page.locator(".picker-results .pick[data-selector-kind=exact]").filter(has_text="Firefox").first
     expect(button).to_be_visible()
-    button.click()
-    expect(button).to_have_class("pick chosen")
+    button.click();expect(button).to_have_attribute("aria-pressed", "true")
+    assert page.evaluate("window.__nullora.store.policy.bubbles[0].apps") == before
     search.fill("Claude")
-    expect(page.locator(".dialog .pick.chosen").filter(has_text="Claude")).to_have_count(1)
+    expect(page.locator(".picker-results .pick[data-in-bubble]").filter(has_text="Claude")).to_have_count(1)
     search.fill("Firefox")
-    expect(page.locator(".dialog .pick.chosen").filter(has_text="Firefox")).to_have_count(1)
-    page.locator(".dialog .pick.chosen").filter(has_text="Firefox").click()
-    assert page.evaluate("window.__nullora.store.policy.bubbles[0].apps.filter(a=>a.path.toLowerCase().endsWith('firefox.exe')).length") == 1
-    # A legacy basename may represent a different executable; individual qualified paths
-    # must not be presented as explicitly configured. Only catalog fallback matches names.
-    page.locator(".dialog [data-way=name]").click()
-    page.locator(".dialog .ai-box input").fill("DemoEditor.exe")
-    page.locator(".dialog .ai-box button").click()
-    page.wait_for_function("window.__nullora.store.policy.bubbles[0].apps.some(a=>a.path==='DemoEditor.exe')")
+    expect(page.locator(".picker-results .pick[data-selector-kind=exact]").filter(has_text="Firefox")).to_have_attribute("aria-pressed", "true")
+    page.locator(".picker-results .pick[data-selector-kind=exact]").filter(has_text="Firefox").click()
+    assert page.evaluate("window.__nullora.store.policy.bubbles[0].apps") == before
+    # A name-only selector and distinct qualified candidates remain separate.
+    page.locator(".picker-draft [data-way=name]").click()
+    page.locator(".picker-manual input").fill("DemoEditor.exe")
+    page.locator(".picker-manual [data-stage]").click()
     search.fill("DemoEditor")
-    expect(page.locator(".dialog .pick").filter(has_text="DemoEditor")).to_have_count(2)
-    expect(page.locator(".dialog .pick.chosen").filter(has_text="DemoEditor")).to_have_count(0)
+    expect(page.locator(".picker-results .pick[data-selector-kind=exact]").filter(has_text="DemoEditor")).to_have_count(2)
     for name in ("DemoEditor A", "DemoEditor B"):
-        b = page.locator(".dialog .pick").filter(has_text=name)
-        b.click()
-        expect(b).to_have_class("pick chosen")
-    assert page.evaluate("window.__nullora.store.policy.bubbles[0].apps.filter(a=>a.path.toLowerCase().endsWith('demoeditor.exe')).length") == 3
+        row=page.locator(".picker-results .pick").filter(has_text=name)
+        row.click();expect(row).to_have_attribute("aria-pressed", "true")
+    assert page.evaluate("window.__nullora.store.policy.bubbles[0].apps") == before
+    page.get_by_role("dialog").get_by_role("button",name="Review selection").click()
+    expect(page.locator(".picker-review-list li")).to_have_count(3)
+    assert page.evaluate("window.__nullora.store.policy.bubbles[0].apps") == before
+    page.get_by_role("dialog").get_by_role("button",name="Save").click()
+    page.wait_for_function("window.__nullora.store.policyFresh && window.__nullora.store.policy.bubbles[0].apps.filter(a=>a.path.toLowerCase().endsWith('demoeditor.exe')).length===3")
     assert not errors, errors
+
 
 def target_validation(page, errors):
     nav(page, "settings")

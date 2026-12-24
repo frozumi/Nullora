@@ -1,5 +1,17 @@
 # Изменения
 
+## 1.9.0 — локальный кандидат
+
+### Выбор программ и предпросмотр
+- Поиск, выбранные программы и итоговое применение разделены. Можно собрать несколько строк, увидеть точные файлы или явные селекторы по имени, затем подтвердить один набор изменений. Отмена не сохраняет ни одной строки.
+- Одноимённые EXE с разными путями больше не скрываются и не объединяются автоматически. Пресеты показывают отдельные компоненты; найденный помощник не подменяет главный файл. Слишком длинный или неподдерживаемый путь не превращается в более широкий селектор.
+- Ошибка поиска, неполный или ограниченный результат и пустой список различаются. Поздние ответы не заменяют актуальный поиск. Перед записью повторно проверяются выбранные точные файлы и актуальность настроек.
+
+### Проверка и уточнение пути
+- У каждой программы в пузыре доступна ручная проверка файла: найден, отсутствует, доступ запрещён, не поддерживается или не удалось проверить. Это локальные метаданные, а не проверка подлинности программы, VPN или сетевой защиты.
+- В диалоге можно посмотреть исходный путь, выбрать или ввести конкретную замену, увидеть предупреждения о совпадениях и применить изменение только к выбранной строке. Перед подтверждённой повторной записью файл проверяется ещё раз.
+- Поиск использует ограниченные сведения о совпадающих именах, без обхода установочных папок, чтения содержимого EXE и извлечения значков. Узнаваемые SVG-значки загружаются только из локального набора.
+
 ## 1.8.0 — локальный кандидат
 
 ### Диагностика и восстановление
@@ -180,6 +192,18 @@
 ---
 
 # Changes
+
+## 1.9.0 — local candidate
+
+### Staged application selection
+- Search, selected rows, review and application are separate. Review an explicit set of exact file selectors or name-based selectors before one requested save; cancellation writes nothing.
+- Same-basename executables at different paths remain separate. Catalog components are explicit, not guessed main-app paths. An unsupported or overlong path is rejected rather than silently broadened.
+- Distinguish empty, failed, incomplete and capped searches; ignore stale responses. Recheck chosen exact files and the policy baseline before committing.
+
+### File checks and path repair
+- Each Bubble app row has a manual metadata check: found, missing, denied, unsupported or unknown. File presence is not executable authenticity, VPN evidence or proof of network protection.
+- Review a specific old and new selector, choose a candidate explicitly, see configured overlap and replace only the intended row. Recheck the file again before a service-requested confirmed retry.
+- Search uses bounded matching process and direct registry metadata, not installation-directory scans, executable content or icon extraction. Known icons come only from the bundled local SVG set.
 
 ## 1.8.0 — local candidate
 

@@ -710,6 +710,53 @@
   border-top: 1px solid var(--line);
 }
 
+.dialog:has(.app-repair, .picker-draft, .picker-review) {
+  background: color-mix(in srgb, var(--paper) 89%, var(--ink) 11%);
+}
+
+.dialog:has(.app-repair, .picker-draft, .picker-review) .dialog-body {
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.dialog:has(.app-repair, .picker-draft, .picker-review) .dialog-body::-webkit-scrollbar-thumb {
+  background-color: var(--ink-4);
+  border-width: 2px;
+}
+
+.dialog:has(.app-repair, .picker-draft, .picker-review) .dialog-actions {
+  max-height: none;
+  overflow: visible;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 500px) {
+  .dialog:has(.app-repair, .picker-draft, .picker-review) h2 {
+    font-size: 17px;
+    line-height: 23px;
+  }
+  .dialog:has(.app-repair, .picker-draft, .picker-review) .lead {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .dialog:has(.app-repair, .picker-draft, .picker-review) .dialog-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-inline: 12px;
+  }
+  .dialog:has(.picker-review) .dialog-actions:has(> :nth-child(3)) {
+    grid-template-columns: minmax(0, .92fr) minmax(0, .76fr) minmax(0, 1.32fr);
+  }
+  .dialog:has(.picker-review) .dialog-actions > :last-child span {
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+  .dialog:has(.app-repair, .picker-draft, .picker-review) .dialog-actions .btn {
+    padding-inline: 5px;
+    font-size: 13px;
+  }
+}
+
 @media (max-width: 500px) {
   .dialog:has(.incident-detail, .support-report) h2 {
     font-size: 17px;

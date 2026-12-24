@@ -1,46 +1,26 @@
-import { discover, svc } from '../api.js';
+import { svc } from '../api.js';
 import { GROUPS, PRESETS, slug } from '../catalog.js';
 import { processes, programs, t } from '../i18n.js';
-import { appIcon, icon } from '../icons.js';
+import { icon } from '../icons.js';
 import { appAvatar, duplicateAppBasenames } from '../app-avatar.js';
 import { Stage } from '../stage.js';
 import { ruleEvidence, scopeUnconfirmed, verdict } from '../verdict.js';
 import { exactCoverageContext, exactPathEvidence, resolveCoverageTarget, runtimeCoverage } from '../coverage-evidence.js';
-import { knownPath as lookupKnownPath, on, savePolicy, store } from '../store.js';
+import { on, savePolicy, saveProfilePolicy, store } from '../store.js';
+import { configuredOverlap } from '../selector-plan.js';
+import { samePolicy } from '../policy-review.js';
 import { animateSwitch, dialog, el, esc, keepFocus, menu, switchEl, toast } from '../ui.js';
 import { openPicker } from './picker.js';
+import { openAppRepair } from './app-repair.js';
 import { legalFooter } from '../main.js';
 
-const found = new Map();
-let scanning = null;
 let orbs = [];
 
-export function scanPresets() {
-  scanning ??= (async () => {
-    for (const p of PRESETS) {
-      const list = await discover(p.name).catch(() => []);
-      const names = p.exes.map((e) => e.toLowerCase());
-      const hit = list.find((c) => c.exe && names.includes(c.exe.toLowerCase()));
-      if (hit) found.set(p.id, hit.path);
-    }
-  })();
-  return scanning;
-}
-
-export const foundPath = (presetId) => found.get(presetId) || null;
-
-export function presetBubble(preset, taken) {
-  const path = foundPath(preset.id);
-  return {
-    id: slug(preset.id, taken),
-    name: preset.name,
-    enabled: true,
-    preset: preset.id,
-    apps: preset.exes.map((exe, i) => ({
-      name: i === 0 ? preset.name : exe.replace(/\.exe$/i, ''),
-      path: i === 0 && path && path.length <= 260 ? path : exe,
-    })),
-  };
+// A preset is solely its declared name selectors. No eager machine-wide search
+// and no guessing that the first discovered helper path is the main executable.
+export function presetBubble(preset,taken) {
+  return {id:slug(preset.id,taken),name:preset.name,enabled:true,preset:preset.id,
+    apps:preset.exes.map((exe,i)=>({name:i===0?preset.name:exe.replace(/\.exe$/i,''),path:exe}))};
 }
 
 let saving = false;
@@ -134,23 +114,12 @@ function coverage(bubble, app) {
   return confirmedCoverage(exact==='covered');
 }
 
-function knownPath(path) {
-  const processes=store.status?.bubble?.processes ?? [];
-  const paths=store.status?.rules?.paths ?? [];
-  if (!Array.isArray(processes) || !processes.every(p=>p && (p.path==null || typeof p.path==='string'))
-    || !Array.isArray(paths) || !paths.every(p=>typeof p==='string')) return /[\\/]/.test(path) ? path : null;
-  return lookupKnownPath(path);
-}
-
-function sharedApp(bubble, app) {
-  const normalize = (path) => (knownPath(path) || path).replaceAll('/', '\\').toLowerCase();
-  const local = normalize(app.path);
-  return store.policy?.bubbles.some((other) => other.id !== bubble.id && other.enabled
-    && other.apps.some((entry) => {
-      const path = normalize(entry.path);
-      return local === path || (!path.includes('\\') && local.endsWith(`\\${path}`))
-        || (!local.includes('\\') && path.endsWith(`\\${local}`));
-    }));
+function sharedAppNote(bubble, app) {
+  const overlap = configuredOverlap(store.policy, bubble.id, app.path);
+  if (overlap?.same) return t('repair.sharedSame');
+  if (overlap?.overlap) return t('repair.sharedOverlap');
+  if (overlap?.possible) return t('repair.sharedPossible');
+  return '';
 }
 
 function processDetails(bubble, running, expanded) {
@@ -183,7 +152,7 @@ function processDetails(bubble, running, expanded) {
   return details;
 }
 
-function cardFor(b, expanded, changed, duplicateBasename) {
+function cardFor(b, expanded, changed, duplicateBasename, repairContext) {
   const observed = store.status?.bubble?.processes;
   const procs = Array.isArray(observed) ? observed.filter(p=>p?.bubble===b.id && typeof p.name==='string' && Number.isSafeInteger(p.pid)) : [];
   const learned = store.status?.rules?.learned?.[b.id] || 0;
@@ -205,18 +174,28 @@ function cardFor(b, expanded, changed, duplicateBasename) {
     apps.append(binding);
   }
   if (!b.apps.length) apps.append(el(`<p class="learn-note">${esc(t('bubbles.empty'))}</p>`));
-  for (const a of b.apps) {
+  for (const [rowIndex, a] of b.apps.entries()) {
     const [tone, label] = coverage(b, a);
-    const shared = sharedApp(b, a) ? `<span class="app-share-note">${esc(t('bubbles.sharedPath'))}</span>` : '';
+    const sharedText = sharedAppNote(b, a);
+    const shared = sharedText ? `<span class="app-share-note">${esc(sharedText)}</span>` : '';
     const row = el(`<div class="app-row${duplicateBasename(a.path) ? ' duplicate-app-basename' : ''}"><span class="text"><div class="name">${esc(a.name)}</div><div class="path" title="${esc(a.path)}">${esc(a.path)}</div>${shared}</span>
       <span class="app-coverage ${tone}">${esc(t(label))}</span>
-      <button class="icon-btn" aria-label="${esc(t('bubbles.remove'))}" title="${esc(t('bubbles.remove'))}">${icon('trash')}</button></div>`);
+      <button class="icon-btn" data-app-remove aria-label="${esc(t('bubbles.remove'))}" title="${esc(t('bubbles.remove'))}">${icon('trash')}</button></div>`);
     row.prepend(appAvatar(a.name, a.path));
+    row.dataset.appIndex = String(rowIndex);
     row.dataset.focusKey = 'coverage-app:' + a.path;
     row.tabIndex = -1;
     row.setAttribute('role','group');
     row.setAttribute('aria-label',`${a.name}: ${t(label)}`);
-    const remove = row.querySelector('button');
+    const checkFile = el(`<button class="btn quiet app-file-action" type="button" data-app-file-check>${esc(t('repair.open'))}</button>`);
+    checkFile.dataset.focusKey = 'file-check:' + rowIndex + ':' + a.path;
+    checkFile.disabled = store.policyFresh !== true || store.forbidden || Boolean(store.status?.busy);
+    checkFile.addEventListener('click', async () => {
+      const result = await openAppRepair(b.id, rowIndex, a, { isActive: repairContext.isActive });
+      repairContext.restoreFocus(b.id, rowIndex, result.path || a.path, a.path);
+    });
+    row.querySelector('.text').append(checkFile);
+    const remove = row.querySelector('[data-app-remove]');
     remove.dataset.focusKey = 'remove:' + a.path;
     remove.addEventListener('click', () =>
       update((bubbles) => bubbles.map((x) => (x.id === b.id ? { ...x, apps: x.apps.filter((y) => y.path !== a.path) } : x))),
@@ -227,7 +206,7 @@ function cardFor(b, expanded, changed, duplicateBasename) {
   apps.append(el(`<p class="learn-note">${esc(learned ? t('bubbles.learned', { n: learned }) : t('bubbles.learnHint'))}</p>`));
   const add = el(`<button class="btn quiet">${icon('plus')}${esc(t('bubbles.add'))}</button>`);
   add.dataset.focusKey = 'add';
-  add.addEventListener('click', () => { if (available()) openPicker(b.id); });
+  add.addEventListener('click', () => { if (available()) openPicker(b.id,{isActive:repairContext.isActive}); });
   apps.append(add);
   const toggle = card.querySelector('.switch');
   if (changed) animateSwitch(toggle);
@@ -278,18 +257,28 @@ async function create() {
   if (await update((bubbles) => [...bubbles, { id, name, enabled: true, preset: null, apps: [] }])) openPicker(id);
 }
 
-function presetTile(p) {
-  const added = store.policy?.bubbles?.some((b) => b.preset === p.id);
-  const path = foundPath(p.id);
-  const tile = el(`<button class="preset ${added ? 'added' : ''}"><span class="text"><div class="name">${esc(p.name)}</div>
-    <div class="sub">${esc(added ? t('bubbles.added') : path ? t('bubbles.found') : t('bubbles.notFound'))}</div></span>
-    ${added ? icon('ok') : icon('plus')}</button>`);
-  tile.prepend(appIcon(p.name, path));
-  tile.querySelector('svg').style.cssText = 'width:16px;height:16px;flex:none;color:var(--ink-3)';
-  tile.disabled = Boolean(added) || !available();
-  tile.addEventListener('click', () => {
-    if (store.policy?.bubbles.some((b) => b.preset === p.id)) return;
-    update((bubbles) => [...bubbles, presetBubble(p, bubbles.map((b) => b.id))]);
+function presetTile(p,isActive) {
+  const added=store.policy?.bubbles?.some(b=>b.preset===p.id);
+  const tile=el(`<button class="preset ${added?'added':''}"><span class="text"><div class="name">${esc(p.name)}</div>
+    <div class="sub">${esc(added?t('bubbles.added'):t('pick.broad')+': '+p.exes.join(', '))}</div></span>${added?icon('ok'):icon('plus')}</button>`);
+  tile.prepend(appAvatar(p.name,p.exes[0]));
+  tile.querySelector(':scope > svg')?.style.setProperty('width','16px');
+  tile.disabled=Boolean(added)||!available();
+  tile.addEventListener('click',async()=>{
+    const ready=()=>isActive()&&!store.offline&&!store.forbidden&&!store.policyPending&&!store.status?.busy&&store.policyFresh===true;
+    if(!ready()){toast(t('pick.unconfirmedDraft'),'warn');return;}
+    if(store.policy?.bubbles?.some(b=>b.preset===p.id))return;
+    const baseline=structuredClone(store.policy),bubble=presetBubble(p,baseline.bubbles.map(b=>b.id));
+    const overlaps=bubble.apps.filter(a=>((counts)=>counts.same+counts.overlap+counts.possible>0)(configuredOverlap(baseline,bubble.id,a.path))).length;
+    const body=el(`<div class="picker-review"><p class="lead">${esc(t('pick.presetReviewLead',{name:p.name}))}</p><p class="notice">${esc(t('pick.broadWarning'))}</p>
+      ${overlaps?`<p class="picker-overlap notice">${esc(t('pick.otherBubbleOverlap',{count:overlaps}))}</p>`:''}
+      <ul class="picker-review-list">${bubble.apps.map(a=>`<li><strong>${esc(a.name)}</strong><span class="path">${esc(a.path)}</span><span class="pick-scope">${esc(t('pick.broad'))}</span></li>`).join('')}</ul></div>`);
+    const choice=await dialog({title:t('pick.presetReviewTitle'),body,actions:[{label:t('home.recovery.cancel'),value:false,initialFocus:true},{label:t('set.save'),value:true,kind:'solid'}]});
+    if(!choice)return;
+    if(!ready()||!samePolicy(store.policy,baseline)){toast(t('pick.staleDraft'),'warn');return;}
+    const next={...baseline,bubbles:[...baseline.bubbles,bubble]};
+    const outcome=await saveProfilePolicy(next,{baseline,isCurrent:isActive});
+    toast(outcome==='applied'?t('pick.applied',{count:bubble.apps.length}):t(({pending:'pick.pending',stale:'pick.staleDraft',busy:'pick.busyDraft',offline:'err.offline',unknown:'pick.unknownOutcome',notApplied:'pick.notApplied'})[outcome]||'pick.unknownOutcome'),outcome==='applied'?'ok':'warn');
   });
   return tile;
 }
@@ -308,6 +297,22 @@ export function mount(root, params = {}) {
   let disposed = false;
   let enabled = new Map();
   const expanded = new Set();
+  const repairContext = {
+    isActive: () => !disposed && root.dataset.page === 'bubbles',
+    restoreFocus(bubbleId, rowIndex, path, originalPath) {
+      if (disposed || root.dataset.page !== 'bubbles') return;
+      const active = document.activeElement;
+      if (active && active !== document.body && active !== root) {
+        const activeRow = active.closest('.app-row');
+        if (!active.matches('[data-app-file-check]') || activeRow?.closest('.bubble-card')?.dataset.focusKey !== bubbleId ||
+            ![path, originalPath].some((candidate) => activeRow?.dataset.focusKey === 'coverage-app:' + candidate)) return;
+      }
+      const card = [...root.querySelectorAll('.bubble-card')].find((c) => c.dataset.focusKey === bubbleId);
+      const row = card && [...card.querySelectorAll('.app-row')].find((r) =>
+        r.dataset.appIndex === String(rowIndex) && r.dataset.focusKey === 'coverage-app:' + path);
+      row?.querySelector('[data-app-file-check]')?.focus({ preventScroll: true });
+    },
+  };
   const requested = params.coverageTarget || null;
   const notice = root.querySelector('.coverage-target-note');
   let initialFocus = Boolean(requested);
@@ -351,7 +356,7 @@ export function mount(root, params = {}) {
     const rules = status?.rules;
     const coverageState = [store.offline, store.forbidden, store.policyFresh, store.policyPending, Boolean(store.policy), store.policy?.mode, status?.busy, status?.dryRun, status?.mode, status?.canary?.leaked, Boolean(status?.lastFailure), rules?.set, rules?.filters, rules?.verified, rules?.coveredApps, rules?.reservedApps, status?.bubbleServers, exactCoverageContext(store)];
     const running = Array.isArray(status?.bubble?.processes) ? status.bubble.processes.map(p=>[p?.bubble,p?.pid,p?.name,p?.path]) : null;
-    const next = JSON.stringify([list, running, status?.bubble?.coveredProcesses, rules?.learned, status?.state, coverageState, [...found]]);
+    const next = JSON.stringify([list, running, status?.bubble?.coveredProcesses, rules?.learned, status?.state, coverageState]);
     if (next === sig) return;
     sig = next;
     root.querySelector('[data-act="create"]').disabled = !available();
@@ -363,7 +368,7 @@ export function mount(root, params = {}) {
     const duplicateBasename = duplicateAppBasenames(list);
     keepFocus(box, () => box.replaceChildren(...list.map((bubble) => {
       const previous = enabled.get(bubble.id);
-      return cardFor(bubble, expanded, previous !== undefined && previous !== bubble.enabled, duplicateBasename);
+      return cardFor(bubble, expanded, previous !== undefined && previous !== bubble.enabled, duplicateBasename, repairContext);
     })));
     highlight(box);
     if (focusedMark && !marked && document.activeElement?.dataset.focusKey !== priorFocusKey) {
@@ -376,13 +381,12 @@ export function mount(root, params = {}) {
     ready.replaceChildren(
       ...GROUPS.map((g) => {
         const box = el(`<div class="preset-group"><h3>${esc(t(`group.${g}`))}</h3><div class="presets"></div></div>`);
-        box.querySelector('.presets').append(...PRESETS.filter((p) => p.group === g).map(presetTile));
+        box.querySelector('.presets').append(...PRESETS.filter((p) => p.group === g).map(p=>presetTile(p,repairContext.isActive)));
         return box;
       }),
     );
   };
   render();
-  scanPresets().then(render);
   const off = on((what) => {
     if (what === 'status' || what === 'policy') render();
   });

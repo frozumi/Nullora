@@ -41,7 +41,7 @@ export function createPreview() {
     checkTargets: ['https://checkip.amazonaws.com', 'https://api.ipify.org'],
   };
   const status = {
-    version: '1.8.0',
+    version: '1.9.0',
     mode: policy.mode,
     dryRun: params.get('dry') !== '0',
     state: params.get('state') || 'OK',
@@ -88,9 +88,9 @@ export function createPreview() {
       if (updateFixture.reply) return structuredClone(updateFixture.reply);
       const status = updateFixture.status;
       if (status === 'error') throw new Error('preview-error');
-      const result = { status, currentVersion: '1.8.0', repository: 'frozumi/Nullora', checkedAt: Date.now() };
+      const result = { status, currentVersion: '1.9.0', repository: 'frozumi/Nullora', checkedAt: Date.now() };
       if (['available', 'current', 'ahead'].includes(status)) {
-        const version = status === 'available' ? '1.8.1' : status === 'ahead' ? '1.7.0' : '1.8.0';
+        const version = status === 'available' ? '1.9.1' : status === 'ahead' ? '1.8.0' : '1.9.0';
         Object.assign(result, { tag: 'v' + version, latestVersion: version, publishedAt: '2026-12-24T12:00:00Z',
           name: 'Preview release', notes: 'Synthetic preview only.\nRelease notes are plain text.', notesTruncated: false });
       }
@@ -212,7 +212,16 @@ export function createPreview() {
       ];
     },
     async inspect(path) {
-      return { valid: true, exists: !/missing/i.test(path), system: /windows/i.test(path), publisher: 'Example Publisher', signature: /telegram/i.test(path) ? 'unsigned' : 'valid' };
+      // Synthetic metadata-only observations. Browser preview never opens files.
+      if (typeof path !== 'string' || !/^[a-z]:\\[^\\].*\.exe$/i.test(path) || path.length>260 ||
+          path.includes('..') || /[/:*?"<>|%\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufffd]/u.test(path.slice(3)) ||
+          path.slice(3).split('\\').some(part=>!part||part.startsWith(' ')||/[ .]$/.test(part)||
+            /^(?:con|conin\$|conout\$|prn|aux|nul|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3])(?:\.|$)/i.test(part)))
+        return {status:'unsupported',reason:'pathShape'};
+      if (/denied/i.test(path)) return {status:'denied',reason:'permissionDenied'};
+      if (/missing/i.test(path)) return {status:'missing',reason:'notFound'};
+      if (/unknown/i.test(path)) return {status:'unknown',reason:'metadataUnavailable'};
+      return {status:'found',reason:'metadataOnly'};
     },
     async discover(query) {
       const all = [
@@ -220,8 +229,9 @@ export function createPreview() {
         { name: 'Telegram Desktop', path: 'C:\\Users\\me\\AppData\\Roaming\\Telegram Desktop\\Telegram.exe', exe: 'Telegram.exe', source: 'running' },
         { name: 'Firefox', path: 'C:\\Program Files\\Mozilla Firefox\\firefox.exe', exe: 'firefox.exe', source: 'installed' },
       ];
-      const q = query.toLowerCase();
-      return all.filter((a) => !q || a.name.toLowerCase().includes(q));
+      const q = query.toLowerCase().trim();
+      const items=all.filter(a=>q && q.split(/\s+/).every(word=>a.name.toLowerCase().includes(word)||a.exe.toLowerCase().includes(word)));
+      return {status:'ok',items:items.slice(0,40).map(a=>({...a,kind:a.kind||'app',publisher:a.publisher??null})),incomplete:items.length>40,truncated:items.length>40};
     },
   };
 }

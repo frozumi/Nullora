@@ -1,14 +1,16 @@
-import { discover, inspectApp, runningApps } from '../api.js';
+import { repairCandidates, runningApps } from '../api.js';
 import { matchPresets, normalize, PRESETS, swapLayout } from '../catalog.js';
 import { processes, t } from '../i18n.js';
-import { appIcon, icon } from '../icons.js';
-import { debounce, dialog, el, esc, toast } from '../ui.js';
-import { foundPath, scanPresets } from './bubbles.js';
+import { icon } from '../icons.js';
+import { appAvatar } from '../app-avatar.js';
+import { classifySelector, normalizeCandidate, planDraftAdditions, MAX_BUBBLE_APPS } from '../selector-plan.js';
+import { pickerQuery, normalizePickerReply } from '../picker-search.js';
+import { debounce, el, esc, toast } from '../ui.js';
 
 const PAGE = 40;
 const FILTERS = ['all', 'recommended', 'running', 'system'];
 
-const exeKey = (exe) => String(exe || '').toLowerCase();
+export function draftSelectorKey(path) { const parsed=classifySelector(path);return parsed.ok?parsed.key:`legacy:${path}`; }
 
 export function emptyDraft() {
   return { presets: new Set(), custom: new Map() };
@@ -36,108 +38,58 @@ export function appChooser({ draft, onChange }) {
   let seq = 0;
   let loadSeq = 0;
   let disposed = false;
-  const inspected = new Map();
+  let runningFailed=false;
 
-  const runningByExe = () => new Map(running.filter((r) => r.exe).map((r) => [exeKey(r.exe), r]));
-
-  function build(query, extra) {
-    const byExe = runningByExe();
-    const items = [];
-    const taken = new Set();
-    const add = (item) => {
-      const k = item.path ? item.path.toLowerCase() : `x:${item.key}`;
-      if (taken.has(k)) return;
-      taken.add(k);
-      items.push(item);
+  function build(query,extra) {
+    const items=[],taken=new Set();
+    const add=item=>{if(!taken.has(item.key)){taken.add(item.key);items.push(item);}};
+    const presetRow=p=>({key:`p:${p.id}`,kind:'preset',preset:p,name:p.name,path:null,exe:p.exes[0],recommended:true,running:false,system:false});
+    const exactRow=(raw,source)=>{
+      const normalized=normalizeCandidate(raw,source);
+      if(!normalized.ok || ['missing','denied','unsupported'].includes(normalized.candidate.presence)) return null;
+      const c=normalized.candidate;
+      return {key:c.key,selectorKey:c.key,kind:c.source==='running'?'running':'installed',selectorKind:'exact',name:c.name,path:c.path,exe:c.basename,running:c.source==='running',system:c.system===true,publisher:c.publisher,instances:Number.isSafeInteger(raw.instances)?raw.instances:0};
     };
-    const presetList = query ? matchPresets(query) : PRESETS;
-    for (const p of presetList) {
-      const live = p.exes.map((e) => byExe.get(exeKey(e))).find(Boolean);
-      const path = live?.path || foundPath(p.id);
-      if (!path && !live && !query) continue;
-      add({ key: `p:${p.id}`, kind: 'preset', preset: p, name: p.name, path, exe: p.exes[0], recommended: true, running: !!live, instances: live?.instances || 0, children: live?.children || [], publisher: live?.publisher || null, system: false });
-      p.exes.forEach((e) => taken.add(`x:${exeKey(e)}`));
-      for (const e of p.exes) {
-        const hit = byExe.get(exeKey(e));
-        if (hit) taken.add(hit.path.toLowerCase());
-      }
+    // Presets are explicitly name-only templates and never stand in for an
+    // exact local candidate, including matching helpers and same basenames.
+    for(const p of (query?matchPresets(query):PRESETS)) add(presetRow(p));
+    for(const r of running){const item=exactRow(r,'running');if(!item)continue;
+      if(query&&!normalize(`${item.name} ${item.exe}`).includes(normalize(query)))continue;add(item);}
+    for(const id of draft.presets){const p=PRESETS.find(x=>x.id===id);if(p)add(presetRow(p));}
+    for(const c of draft.custom.values()) {
+      const parsed=classifySelector(c.path),key=draftSelectorKey(c.path);
+      add({key,selectorKey:key,kind:'installed',selectorKind:parsed.ok?parsed.kind:'unknown',name:c.name,path:c.path,exe:parsed.ok?parsed.basename:c.path,running:false,system:false});
     }
-    for (const r of running) {
-      if (query && !(normalize(r.name).includes(normalize(query)) || normalize(r.exe).includes(normalize(query)))) continue;
-      add({ key: `r:${r.path}`, kind: 'running', name: r.name, path: r.path, exe: r.exe, running: true, instances: r.instances, children: r.children, publisher: r.publisher, system: r.kind === 'system' });
-    }
-    for (const id of draft.presets) {
-      const p = PRESETS.find((x) => x.id === id);
-      if (p && !items.some((i) => i.preset?.id === id)) {
-        add({ key: `p:${id}`, kind: 'preset', preset: p, name: p.name, path: foundPath(id), exe: p.exes[0], recommended: true, running: false, instances: 0, children: [], publisher: null, system: false });
-      }
-    }
-    for (const c of draft.custom.values()) {
-      if (!items.some((i) => i.path && i.path.toLowerCase() === c.path.toLowerCase())) {
-        add({ key: `c:${c.path}`, kind: 'installed', name: c.name, path: c.path, exe: c.path.split(/[\\/]/).pop(), running: false, instances: 0, children: [], publisher: null, system: false });
-      }
-    }
-    for (const c of extra) {
-      add({ key: `i:${c.path}`, kind: 'installed', name: c.name, path: c.path, exe: c.exe, running: c.source === 'running', instances: 0, children: [], publisher: c.publisher || null, system: false });
-    }
+    for(const c of extra){const item=exactRow(c);if(item)add(item);}
     return items;
   }
-
-  function selected(item) {
-    return item.preset ? draft.presets.has(item.preset.id) : item.path && draft.custom.has(item.path.toLowerCase());
+  function selected(item){return item.preset?draft.presets.has(item.preset.id):draft.custom.has(item.selectorKey);}
+  function toggle(item,row){
+    if(disposed||row.disabled)return;
+    if(selected(item)) {
+      if(item.preset)draft.presets.delete(item.preset.id);else draft.custom.delete(item.selectorKey);
+    } else if(item.preset) draft.presets.add(item.preset.id);
+    else if(item.selectorKind==='exact'&&!item.system) {
+      const addition={kind:'exact',name:item.name,path:item.path};
+      const checked=planDraftAdditions([...draft.custom.values()],[addition]);
+      if(!checked.ok){toast(t(checked.code==='LIMIT'?'pick.limit':'pick.notApplied',{max:MAX_BUBBLE_APPS}),'warn');return;}
+      draft.custom.set(item.selectorKey,{name:item.name,path:item.path});
+    } else return;
+    if(row.isConnected)paintRow(row,item);onChange(draft);
   }
-
-  async function toggle(item, row) {
-    if (disposed || row.disabled) return;
-    row.disabled = true;
-    try {
-      if (selected(item)) {
-        if (item.preset) draft.presets.delete(item.preset.id);
-        else draft.custom.delete(item.path.toLowerCase());
-      } else {
-        if (item.system) {
-          const ok = await dialog({
-            title: t('chooser.systemTitle'),
-            lead: t('chooser.systemText'),
-            actions: [{ label: t('ob.back'), value: false }, { label: t('chooser.addAnyway'), value: true, kind: 'solid danger' }],
-          });
-          if (!ok || disposed) return;
-        }
-        if (item.preset) draft.presets.add(item.preset.id);
-        else if (item.path) draft.custom.set(item.path.toLowerCase(), { name: item.name, path: item.path });
-        if (item.path && !inspected.has(item.path)) verify(item, row);
-      }
-      if (row.isConnected) paintRow(row, item);
-      onChange(draft);
-    } finally { row.disabled = false; }
-  }
-
-  async function verify(item, row) {
-    const info = await inspectApp(item.path).catch(() => null);
-    if (disposed) return;
-    inspected.set(item.path, info);
-    if (info?.signature === 'invalid') toast(t('chooser.badSignature', { name: item.name }), 'alarm');
-    if (row.isConnected) paintRow(row, item);
-  }
-
   function badges(item) {
-    const out = [];
-    if (item.running) out.push(`<span class="tag live">${esc(t('chooser.running'))}</span>`);
-    if (item.system) out.push(`<span class="tag alarm">${esc(t('chooser.system'))}</span>`);
-    const info = item.path ? inspected.get(item.path) : null;
-    if (info?.signature === 'valid') out.push(`<span class="tag">${esc(t('chooser.signed'))}</span>`);
-    if (info?.signature === 'unsigned') out.push(`<span class="tag">${esc(t('chooser.unsigned'))}</span>`);
-    if (info?.signature === 'invalid') out.push(`<span class="tag alarm">${esc(t('chooser.invalid'))}</span>`);
+    const out=[];
+    if(item.running)out.push(`<span class="tag live">${esc(t('chooser.running'))}</span>`);
+    if(item.system)out.push(`<span class="tag alarm">${esc(t('chooser.system'))}</span>`);
     return out.join('');
   }
-
   function subText(item) {
-    const bits = [];
-    if (item.publisher) bits.push(item.publisher);
-    if (item.instances > 1) bits.push(processes(item.instances));
-    if (item.children?.length) bits.push(`${t('chooser.children')}: ${item.children.slice(0, 4).join(', ')}`);
-    if (!bits.length && item.exe) bits.push(item.exe);
-    return bits.join(' · ');
+    if(item.preset)return `${t('pick.broad')}: ${item.preset.exes.join(', ')}`;
+    const label=item.selectorKind==='exact'?t('pick.exact'):item.selectorKind==='broad'?t('pick.broad'):t('pick.sourceUnknown');
+    const parts=[label,item.path];
+    if(item.publisher)parts.push(item.publisher);
+    if(item.instances>1)parts.push(processes(item.instances));
+    return parts.filter(Boolean).join(' · ');
   }
 
   function paintRow(row, item) {
@@ -156,7 +108,8 @@ export function appChooser({ draft, onChange }) {
       <span class="path">${esc(subText(item))}</span>${reason ? `<span class="reason">${esc(reason)}</span>` : ''}</span>
       <span class="tick">${icon('ok')}</span></button>`);
     row.dataset.choiceKey = item.key;
-    row.prepend(appIcon(item.name, item.path));
+    row.prepend(appAvatar(item.name,item.path||item.exe));
+    row.disabled=Boolean(item.system&&!selected(item));
     row.addEventListener('click', () => toggle(item, row));
     paintRow(row, item);
     return row;
@@ -166,11 +119,18 @@ export function appChooser({ draft, onChange }) {
     if (disposed) return;
     const my = ++seq;
     const query = input.value.trim();
-    let extra = [];
-    if (query.length >= 2) {
-      extra = await discover(query).catch(() => []);
-      if (!extra.length && /[а-яё]/i.test(query)) extra = await discover(swapLayout(normalize(query))).catch(() => []);
-    }
+    let extra=[],reply=null,alternate=false;
+    const parsed=pickerQuery(query);
+    const fetch=async q=>{try{return normalizePickerReply(await repairCandidates(q));}catch{return {status:'error',items:[],incomplete:false,truncated:false};}};
+    if(parsed.status==='loading') {
+      reply=await fetch(query);
+      if(my!==seq||disposed)return;
+      if(reply.status==='ok'&&!reply.items.length&&!reply.incomplete&&!reply.truncated&&/[\u0430-\u044f\u0451]/i.test(query)) {
+        const alt=pickerQuery(swapLayout(normalize(query)));
+        if(alt.status==='loading'&&alt.query!==query){alternate=true;reply=await fetch(alt.query);}
+      }
+      if(reply.status==='ok')extra=reply.items;
+    } else if(parsed.status==='invalid')reply={status:'invalid',items:[]};
     if (my !== seq || disposed) return;
     let items = build(query, extra);
     if (filter === 'recommended') items = items.filter((i) => i.recommended);
@@ -193,7 +153,13 @@ export function appChooser({ draft, onChange }) {
     const focused = list.contains(document.activeElement) ? document.activeElement.dataset.choiceKey : null;
     list.replaceChildren(...nodes);
     if (focused) [...list.querySelectorAll('.chooser-row')].find((row) => row.dataset.choiceKey === focused)?.focus({ preventScroll: true });
-    foot.textContent = hidden ? t('chooser.hidden', { n: hidden }) : t('chooser.local');
+    const notes=[hidden?t('chooser.hidden',{n:hidden}):t('chooser.local'),t('pick.metadataHint')];
+    if(runningFailed||reply?.status==='error')notes.push(t('pick.searchFailed'));
+    if(reply?.status==='invalid')notes.push(t('pick.searchInvalid'));
+    if(reply?.incomplete)notes.push(t('pick.searchIncomplete'));
+    if(reply?.truncated)notes.push(t('pick.searchTruncated'));
+    if(alternate)notes.push(t('pick.layoutFallback'));
+    foot.textContent=notes.join(' ');
   }
 
   async function load() {
@@ -201,10 +167,12 @@ export function appChooser({ draft, onChange }) {
     const my = ++loadSeq;
     loading = true;
     render();
-    const [apps] = await Promise.all([runningApps().catch(() => []), scanPresets()]);
+    const found=await runningApps().catch(()=>null);
+    const apps=Array.isArray(found)?found:[];
+    runningFailed=!Array.isArray(found);
     if (disposed || my !== loadSeq) return;
-    running = apps.filter((a) => a.path);
-    hidden = apps.find((a) => a.hidden != null)?.hidden || 0;
+    running = apps.filter(a=>a&&typeof a.path==='string');
+    hidden = apps.find(a=>a?.hidden!=null)?.hidden || 0;
     loading = false;
     render();
   }

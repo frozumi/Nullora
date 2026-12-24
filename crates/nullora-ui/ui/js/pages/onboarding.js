@@ -11,8 +11,8 @@ import { command, loadPolicy, refresh, savePolicy, setPref, store } from '../sto
 import { copyIcon, copyText, dialog, el, esc, lockBackground, toast } from '../ui.js';
 import { verdict } from '../verdict.js';
 import { applyPrefs } from '../main.js';
-import { appChooser, emptyDraft } from './appchooser.js';
-import { presetBubble, scanPresets } from './bubbles.js';
+import { appChooser, emptyDraft, draftSelectorKey } from './appchooser.js';
+import { presetBubble } from './bubbles.js';
 import { fxPicker } from './fxpicker.js';
 import { confirmRecovery } from './recovery.js';
 
@@ -46,7 +46,7 @@ export function startOnboarding({ rerun = false } = {}) {
   };
   for (const b of store.policy?.bubbles || []) if (b.enabled && b.preset) ctx.draft.presets.add(b.preset);
   for (const b of store.policy?.bubbles || []) {
-    if (b.id === CUSTOM_ID && b.enabled) for (const a of b.apps) ctx.draft.custom.set(a.path.toLowerCase(), { name: a.name, path: a.path });
+    if (b.id === CUSTOM_ID && b.enabled) for (const a of b.apps) ctx.draft.custom.set(draftSelectorKey(a.path), { name: a.name, path: a.path });
   }
 
   const root = el(`<div class="onboarding" role="dialog" aria-modal="true" aria-label="Nullora">
@@ -283,7 +283,7 @@ export function startOnboarding({ rerun = false } = {}) {
       } else if (existing && ctx.rerun) existing.enabled = false;
     }
     if (ctx.draft.custom.size) {
-      const apps2 = [...ctx.draft.custom.values()].map((a) => ({ name: a.name.slice(0, 80), path: a.path }));
+      const apps2 = [...ctx.draft.custom.values()].map((a) => ({ name: a.name, path: a.path }));
       const mine = bubbles.find((b) => b.id === CUSTOM_ID);
       if (mine) Object.assign(mine, { enabled: true, apps: apps2 });
       else bubbles.push({ id: CUSTOM_ID, name: t('ob.customName'), enabled: true, preset: null, apps: apps2 });
@@ -465,6 +465,5 @@ export function startOnboarding({ rerun = false } = {}) {
     },
   };
 
-  scanPresets();
   go(0);
 }
