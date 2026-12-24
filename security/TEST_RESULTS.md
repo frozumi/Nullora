@@ -1,3 +1,16 @@
+# Проверка кандидата 1.13.0 / Candidate 1.13.0 checks
+
+24 декабря 2026 г. / December 24, 2026. Base source: `9d70d8edb74fcef5ead2631b843020a81d8fb59e` (1.12.0). This release introduces a read-only inspector. The checks below use isolated fixtures, not a customer's machine or network as a live test target.
+
+- **UI and packaging:** 252/252 Node UI tests, 6/6 setup UI tests and 27/27 package tests. Both GUI manifests and all ten workspace packages report 1.13.0. Rust formatting and locked workspace metadata passed. The inspector guide is included in flat help and covered by the package fixture.
+- **Service:** 8/8 focused evidence tests and 1/1 policy persistence/rollback test in nullora-svc; strict offline Clippy for all service targets passed. Tests exercised the actual cached Status request with synthetic data, the optional status size cap, incomplete/retained outcomes, exact membership before legacy first-PID deduplication and rollback. No new system scan is initiated by the inspector and the observational result is not input to enforcement.
+- **Meaning of observations:** ten pure model tests cover duplicate owners, PID reuse and 64-bit starts, boundaries, disabled/whole/dry/offline states, exact rule context, invalid paths, compatible comparisons and the allowlisted report. Stale, partial or retained observations cannot provide positive live path-rule evidence or fresh sample differences. A verified path rule describes an OS path condition, not the route of a process's packets.
+- **Real UI entry on isolated synthetic transport:** 29/29 browser scenarios. Configured, descendant and shared rows; opt-in private details; aging in place; permission/offline/partial/retained states; stable selection; bounded paging; compare and report drift; count-only clipboard; keyboard flow; cancel and reopen with no persistent sample. The inspector's Check button navigates without executing a probe.
+- **Layout:** 8/8 real-browser cases across English/Russian, dark/light, 380×320 to 1100×720, 100–130% scaling, optional typography and up to 256 observation rows. Footer actions, focus and compact Home stayed usable. Checks confirm layout for these fixtures, not every possible Windows display.
+- **Scope:** no native installation, real VPN routing, live WFP acceptance, or production process/traffic observation was performed. [User guide](../docs/PROCESS_INSPECTOR.md).
+
+---
+
 # Проверка локального кандидата 1.12.0 / Local candidate 1.12.0 checks
 
 24 декабря 2026 г. / December 24, 2026. Base source candidate `20722177f398179b772614f4613a359efbca6cd9` (1.11.0, complete hosted CI/build and public prerelease verified). Checks concern this source and controlled fixtures, not a live installed app.

@@ -1,4 +1,5 @@
 use crate::check::{self, CheckResult};
+use crate::evidence::{Batch, Cache};
 use crate::journal::Journal;
 use crate::recovery::{normal_path, selected, stop_enabled_apps_with_report, Targets};
 use crate::runtime::Host;
@@ -77,6 +78,9 @@ pub struct OsHost {
     pub freezing: bool,
     pub frozen: BTreeMap<u32, u64>,
     pub bubble: Vec<BubbleProc>,
+    pub(crate) evidence: Cache,
+    evidence_paths: BTreeSet<String>,
+    pub(crate) evidence_rules_at: Option<Instant>,
     outage_closed: BTreeMap<String, App>,
     pub(crate) last_outage_close: Option<Instant>,
     pub last_check: Option<CheckResult>,
@@ -234,6 +238,9 @@ impl OsHost {
             freezing: false,
             frozen: BTreeMap::new(),
             bubble: Vec::new(),
+            evidence: Cache::default(),
+            evidence_paths: BTreeSet::new(),
+            evidence_rules_at: None,
             outage_closed: BTreeMap::new(),
             last_outage_close: None,
             last_check: None,
@@ -492,7 +499,54 @@ impl OsHost {
         self.bubble_plan(set, luid)
     }
 
+    pub(crate) fn add_process_evidence(
+        &self,
+        status: &mut serde_json::Value,
+        now: Instant,
+        policy_known: bool,
+        normal: bool,
+    ) {
+        let known = policy_known && self.policy.mode == NetMode::Bubble && self.pending.is_none();
+        let checked = self
+            .evidence_rules_at
+            .is_some_and(|at| now.saturating_duration_since(at) <= Duration::from_secs(90));
+        let coherent = known
+            && normal
+            && !self.dry
+            && self.rules_verified == Some(true)
+            && self.rules == RuleSet::Normal
+            && self.rules_present()
+            && self.wfp_ready()
+            && self.tun.is_some()
+            && checked;
+        self.evidence
+            .add_to_status(status, now, known, coherent, |bubble, path| {
+                self.inspector_path_rule(bubble, path)
+            });
+    }
+
+    // Called only for a complete recent sample with a coherent filter verification.
+    // These are exact path conditions shared by the OS, not per-PID traffic observations.
+    fn inspector_path_rule(&self, bubble: &str, path: &str) -> &'static str {
+        let path = normal_path(path);
+        if !self
+            .policy
+            .bubbles
+            .iter()
+            .any(|b| b.id == bubble && b.enabled)
+            || self.waiting_for_server.contains(&path)
+        {
+            "unknown"
+        } else if self.evidence_paths.contains(&path) {
+            "verifiedPath"
+        } else {
+            "notInPlan"
+        }
+    }
+
     pub fn set_rules(&mut self, set: RuleSet) -> Result<(), String> {
+        // A failed replace must not lend its old verification to a new status.
+        self.evidence_rules_at = None;
         let (mut plan, mut waiting) = self.plan_with_bindings(set);
         let mut result = self
             .engine
@@ -513,9 +567,16 @@ impl OsHost {
         if let Some(result) = result {
             self.ids = result.map_err(|e| e.to_string())?;
         }
+        self.evidence_paths =
+            if self.policy.mode == NetMode::Bubble && set == RuleSet::Normal && !self.dry {
+                planned_evidence_paths(&plan)
+            } else {
+                BTreeSet::new()
+            };
         self.applied_plan = plan;
         self.rules = set;
         self.rules_verified = self.filters_changed().map(|changed| !changed);
+        self.evidence_rules_at = (self.rules_verified == Some(true)).then(Instant::now);
         self.waiting_for_server = waiting;
         if set != RuleSet::Off && self.policy.mode == NetMode::Bubble {
             self.applied_paths.clone_from(&self.paths);
@@ -562,11 +623,15 @@ impl OsHost {
                 removed_apps.insert(old.id.clone());
             }
         }
+        let sample_at = Instant::now();
         let sampled_from = procs::current_file_time();
         let processes = refresh_bubble
             .then(procs::processes)
             .transpose()
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| {
+                self.evidence.failed();
+                error.to_string()
+            })?;
         let previous = std::mem::replace(&mut self.policy, next);
         let staged = processes.map(|processes| {
             let mut learned = self.learned.clone();
@@ -593,6 +658,9 @@ impl OsHost {
                 .map_err(|error| error.to_string())
         });
         if let Err(error) = applied {
+            // The staged observation belonged to the failed policy. Keep only the
+            // previous epoch and mark its last sample retained until the next poll.
+            self.evidence.failed();
             self.policy = previous;
             if let Some((learned, _)) = staged {
                 self.learned = learned;
@@ -609,7 +677,9 @@ impl OsHost {
             }
             return Err(error);
         }
-        if let Some((_, bubble)) = staged {
+        self.evidence.revise();
+        if let Some((_, (bubble, batch))) = staged {
+            self.evidence.accept(sample_at, batch);
             self.bubble = bubble;
             self.thaw_frozen(true);
         }
@@ -750,22 +820,42 @@ impl OsHost {
         sampled_from: u64,
         learned: &mut BTreeMap<String, BTreeSet<PathBuf>>,
         inspect: impl Fn(u32) -> Option<ProcessInfo>,
-    ) -> Vec<BubbleProc> {
+    ) -> (Vec<BubbleProc>, Batch) {
+        let mut batch = Batch::default();
         learned.retain(|id, _| self.policy.bubbles.iter().any(|b| &b.id == id));
         prune_reserved_paths(&self.policy, learned);
         let mut seen = BTreeSet::new();
         let mut bubble = Vec::new();
         for b in self.policy.bubbles.iter().filter(|b| b.enabled) {
             let wanted = Targets::from_apps(b.apps.iter());
+            let partial = std::cell::Cell::new(false);
             let members = selected(procs, &wanted, &self.policy, sampled_from, |pid| {
-                Ok(inspect(pid))
+                let info = inspect(pid);
+                if info
+                    .as_ref()
+                    .is_none_or(|i| i.start == 0 || i.start > sampled_from)
+                {
+                    partial.set(true);
+                }
+                Ok(info)
             })
             .unwrap_or_default();
+            batch.partial |= partial.get();
             let set = learned.entry(b.id.clone()).or_default();
             for member in members {
                 let p = member.process;
                 let info = member.info;
                 let path = PathBuf::from(&info.path);
+                // Capture per-bubble membership BEFORE the legacy unique-PID list.
+                batch.observe(&b.id, p, &info, member.configured, || {
+                    if shared_browser(&path) {
+                        "browser"
+                    } else if shared_by_path(&path) {
+                        "interpreterOrSystem"
+                    } else {
+                        "none"
+                    }
+                });
                 if self.keep_path(&path) {
                     set.insert(path);
                 }
@@ -789,14 +879,25 @@ impl OsHost {
                 set.pop_last();
             }
         }
-        bubble
+        (bubble, batch)
     }
 
-    pub fn update_bubble(&mut self, procs: &[Proc], sampled_from: u64) -> bool {
+    pub(crate) fn update_bubble(
+        &mut self,
+        procs: &[Proc],
+        sampled_from: u64,
+        sample_at: Option<Instant>,
+    ) -> bool {
         let mut learned = self.learned.clone();
-        self.bubble = self.detect_bubble(procs, sampled_from, &mut learned, |pid| {
+        let (bubble, batch) = self.detect_bubble(procs, sampled_from, &mut learned, |pid| {
             procs::process_info(pid).ok().flatten()
         });
+        self.bubble = bubble;
+        if let Some(at) = sample_at {
+            self.evidence.accept(at, batch);
+        } else {
+            self.evidence.failed();
+        }
         self.frozen
             .retain(|pid, _| procs.iter().any(|p| p.pid == *pid));
         if learned != self.learned {
@@ -1034,6 +1135,19 @@ impl OsHost {
         self.last_check = Some(r);
         ok
     }
+}
+
+fn planned_evidence_paths(plan: &[FilterSpec]) -> BTreeSet<String> {
+    plan.iter()
+        .flat_map(|f| &f.conds)
+        .filter_map(|c| match c {
+            nullora_wfp::Cond::App(p) => Some(p),
+            _ => None,
+        })
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .map(|p| normal_path(&p.to_string_lossy()))
+        .collect()
 }
 
 fn server_key(peer: &VpnPeer) -> (String, IpAddr, u16) {
@@ -1329,22 +1443,129 @@ mod tests {
             },
         ];
         let mut learned = BTreeMap::new();
-        h.bubble = h.detect_bubble(&procs, 100, &mut learned, |pid| {
-            let (path, start) = match pid {
-                10 => (r"C:\Tools\cargo.exe", 10),
-                11 => (r"C:\Windows\System32\cmd.exe", 11),
-                12 => (r"C:\Tools\other.exe", 12),
-                _ => return None,
-            };
-            Some(ProcessInfo {
-                path: path.into(),
-                start,
+        h.bubble = h
+            .detect_bubble(&procs, 100, &mut learned, |pid| {
+                let (path, start) = match pid {
+                    10 => (r"C:\Tools\cargo.exe", 10),
+                    11 => (r"C:\Windows\System32\cmd.exe", 11),
+                    12 => (r"C:\Tools\other.exe", 12),
+                    _ => return None,
+                };
+                Some(ProcessInfo {
+                    path: path.into(),
+                    start,
+                })
             })
-        });
+            .0;
         let pids: Vec<u32> = h.bubble.iter().map(|p| p.pid).collect();
         assert_eq!(pids, [10, 11]);
         assert!(h.bubble.iter().all(|p| p.bubble == "tools"));
         assert!(h.paths.iter().all(|p| !shared_by_path(p)));
+    }
+
+    #[test]
+    fn evidence_tracks_all_eligible_memberships_without_changing_actions_or_extra_inspects() {
+        use serde_json::json;
+        use std::cell::Cell;
+        let mut h = dry_host();
+        let mk = |id: &str, exe: &str, enabled| Bubble {
+            id: id.into(),
+            name: id.into(),
+            enabled,
+            preset: None,
+            vpn_server: None,
+            apps: vec![App {
+                name: exe.into(),
+                path: exe.into(),
+            }],
+        };
+        h.policy.bubbles = vec![
+            mk("a", "parent.exe", true),
+            mk("b", "msedgewebview2.exe", true),
+            mk("off", "missing.exe", false),
+        ];
+        let fixtures = [
+            (21, 1, "parent.exe"),
+            (22, 21, "msedgewebview2.exe"),
+            (23, 22, "helper.exe"),
+            (24, 22, "inaccessible.exe"),
+            (25, 2, "missing.exe"),
+        ];
+        let procs: Vec<_> = fixtures
+            .iter()
+            .map(|(pid, ppid, name)| Proc {
+                pid: *pid,
+                ppid: *ppid,
+                name: (*name).into(),
+            })
+            .collect();
+        let reads = Cell::new(0);
+        let mut learned = BTreeMap::new();
+        let (legacy, batch) = h.detect_bubble(&procs, 100, &mut learned, |pid| {
+            reads.set(reads.get() + 1);
+            let name = fixtures.iter().find(|f| f.0 == pid)?.2;
+            (pid != 24).then(|| ProcessInfo {
+                path: format!(r"C:\Tests\{name}"),
+                start: u64::from(pid),
+            })
+        });
+        // A inspects 21,22,23,24; B inspects 22,23,24. No extra reads for metadata.
+        assert_eq!(reads.get(), 7);
+        assert_eq!(
+            legacy
+                .iter()
+                .map(|p| (p.pid, p.bubble.as_str()))
+                .collect::<Vec<_>>(),
+            [(21, "a"), (22, "a"), (23, "a")]
+        );
+        h.bubble = legacy;
+        let now = Instant::now();
+        h.evidence.accept(now, batch);
+        let mut status = json!({});
+        h.add_process_evidence(&mut status, now, true, true);
+        let ev = &status["processEvidence"];
+        assert_eq!(ev["partial"], true);
+        let rows = ev["rows"].as_array().unwrap();
+        assert_eq!(rows.len(), 5);
+        let target: Vec<_> = rows.iter().filter(|r| r["pid"] == 22).collect();
+        assert_eq!(target[0]["role"], "descendant");
+        assert_eq!(target[0]["bubbleId"], "a");
+        assert_eq!(target[1]["role"], "configured");
+        assert_eq!(target[1]["bubbleId"], "b");
+        assert!(target
+            .iter()
+            .all(|r| r["sharedKind"] == "browser" && r["start"] == "22"));
+        assert!(rows
+            .iter()
+            .all(|r| r["rule"] == "unknown" && r["bubbleId"] != "off"));
+        h.policy.mode = NetMode::Whole;
+        let mut s = json!({});
+        h.add_process_evidence(&mut s, now, true, true);
+        assert_eq!(s["processEvidence"]["outcome"], "unavailable");
+        assert_eq!(s["processEvidence"]["rows"], json!([]));
+    }
+
+    #[test]
+    fn evidence_paths_come_from_actual_plan_conditions_not_learned_names_or_pids() {
+        let mut h = dry_host();
+        let id = h.policy.bubbles[0].id.clone();
+        let path = PathBuf::from(r"C:\One\helper.exe");
+        h.paths = vec![path.clone()];
+        let plan = h.plan(RuleSet::Normal);
+        h.evidence_paths = planned_evidence_paths(&plan);
+        let exact = r"C:\one\HELPER.exe";
+        assert_eq!(h.inspector_path_rule(&id, exact), "verifiedPath");
+        assert_eq!(
+            h.inspector_path_rule(&id, r"C:\Two\helper.exe"),
+            "notInPlan"
+        );
+        assert_eq!(h.inspector_path_rule(&id, "helper.exe"), "notInPlan");
+        h.waiting_for_server.insert(normal_path(exact));
+        assert_eq!(h.inspector_path_rule(&id, exact), "unknown");
+        h.waiting_for_server.clear();
+        h.policy.bubbles[0].enabled = false;
+        assert_eq!(h.inspector_path_rule(&id, exact), "unknown");
+        assert_eq!(h.inspector_path_rule("other", exact), "unknown");
     }
 
     #[test]
@@ -1486,15 +1707,17 @@ mod tests {
             })
             .collect();
         let mut learned = BTreeMap::new();
-        host.bubble = host.detect_bubble(&processes, 50, &mut learned, |pid| {
-            samples
-                .iter()
-                .find(|row| row.0 == pid)
-                .map(|row| ProcessInfo {
-                    path: row.3.into(),
-                    start: row.4,
-                })
-        });
+        host.bubble = host
+            .detect_bubble(&processes, 50, &mut learned, |pid| {
+                samples
+                    .iter()
+                    .find(|row| row.0 == pid)
+                    .map(|row| ProcessInfo {
+                        path: row.3.into(),
+                        start: row.4,
+                    })
+            })
+            .0;
         let expected = [100001, 100002, 100003];
         assert_eq!(
             host.bubble.iter().map(|p| p.pid).collect::<Vec<_>>(),
@@ -1583,7 +1806,7 @@ mod tests {
             set.insert(file.clone());
             alive.push(file);
         }
-        h.update_bubble(&[], procs::current_file_time());
+        h.update_bubble(&[], procs::current_file_time(), Some(Instant::now()));
         let kept = &h.learned["claude"];
         assert_eq!(kept.len(), 150);
         assert!(alive.iter().all(|p| kept.contains(p)));
@@ -1707,6 +1930,7 @@ mod tests {
     fn failed_policy_persistence_keeps_the_old_configuration() {
         let mut host = dry_host();
         let previous = host.policy.clone();
+        host.evidence.accept(Instant::now(), Batch::default());
         let protected = host.data_dir.join("policy.json");
         std::fs::create_dir_all(&protected).unwrap();
         host.set_pending(Policy {
@@ -1715,6 +1939,11 @@ mod tests {
         });
         assert!(host.exec(Effect::CommitPendingRules).is_err());
         assert!(host.policy == previous);
+        let mut status = serde_json::json!({});
+        host.add_process_evidence(&mut status, Instant::now(), true, true);
+        assert_eq!(status["processEvidence"]["outcome"], "retained");
+        assert_eq!(status["processEvidence"]["policyRevision"], 1);
+        assert_eq!(status["processEvidence"]["generation"], 1);
         assert!(!host.committed);
         std::fs::remove_dir_all(&host.data_dir).unwrap();
     }

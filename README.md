@@ -16,10 +16,10 @@
 <p align="center">
   <a href="https://github.com/frozumi/Nullora/releases/latest"><img src="https://img.shields.io/badge/Get%20Nullora-Windows%20x64-292929?style=for-the-badge&amp;labelColor=111111&amp;logo=github&amp;logoColor=white" alt="Get Nullora for Windows x64 on the official latest release page"></a>
   <a href="https://github.com/frozumi/Nullora/releases/latest"><img src="https://img.shields.io/github/v/release/frozumi/Nullora?style=for-the-badge&amp;label=Stable&amp;labelColor=3b3b3b&amp;color=111111" alt="Latest published stable release"></a>
-  <a href="https://github.com/frozumi/Nullora/releases/tag/v1.12.0-rc.1"><img src="https://img.shields.io/badge/Preview-v1.12.0%20RC-535353?style=for-the-badge&amp;labelColor=111111" alt="Download the public 1.12.0 release candidate"></a>
+  <a href="https://github.com/frozumi/Nullora/releases/tag/v1.13.0-rc.1"><img src="https://img.shields.io/badge/Preview-v1.13.0%20RC-535353?style=for-the-badge&amp;labelColor=111111" alt="Download the public 1.13.0 release candidate"></a>
 </p>
 
-<p align="center"><sub><strong>Source: 1.12.0</strong> · <a href="https://github.com/frozumi/Nullora/releases/tag/v1.12.0-rc.1">1.12.0 preview</a> · stable releases are a separate channel.</sub></p>
+<p align="center"><sub><strong>Source: 1.13.0</strong> · <a href="https://github.com/frozumi/Nullora/releases/tag/v1.13.0-rc.1">1.13.0 preview</a> · stable releases are a separate channel.</sub></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-333333?style=flat-square&amp;labelColor=555555" alt="Platform: Windows 10 and 11 x64">
@@ -59,13 +59,17 @@
 > [!IMPORTANT]
 > Nullora is **not a VPN**. It configures network rules through Windows Filtering Platform; the tunnel, encryption and external IP come from your VPN. A displayed status is not proof against leaks. Check your own configuration and the [version-specific test results](security/TEST_RESULTS.md) before relying on protection.
 
-### In the 1.12 preview: Bubble Organizer
+### In the 1.13 preview: Process Inspector
+
+Find out which running processes the service observed for one bubble. Compare the configured list with its observed helpers and shared executables, then compare complete samples or preview a count-only summary before copying. **Refresh cached status** reads existing observations; it does not start a scan or change your network rules. [Process Inspector guide](docs/PROCESS_INSPECTOR.md).
+
+#### Organizing apps across bubbles
 
 Move or copy selected apps between bubbles in one reviewed change. The preview shows what stays, what moves and which duplicates it will skip before anything is saved. In a bubble’s connection settings, the saved Auto or pinned choice stays separate from recently observed connections. [Open the workflow guide](docs/BUBBLE_ORGANIZER.md).
 
 ## Published releases
 
-Use the [latest stable release page](https://github.com/frozumi/Nullora/releases/latest) and select the Windows x64 setup from its assets. The release page contains the release notes and the downloadable files for that version. For the current 1.12.0 source snapshot, the [public preview](https://github.com/frozumi/Nullora/releases/tag/v1.12.0-rc.1) is available separately. The stable channel may be older.
+Use the [latest stable release page](https://github.com/frozumi/Nullora/releases/latest) and select the Windows x64 setup from its assets. The release page contains the release notes and the downloadable files for that version. For the current 1.13.0 source snapshot, the [public preview](https://github.com/frozumi/Nullora/releases/tag/v1.13.0-rc.1) is available separately. The stable channel may be older.
 
 Before running setup, obtain its `SHA256SUMS.txt` from the same official release, compare the SHA-256 and read `BUILD-INFO.json` for the file's signature status. Published builds are unsigned on Windows; SmartScreen may show a warning or block execution. A matching checksum does not establish safety. Do not bypass Windows security protections or organizational policies. [Detailed verification guide](docs/RELEASE.md).
 
@@ -157,9 +161,11 @@ Nullora code is available under `GPL-3.0-or-later`, GNU GPL version 3 or later. 
 
 ## Nullora на русском
 
-**Исходный код main: 1.12.0.** [Скачать предварительный выпуск 1.12.0-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.12.0-rc.1). Стабильный канал указан отдельно.
+**Исходный код main: 1.13.0.** [Скачать предварительный выпуск 1.13.0-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.13.0-rc.1). Стабильный канал указан отдельно.
 
-**Новое в 1.12: Организатор пузырей.** Теперь можно одним действием скопировать или перенести выбранные приложения. Перед сохранением видно, что переместится, что останется и какие дубликаты будут пропущены. В настройках подключения сохранённая привязка показана отдельно от недавно замеченных соединений. [Как это работает](docs/BUBBLE_ORGANIZER.md).
+**Новое в 1.13: Инспектор процессов.** Откройте «Пузыри → Посмотреть процессы», чтобы сравнить настройки с наблюдениями службы. Можно отдельно посмотреть дочерние и общие процессы, сравнить два снимка или скопировать сводку без имён, путей и PID. [Руководство](docs/PROCESS_INSPECTOR.md).
+
+**Организатор пузырей.** Теперь можно одним действием скопировать или перенести выбранные приложения. Перед сохранением видно, что переместится, что останется и какие дубликаты будут пропущены. В настройках подключения сохранённая привязка показана отдельно от недавно замеченных соединений. [Как это работает](docs/BUBBLE_ORGANIZER.md).
 
 Nullora ограничивает сетевой доступ в Windows. Можно добавить выбранные программы в пузыри или включить защиту всего ПК. Когда связь меняется, в окне видно найденный туннель, последнюю проверку и состояние защиты. За VPN-подключение, шифрование и внешний IP-адрес отвечает ваш VPN-клиент.
 

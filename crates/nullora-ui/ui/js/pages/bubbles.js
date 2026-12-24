@@ -15,7 +15,8 @@ import { openAppRepair } from './app-repair.js';
 import { openBubbleOrganizer, bubbleActionsReady, organizerReady, organizerModeCurrent } from '../bubble-organizer.js';
 import { bindingSummary } from '../binding-plan.js';
 import { openBubbleBinding } from '../bubble-binding.js';
-import { legalFooter } from '../main.js';
+import { openProcessEvidence } from '../process-evidence-view.js';
+import { go, legalFooter } from '../main.js';
 
 let orbs = [];
 
@@ -177,6 +178,16 @@ function cardFor(b, expanded, changed, duplicateBasename, repairContext, baselin
     remove.addEventListener('click', () => removeOrdinal(b.id,rowIndex,{name:a.name,path:a.path},baseline,repairContext));
     apps.append(row);
   }
+  const evidence = el(`<button class="btn quiet evidence-launcher" type="button" data-evidence-open>${icon('search')}<span>${esc(t('evidence.open'))}</span></button>`);
+  evidence.dataset.focusKey='process-evidence';
+  evidence.addEventListener('click',async()=>{
+    if(!repairContext.isActive()) return;
+    const outcome=await openProcessEvidence(b.id,repairContext);
+    if(!repairContext.isActive()) return;
+    if(outcome==='check') go('check');
+    else repairContext.restoreEvidenceFocus(b.id);
+  });
+  apps.append(evidence);
   if (procs.length) apps.append(processDetails(b, procs, expanded));
   apps.append(el(`<p class="learn-note">${esc(learned ? t('bubbles.learned', { n: learned }) : t('bubbles.learnHint'))}</p>`));
   const add = el(`<button class="btn quiet">${icon('plus')}${esc(t('bubbles.add'))}</button>`);
@@ -198,7 +209,7 @@ function cardFor(b, expanded, changed, duplicateBasename, repairContext, baselin
       { label: t('bubbles.delete'), icon: 'trash', run: () => update((bubbles) => bubbles.filter((x) => x.id !== b.id)) },
     ]),
   );
-  if (!available()) card.querySelectorAll('button:not(.bubble-vpn)').forEach((button) => { button.disabled = true; });
+  if (!available()) card.querySelectorAll('button:not(.bubble-vpn):not([data-evidence-open])').forEach((button) => { button.disabled = true; });
   const orb = new Stage(card.querySelector('.orb'), { variant: 'mini' });
   orbs.push(orb);
   const global = verdict(store);
@@ -263,7 +274,7 @@ export function mount(root, params = {}) {
   root.innerHTML = `<div class="page-inner">
     <header class="page-head"><div><h1>${esc(t('nav.bubbles'))}</h1><p>${esc(t('bubbles.lead'))}</p></div>
       <div class="actions"><button class="btn solid" data-act="create">${icon('plus')}${esc(t('bubbles.create'))}</button></div></header>
-    <section class="group"><h2>${esc(t('bubbles.yours'))}</h2><p class="coverage-target-note hint" role="status" tabindex="-1" hidden></p><div class="bubbles"></div></section>
+    <section class="group"><h2 data-bubbles-heading tabindex="-1">${esc(t('bubbles.yours'))}</h2><p class="coverage-target-note hint" role="status" tabindex="-1" hidden></p><div class="bubbles"></div></section>
     <section class="group"><h2>${esc(t('bubbles.ready'))}</h2><p class="hint">${esc(t('bubbles.readyHint'))}</p><div class="ready"></div>
       <p class="hint" style="margin-top:14px">${esc(t('bubbles.webNote'))}</p></section>
     <div class="page-footer"></div></div>`;
@@ -275,7 +286,16 @@ export function mount(root, params = {}) {
   let renderedApps = new Map();
   let hasRendered = false;
   const expanded = new Set();
+  const pageLifetime=new AbortController();
   const repairContext = {
+    signal:pageLifetime.signal,
+    restoreEvidenceFocus(id){
+      if(disposed||root.dataset.page!=='bubbles')return;
+      const active=document.activeElement;
+      if(active && active!==root && active!==document.body && active.isConnected && !active.matches('[data-evidence-open]'))return;
+      const opener=[...root.querySelectorAll('.bubble-card')].find(card=>card.dataset.focusKey===id)?.querySelector('[data-evidence-open]');
+      (opener||root.querySelector('[data-bubbles-heading]'))?.focus({preventScroll:true});
+    },
     isActive: () => !disposed && root.dataset.page === 'bubbles',
     restoreCardFocus(bubbleId,key) {
       if(disposed||root.dataset.page!=='bubbles')return;
@@ -401,7 +421,7 @@ export function mount(root, params = {}) {
     if (what === 'status' || what === 'policy') render();
   });
   return () => {
-    disposed = true;
+    disposed = true;pageLifetime.abort();
     try{motion.cancelScope('bubbles');}catch{}
     off();
     orbs.forEach((orb) => orb.destroy());

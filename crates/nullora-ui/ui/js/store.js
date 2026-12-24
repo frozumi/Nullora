@@ -49,6 +49,7 @@ function loadPrefs() {
 
 export const store = {
   status: null,
+  statusReceivedAt: null, // Monotonic receipt time for aging cached observations.
   policy: null,
   policyFresh: false,
   policyPending: false,
@@ -252,6 +253,7 @@ function acceptStatus(reply, stamp) {
     policyChanged = true;
   }
   store.status = reply.data;
+  store.statusReceivedAt = performance.now();
   if (reply.pipe != null) store.pipe = reply.pipe;
   store.offline = false;
   store.forbidden = false;

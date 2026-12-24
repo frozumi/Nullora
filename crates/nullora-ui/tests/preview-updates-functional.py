@@ -30,7 +30,7 @@ def check(page, status):
 def explicit_and_navigation(page, errors):
     nav(page, "about")
     update_state(page, "idle")
-    expect(section(page).locator("[data-update-installed]")).to_have_text("1.12.0")
+    expect(section(page).locator("[data-update-installed]")).to_have_text("1.13.0")
     assert page.evaluate("window.__mockUpdates.checks") == 0
     expect(button(page, "open-release")).to_be_hidden()
     set_fixture(page, status="available", delay=1100)
@@ -45,18 +45,18 @@ def explicit_and_navigation(page, errors):
     update_state(page, "available")
     assert page.evaluate("window.__mockUpdates.checks") == 1
     assert page.evaluate("window.__mockUpdates.opened") == []
-    expect(section(page).locator("[data-update-latest]")).to_have_text("1.12.1")
+    expect(section(page).locator("[data-update-latest]")).to_have_text("1.13.1")
     expect(section(page).locator(".update-checked")).to_contain_text("Last attempt")
     expect(section(page).locator(".update-notes-copy")).to_contain_text("Synthetic preview only.")
     expect(button(page, "open-release")).to_be_visible()
     button(page, "open-release").click()
     page.wait_for_function("window.__mockUpdates.opened.length === 1")
-    assert page.evaluate("window.__mockUpdates.opened") == ["v1.12.1"]
+    assert page.evaluate("window.__mockUpdates.opened") == ["v1.13.1"]
     set_fixture(page, openError=True)
     button(page, "open-release").click()
     expect(section(page).locator(".update-open-error")).to_be_visible()
     update_state(page, "available")
-    assert page.evaluate("window.__mockUpdates.opened") == ["v1.12.1"]
+    assert page.evaluate("window.__mockUpdates.opened") == ["v1.13.1"]
     set_fixture(page, openError=False)
     button(page, "open-release").click()
     page.wait_for_function("window.__mockUpdates.opened.length === 2")
@@ -72,10 +72,10 @@ def status_matrix(page, errors):
         check(page, status)
         expect(button(page, "open-release")).to_be_hidden()
         expect(section(page).locator(".update-notes")).to_be_hidden()
-        expect(section(page).locator("[data-update-installed]")).to_have_text("1.12.0")
-        assert "1.12.1" not in section(page).locator("[data-update-latest]").inner_text()
+        expect(section(page).locator("[data-update-installed]")).to_have_text("1.13.0")
+        assert "1.13.1" not in section(page).locator("[data-update-latest]").inner_text()
         expect(section(page).locator(".update-checked")).to_contain_text("Last attempt")
-    for status, version in (("current","1.12.0"),("ahead","1.11.0")):
+    for status, version in (("current","1.13.0"),("ahead","1.12.0")):
         set_fixture(page, status=status)
         check(page, status)
         expect(section(page).locator("[data-update-latest]")).to_have_text(version)
@@ -86,8 +86,8 @@ def status_matrix(page, errors):
 def inert_notes_and_pinned_tag(page, errors):
     nav(page, "about")
     source = {
-        "status":"available", "currentVersion":"1.12.0", "latestVersion":"1.12.1",
-        "repository":"frozumi/Nullora", "tag":"v1.12.1", "checkedAt":1760000000000,
+        "status":"available", "currentVersion":"1.13.0", "latestVersion":"1.13.1",
+        "repository":"frozumi/Nullora", "tag":"v1.13.1", "checkedAt":1760000000000,
         "name":"<b>Remote title</b>",
         "notes":"<img src=x onerror=window.updatePwn=1><script>window.updatePwn=1</script>\n[unsafe](https://bad.invalid)\n" + "X"*20000,
         "publishedAt":"2025-10-10T12:00:00Z", "releaseUrl":"https://bad.invalid/",
@@ -102,12 +102,12 @@ def inert_notes_and_pinned_tag(page, errors):
     assert page.evaluate("window.__mockUpdates.opened.length") == 0
     button(page, "open-release").click()
     page.wait_for_function("window.__mockUpdates.opened.length === 1")
-    assert page.evaluate("window.__mockUpdates.opened") == ["v1.12.1"]
-    for patch in ({"repository":"wrong/Nullora"},{"tag":"v1.12.1?x=bad"},{"latestVersion":"1.12.9"},{"currentVersion":"2.0.0"}):
+    assert page.evaluate("window.__mockUpdates.opened") == ["v1.13.1"]
+    for patch in ({"repository":"wrong/Nullora"},{"tag":"v1.13.1?x=bad"},{"latestVersion":"1.13.9"},{"currentVersion":"2.0.0"}):
         set_fixture(page, reply={**source, **patch})
         check(page,"invalid")
         expect(button(page,"open-release")).to_be_hidden()
-    assert page.evaluate("window.__mockUpdates.opened") == ["v1.12.1"]
+    assert page.evaluate("window.__mockUpdates.opened") == ["v1.13.1"]
     assert not errors, errors
 
 def settings_route_and_localization(page, errors):
@@ -125,7 +125,7 @@ def settings_route_and_localization(page, errors):
     }""")
     update_state(page, "available")
     expect(page.locator("#about-update-heading")).to_have_text("Центр обновлений")
-    expect(section(page).locator(".update-status")).to_contain_text("1.12.1")
+    expect(section(page).locator(".update-status")).to_contain_text("1.13.1")
     expect(section(page).locator(".update-checked")).to_contain_text("Последняя попытка")
     assert page.evaluate("window.__mockUpdates.checks") == 1
     assert not errors, errors

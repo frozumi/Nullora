@@ -57,3 +57,9 @@ To reduce external requests from Nullora, turn off External connectivity checks 
 ## Example. You opened Check
 
 With external checks enabled, Nullora can send an HTTPS request to a configured address. With external checks off, local tunnel and rules information remains available. To inspect or clear history, go to Safety. Nullora needs no external request to open the local journal. [Privacy policy](../PRIVACY.md).
+
+## Инспектор процессов / Process Inspector
+
+При ручном обновлении инспектор читает уже собранный статус через локальный канал службы. Дополнительного обхода процессов, проверки файлов или запроса в сеть нет. Полный путь и PID раскрываются отдельно на компьютере. Сводка для буфера обмена содержит только состояния и счётчики выбранного пузыря, без имён и идентификаторов.
+
+An explicit inspector refresh reads existing service status over local IPC. It does not initiate a new process or disk scan, send a network request or change policy. Local row details may reveal a path and PID. The preview copied to the clipboard contains counts and states only, scoped to the selected bubble. [Guide](PROCESS_INSPECTOR.md).
