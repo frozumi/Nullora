@@ -1,5 +1,6 @@
 import { historyText } from './report-text.js';
 import { holdDuration } from './hold.js';
+import { defaultMotionLab, isMotionLabConfig, normalizeMotionLab } from './motion-policy.js';
 import { svc } from './api.js';
 import { policyReview, samePolicy } from './policy-review.js';
 import { classifySelector, selectorRelation } from './selector-plan.js';
@@ -9,6 +10,16 @@ import { copyText, dialog, toast } from './ui.js';
 
 const PREFS_KEY = 'nullora.prefs';
 const DEFAULT_PREFS = { lang: 'en', theme: 'system', font: 'inter', level: 'basic', fxMode: 'adaptive', size: 'compact', onboarded: false, scrollMemory: true };
+const defaultPrefs = () => ({ ...DEFAULT_PREFS, motionLab: defaultMotionLab() });
+const validFxMode = mode => ['adaptive','max','balanced','minimal','static'].includes(mode);
+function sealPrefs(value) {
+  const lab=normalizeMotionLab(value.motionLab);
+  for(const family of Object.values(lab.families)) Object.freeze(family);
+  Object.freeze(lab.families);
+  Object.freeze(lab);
+  // The committed Lab preference is read-only; editors use mutable drafts.
+  return Object.defineProperty({...value},'motionLab',{value:lab,enumerable:true,writable:false,configurable:false});
+}
 
 export function customColor(value) {
   return typeof value === 'string' && /^#[\da-f]{6}$/i.test(value) ? value : '';
@@ -17,11 +28,14 @@ export function customColor(value) {
 function loadPrefs() {
   try {
     const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return sealPrefs(defaultPrefs());
     if (!saved.fxMode && saved.anim === false) saved.fxMode = 'static';
     delete saved.anim;
-    return { ...DEFAULT_PREFS, ...saved };
+    const next = { ...defaultPrefs(), ...saved, motionLab: normalizeMotionLab(saved.motionLab) };
+    if (!validFxMode(next.fxMode)) next.fxMode = 'adaptive';
+    return sealPrefs(next);
   } catch {
-    return { ...DEFAULT_PREFS };
+    return sealPrefs(defaultPrefs());
   }
 }
 
@@ -70,19 +84,34 @@ export function setPref(key, value) {
   setPrefs({ [key]: value });
 }
 
-export function setPrefs(changes) {
-  const next = { ...store.prefs, ...changes };
-  localStorage.setItem(PREFS_KEY, JSON.stringify(next));
-  store.prefs = next;
+function persistPrefs(next) {
+  const sealed=sealPrefs(next);
+  localStorage.setItem(PREFS_KEY, JSON.stringify(sealed));
+  store.prefs = sealed;
   emit('prefs');
+}
+
+export function setPrefs(changes) {
+  // Appearance/profile imports and generic preference patches cannot modify
+  // the Lab at all; only the explicit Apply workflow calls setMotionLab.
+  const next = { ...store.prefs, ...changes, motionLab:store.prefs.motionLab };
+  if (!validFxMode(next.fxMode)) next.fxMode = 'adaptive';
+  persistPrefs(next);
+}
+
+export function setMotionLab(config, {returnAuto=false} = {}) {
+  if (!isMotionLabConfig(config)) return false;
+  const motionLab=normalizeMotionLab(config,{allowEnabled:returnAuto!==true});
+  try {
+    persistPrefs({ ...store.prefs, motionLab, ...(returnAuto===true?{fxMode:'adaptive'}:{}) });
+    return true;
+  } catch { return false; }
 }
 
 export const state = () => (store.offline || !store.status ? 'NOCTRL' : store.status.state);
 
 export function resetPrefs() {
-  store.prefs = { ...DEFAULT_PREFS };
-  localStorage.setItem(PREFS_KEY, JSON.stringify(store.prefs));
-  emit('prefs');
+  persistPrefs(defaultPrefs());
 }
 
 const STATUS_TIMEOUT_MS = 5000;

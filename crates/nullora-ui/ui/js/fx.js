@@ -1,3 +1,5 @@
+import { effectiveFxTier } from './motion-policy.js';
+
 export const TIERS = ['static', 'minimal', 'balanced', 'max'];
 export const MODES = ['adaptive', 'max', 'balanced', 'minimal', 'static'];
 
@@ -6,7 +8,7 @@ const BAD_FPS = 44;
 const GOOD_FPS = 56;
 const BAD_WINDOWS = 2;
 const GOOD_WINDOWS_TO_RISE = 15;
-const MIN_HOLD_MS = 20000;
+const MIN_HOLD_MS = 5000;
 const RISE_HOLD_MS = 90000;
 const FLAP_WINDOW_MS = 600000;
 const LONGTASK_MS = 200;
@@ -24,7 +26,10 @@ const s = {
   mode: 'adaptive',
   auto: 3,
   ceiling: 3,
-  tier: 3,
+  ceilingReason: 'device',
+  performanceReason: 'start',
+  requestedTier: 3,
+  tier: mqReduce.matches || document.hidden ? 0 : 3,
   reason: 'start',
   visible: !document.hidden,
   fps: 0,
@@ -40,38 +45,79 @@ let windowStart = 0;
 let bad = 0;
 let good = 0;
 let longTasks = [];
+let initialized = false;
+let polling = false;
+
+// Read the hard safety gate live. A delayed media/visibility event cannot
+// advertise an active tier or schedule another decorative frame.
+const liveTier = () => mqReduce.matches || document.hidden || !s.visible ? 0 : s.tier;
+const liveReason = () => document.hidden || !s.visible ? 'hidden' : mqReduce.matches ? 'reduceMotion' : s.reason;
+const liveCeiling = () => mqReduce.matches ? 0 : s.ceiling;
 
 export const fx = {
-  tier: () => s.tier,
-  name: () => TIERS[s.tier],
+  tier: liveTier,
+  name: () => TIERS[liveTier()],
   mode: () => s.mode,
-  reason: () => s.reason,
-  ceiling: () => s.ceiling,
-  fps: () => s.fps,
-  active: () => s.visible,
+  reason: liveReason,
+  ceiling: liveCeiling,
+  fps: () => liveTier() ? s.fps : 0,
+  active: () => s.visible && !document.hidden,
+  previewTier,
   on(fn) {
     listeners.add(fn);
     return () => listeners.delete(fn);
   },
   setMode,
   init,
-  snapshot: () => ({ mode: s.mode, tier: s.tier, ceiling: s.ceiling, reason: s.reason, fps: s.fps, visible: s.visible, locked: s.locked }),
+  snapshot: () => ({
+    mode: s.mode, tier: liveTier(), requestedTier: s.requestedTier, ceiling: liveCeiling(),
+    performanceTier: s.auto, reason: liveReason(), fps: liveTier() ? s.fps : 0,
+    visible: s.visible && !document.hidden, locked: s.locked,
+    reducedMotion: mqReduce.matches,
+    onBattery: s.battery ? !s.battery.charging : null,
+    charging: s.battery?.charging ?? null, batteryLevel: s.battery?.level ?? null,
+    batteryLow: Boolean(s.battery && !s.battery.charging && s.battery.level < .2),
+  }),
 };
 
 function emit(what) {
   listeners.forEach((fn) => fn(what));
 }
 
+function environment() {
+  return {
+    visible: s.visible && !document.hidden,
+    reducedMotion: mqReduce.matches,
+    onBattery: s.battery ? !s.battery.charging : null,
+    charging: s.battery?.charging ?? null, batteryLevel: s.battery?.level ?? null,
+    batteryLow: Boolean(s.battery && !s.battery.charging && s.battery.level < .2),
+    performanceTier: s.auto, reason: s.ceilingReason,
+  };
+}
+
+// A forced demonstration can request a tier, but can never bypass the same
+// visibility, accessibility, power, device and measured load ceiling.
+function previewTier(requested) {
+  const mode = TIERS[Number.isInteger(requested) ? Math.min(3, Math.max(0, requested)) : 0];
+  return effectiveFxTier(mode, s.auto, s.ceiling, environment()).tier;
+}
+
 function apply(reason) {
-  const next = s.mode === 'adaptive' ? Math.min(s.auto, s.ceiling) : TIERS.indexOf(s.mode);
-  const changed = next !== s.tier;
-  s.tier = next;
-  s.reason = s.mode === 'adaptive' ? reason || s.reason : 'manual';
+  const env = environment();
+  const result = effectiveFxTier(s.mode, s.auto, s.ceiling, env);
+  const changed = result.tier !== s.tier;
+  s.tier = result.tier;
+  s.requestedTier = result.requestedTier;
+  if (!env.visible) s.reason = 'hidden';
+  else if (env.reducedMotion) s.reason = 'reduceMotion';
+  else if (s.ceiling < result.requestedTier && s.ceiling <= s.auto) s.reason = s.ceilingReason;
+  else if (s.auto < result.requestedTier || (s.mode === 'adaptive' && s.auto < s.ceiling)) s.reason = s.performanceReason;
+  else s.reason = s.mode === 'adaptive' ? reason || s.ceilingReason : 'manual';
   document.documentElement.dataset.fx = TIERS[s.tier];
   document.documentElement.dataset.fxMode = s.mode;
   if (changed) s.changedAt = performance.now();
   emit(changed ? 'tier' : 'info');
-  restartSampler();
+  if (changed || !sampler || !shouldSample()) restartSampler();
 }
 
 function computeCeiling() {
@@ -100,8 +146,8 @@ function computeCeiling() {
 function recompute(why) {
   const { ceiling, reason } = computeCeiling();
   s.ceiling = ceiling;
-  if (s.mode === 'adaptive' && s.auto >= ceiling && ceiling < 3) apply(reason);
-  else apply(why || s.reason);
+  s.ceilingReason = reason;
+  apply(why || reason);
 }
 
 function setMode(mode) {
@@ -111,14 +157,16 @@ function setMode(mode) {
     s.auto = 3;
     s.locked = false;
     s.degrades = [];
+    s.performanceReason = 'start';
   }
-  apply('manual');
+  recompute('manual');
 }
 
 function stepDown(reason) {
   const now = performance.now();
-  if (now - s.changedAt < MIN_HOLD_MS || Math.min(s.auto, s.ceiling) <= 1) return;
-  s.auto = Math.min(s.auto, s.ceiling) - 1;
+  if (now - s.changedAt < MIN_HOLD_MS || s.tier <= 1) return;
+  s.auto = Math.min(s.auto, s.tier - 1);
+  s.performanceReason = reason;
   s.degrades = s.degrades.filter((t) => now - t < FLAP_WINDOW_MS).concat(now);
   if (s.degrades.length >= 2) s.locked = true;
   bad = 0;
@@ -130,6 +178,7 @@ function stepUp() {
   const now = performance.now();
   if (s.locked || s.auto >= s.ceiling || now - s.changedAt < RISE_HOLD_MS) return;
   s.auto += 1;
+  s.performanceReason = 'recovered';
   good = 0;
   apply('recovered');
 }
@@ -139,8 +188,10 @@ function judge(fps, longCount) {
   const heap = performance.memory;
   if (heap && heap.usedJSHeapSize / heap.jsHeapSizeLimit > HEAP_PRESSURE) {
     s.ceiling = Math.min(s.ceiling, 1);
-    if (s.auto > 1) {
-      s.auto = 1;
+    s.ceilingReason = 'memoryPressure';
+    if (s.tier > 1) {
+      s.auto = Math.min(s.auto, 1);
+      s.performanceReason = 'memoryPressure';
       apply('memoryPressure');
       return;
     }
@@ -156,9 +207,20 @@ function judge(fps, longCount) {
   emit('info');
 }
 
+function shouldSample() {
+  // Reuse the existing frame sampler for manual high tiers too; there is never
+  // a background sampler or a second animation-frame chain for Motion Lab.
+  return liveTier() >= 1 && (s.mode === 'adaptive' || s.requestedTier >= 2);
+}
+
 function tick(now) {
   sampler = 0;
-  if (!(s.mode === 'adaptive' && s.visible && s.tier >= 1)) return;
+  if (!shouldSample()) {
+    // Synchronize the CSS/observers on the last already-scheduled frame even
+    // if the browser delivered the media/visibility event late.
+    if (s.tier && (mqReduce.matches || document.hidden || !s.visible)) recompute(liveReason());
+    return;
+  }
   if (!windowStart) windowStart = now;
   frames += 1;
   if (now - windowStart >= WINDOW_MS) {
@@ -169,7 +231,7 @@ function tick(now) {
     frames = 0;
     windowStart = now;
   }
-  sampler = requestAnimationFrame(tick);
+  if (!sampler && shouldSample()) sampler = requestAnimationFrame(tick);
 }
 
 function restartSampler() {
@@ -177,35 +239,43 @@ function restartSampler() {
   sampler = 0;
   frames = 0;
   windowStart = 0;
-  if (s.mode === 'adaptive' && s.visible && s.tier >= 1) sampler = requestAnimationFrame(tick);
+  if (shouldSample()) sampler = requestAnimationFrame(tick);
+  else s.fps = 0;
 }
 
 function setVisible(visible) {
   if (visible === s.visible) return;
   s.visible = visible;
+  if (!visible) longTasks = [];
+  recompute(visible ? 'start' : 'hidden');
   emit('visibility');
   if (visible) document.dispatchEvent(new CustomEvent('nullora:wake'));
-  restartSampler();
 }
 
 async function pollWindow(win) {
+  if (polling) return;
+  polling = true;
   try {
     const [shown, minimized] = await Promise.all([win.isVisible(), win.isMinimized()]);
     setVisible(!document.hidden && shown && !minimized);
   } catch {
     setVisible(!document.hidden);
-  }
+  } finally { polling = false; }
 }
 
 function init(initialMode, win = null) {
+  if (initialized) { setMode(initialMode); return; }
+  initialized = true;
   s.mode = MODES.includes(initialMode) ? initialMode : 'adaptive';
   if (s.mode === 'adaptive') s.auto = 3;
   document.addEventListener('visibilitychange', () => setVisible(!document.hidden));
   mqReduce.addEventListener('change', () => recompute('reduceMotion'));
-  if (win) setInterval(() => pollWindow(win), 2500);
+  if (win) { pollWindow(win); setInterval(() => pollWindow(win), 2500); }
   if (window.PerformanceObserver?.supportedEntryTypes?.includes('longtask')) {
     new PerformanceObserver((list) => {
+      if (!fx.active()) return;
       for (const e of list.getEntries()) if (e.duration >= LONGTASK_MS) longTasks.push(performance.now());
+      longTasks = longTasks.slice(-64);
     }).observe({ entryTypes: ['longtask'] });
   }
   if (navigator.getBattery) {

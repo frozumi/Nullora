@@ -4,6 +4,7 @@ import { processes, programs, t } from '../i18n.js';
 import { icon } from '../icons.js';
 import { appAvatar, duplicateAppBasenames } from '../app-avatar.js';
 import { Stage } from '../stage.js';
+import { motion } from '../motion-lab.js';
 import { ruleEvidence, scopeUnconfirmed, verdict } from '../verdict.js';
 import { exactCoverageContext, exactPathEvidence, resolveCoverageTarget, runtimeCoverage } from '../coverage-evidence.js';
 import { on, savePolicy, saveProfilePolicy, store } from '../store.js';
@@ -296,6 +297,8 @@ export function mount(root, params = {}) {
   let sig = '';
   let disposed = false;
   let enabled = new Map();
+  let renderedApps = new Map();
+  let hasRendered = false;
   const expanded = new Set();
   const repairContext = {
     isActive: () => !disposed && root.dataset.page === 'bubbles',
@@ -371,6 +374,26 @@ export function mount(root, params = {}) {
       return cardFor(bubble, expanded, previous !== undefined && previous !== bubble.enabled, duplicateBasename, repairContext);
     })));
     highlight(box);
+    if(hasRendered) {
+      let newCard=null,newRow=null;
+      for(const bubble of list){
+        const card=[...box.children].find(node=>node.dataset.focusKey===bubble.id);
+        if(!renderedApps.has(bubble.id)){if(!newCard)newCard=card;continue;}
+        const previous=renderedApps.get(bubble.id),counts=new Map();
+        for(const app of bubble.apps){
+          const count=(counts.get(app.path)||0)+1;counts.set(app.path,count);
+          if(count>(previous.get(app.path)||0)&&!newRow){
+            // A newly configured exact selector is decoration only, not a
+            // declaration of confirmed runtime coverage or successful save.
+            const matches=[...(card?.querySelectorAll('.app-row')||[])].filter(node=>node.dataset.focusKey==='coverage-app:'+app.path);
+            newRow=matches[count-1]||matches.at(-1);
+          }
+        }
+      }
+      try{if(newCard)motion.play(newCard,'card-enter',{scope:'bubbles'});if(newRow)motion.play(newRow,'row-add',{scope:'bubbles'});}catch{}
+    }
+    renderedApps=new Map(list.map(b=>[b.id,b.apps.reduce((map,app)=>{map.set(app.path,(map.get(app.path)||0)+1);return map;},new Map())]));
+    hasRendered=true;
     if (focusedMark && !marked && document.activeElement?.dataset.focusKey !== priorFocusKey) {
       notice.focus({preventScroll:true});
       notice.scrollIntoView({block:'nearest',inline:'nearest',behavior:'auto'});
@@ -392,6 +415,7 @@ export function mount(root, params = {}) {
   });
   return () => {
     disposed = true;
+    try{motion.cancelScope('bubbles');}catch{}
     off();
     orbs.forEach((orb) => orb.destroy());
     orbs = [];

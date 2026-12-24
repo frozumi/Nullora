@@ -3,6 +3,7 @@ import { matchPresets, normalize, PRESETS, swapLayout } from '../catalog.js';
 import { processes, t } from '../i18n.js';
 import { icon } from '../icons.js';
 import { appAvatar } from '../app-avatar.js';
+import { motion } from '../motion-lab.js';
 import { classifySelector, normalizeCandidate, planDraftAdditions, MAX_BUBBLE_APPS } from '../selector-plan.js';
 import { pickerQuery, normalizePickerReply } from '../picker-search.js';
 import { debounce, el, esc, toast } from '../ui.js';
@@ -75,7 +76,8 @@ export function appChooser({ draft, onChange }) {
       if(!checked.ok){toast(t(checked.code==='LIMIT'?'pick.limit':'pick.notApplied',{max:MAX_BUBBLE_APPS}),'warn');return;}
       draft.custom.set(item.selectorKey,{name:item.name,path:item.path});
     } else return;
-    if(row.isConnected)paintRow(row,item);onChange(draft);
+    if(row.isConnected){paintRow(row,item);try{motion.play(row,'segment-select',{direction:selected(item)?1:-1,scope:root});}catch{}}
+    onChange(draft);
   }
   function badges(item) {
     const out=[];
@@ -206,5 +208,5 @@ export function appChooser({ draft, onChange }) {
   root.querySelector('[data-refresh]').addEventListener('click', load);
   load();
 
-  return { el: root, refresh: load, destroy() { disposed = true; seq += 1; loadSeq += 1; } };
+  return { el: root, refresh: load, destroy() { disposed = true; seq += 1; loadSeq += 1; try{motion.cancelScope(root);}catch{} } };
 }

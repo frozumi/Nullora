@@ -20,7 +20,7 @@ export const FACE_NAMES = [...Object.keys(FACES), 'off'];
 
 let uid = 0;
 
-export function createSymbol({ face = 'ok', tone = 'calm' } = {}) {
+export function createSymbol({ face = 'ok', tone = 'calm', idle = false, tier = () => fx.tier() } = {}) {
   const id = `sy${++uid}`;
   const el = document.createElement('span');
   el.className = 'symbol';
@@ -51,49 +51,102 @@ export function createSymbol({ face = 'ok', tone = 'calm' } = {}) {
   el.querySelectorAll('.f').forEach((g) => g.querySelectorAll('path, circle, rect').forEach((n, i) => n.style.setProperty('--k', i)));
   const groups = new Map([...el.querySelectorAll('.f')].map((g) => [g.dataset.face, g]));
   const glint = el.querySelector('.glint');
-  const timers = new Set();
+  const timers = new Map();
+  const running = new Map();
+  const criticalFaces = new Set(['down','warn','lockdown','breach','off']);
   let current = '';
-  let glintAnim = null;
+  let visible = true;
+  let idleActive = false;
+  let destroyed = false;
 
-  const later = (fn, ms) => {
-    const t = setTimeout(() => {
-      timers.delete(t);
+  function canAnimate(minimum = 2) {
+    return !destroyed && visible && fx.active() && tier() >= minimum && el.isConnected &&
+      el.dataset.tone !== 'alarm' && !criticalFaces.has(current);
+  }
+
+  function cancelAnimations() {
+    for (const animation of running.values()) animation.cancel();
+    running.clear();
+  }
+
+  function clearIdle() {
+    for (const timer of timers.values()) clearTimeout(timer);
+    timers.clear();
+  }
+
+  function animate(channel, target, keyframes, options, minimum = 2) {
+    if (!canAnimate(minimum) || typeof target?.animate !== 'function') return null;
+    running.get(channel)?.cancel();
+    let animation;
+    try { animation = target.animate(keyframes, options); } catch { return null; }
+    running.set(channel, animation);
+    // WAAPI cancellation rejects finished. The completion is only cleanup;
+    // it never gates state, focus, window actions or an actual operation.
+    Promise.resolve(animation.finished).catch(() => {}).finally(() => {
+      if (running.get(channel) === animation) running.delete(channel);
+    });
+    return animation;
+  }
+
+  function syncInstant() {
+    const instant = criticalFaces.has(current) || el.dataset.tone === 'alarm' || tier() === 0 || !visible || !fx.active();
+    el.classList.toggle('symbol-instant', instant);
+    if (instant) cancelAnimations();
+  }
+
+  function later(channel, fn, ms) {
+    if (timers.has(channel) || !idle || !idleActive || !canAnimate()) return;
+    const timer=setTimeout(() => {
+      timers.delete(channel);
+      if (!idleActive || !canAnimate()) return;
       fn();
+      syncIdle();
     }, ms);
-    timers.add(t);
-  };
+    timers.set(channel,timer);
+  }
+  function syncIdle() {
+    if (!idle || !idleActive || !canAnimate()) { clearIdle(); return; }
+    later('blink',blink,2600+Math.random()*4200);
+    later('glint',sweepGlint,7000+Math.random()*5000);
+  }
+  function setVisible(value) {
+    const next=Boolean(value);
+    if (visible===next) { syncInstant(); syncIdle(); return; }
+    visible=next;
+    if (!visible) { clearIdle(); cancelAnimations(); }
+    syncInstant(); syncIdle();
+  }
+  function setIdleActive(value) {
+    const next=Boolean(value);
+    if (idleActive===next) return;
+    idleActive=next;syncIdle();
+  }
 
   function setFace(name) {
     if (name === current) return;
     current = name;
     el.dataset.face = name;
     const outline = name === 'off';
+    syncInstant();
     for (const [key, g] of groups) g.classList.toggle('on', !outline && key === name);
     el.classList.toggle('is-outline', outline);
-    if (fx.tier() >= 2) bounce();
+    if (canAnimate()) bounce();
+    syncIdle();
   }
 
   function setTone(next) {
     el.dataset.tone = next;
+    syncInstant();syncIdle();
   }
 
   function sleep(amount) {
-    svg.style.setProperty('--sleep', String(Math.max(0.08, 1 - amount * 0.92)));
+    svg.style.setProperty('--sleep', String(tier()===0 ? 1 : Math.max(0.08, 1 - amount * 0.92)));
   }
 
   function glitch() {
-    if (fx.tier() < 2 || !el.isConnected) return;
-    el.animate(
-      [
-        { clipPath: 'inset(0 0 0 0)', transform: 'translate(0)' },
-        { clipPath: 'inset(8% 0 64% 0)', transform: 'translate(-7px, 0)', offset: 0.16 },
-        { clipPath: 'inset(46% 0 22% 0)', transform: 'translate(8px, 0)', offset: 0.34 },
-        { clipPath: 'inset(72% 0 3% 0)', transform: 'translate(-4px, 0)', offset: 0.52 },
-        { clipPath: 'inset(20% 0 52% 0)', transform: 'translate(5px, 0)', offset: 0.7 },
-        { clipPath: 'inset(0 0 0 0)', transform: 'translate(0)' },
-      ],
-      { duration: 460, easing: 'steps(7, end)' },
-    );
+    // A restrained decorative movement only. Critical faces and alarm state
+    // never flash, clip or shake; their evidence stays visible immediately.
+    animate('body',el,[{transform:'translateX(0)'},{transform:'translateX(-3px)',offset:.3},{transform:'translateX(3px)',offset:.6},{transform:'translateX(0)'}],{duration:180,easing:'ease-out'});
   }
 
   function look(dx, dy) {
@@ -102,120 +155,36 @@ export function createSymbol({ face = 'ok', tone = 'calm' } = {}) {
   }
 
   function bounce() {
-    if (fx.tier() < 2 || !el.isConnected) return;
-    svg.animate(
-      [{ transform: 'scale(0.9)' }, { transform: 'scale(1.045)', offset: 0.55 }, { transform: 'scale(1)' }],
-      { duration: 520, easing: 'cubic-bezier(.2,.8,.2,1)' },
-    );
+    animate('body',svg,[{ transform:'scale(.96)' },{transform:'scale(1.035)',offset:.55},{transform:'scale(1)'}],{duration:260,easing:'cubic-bezier(.2,.8,.2,1)'});
   }
-
   function shake() {
-    if (fx.tier() < 2 || !el.isConnected) return;
-    el.animate(
-      [
-        { transform: 'translateX(0)' },
-        { transform: 'translateX(-5px) rotate(-2deg)', offset: 0.14 },
-        { transform: 'translateX(4px) rotate(1.6deg)', offset: 0.3 },
-        { transform: 'translateX(-3px) rotate(-1deg)', offset: 0.46 },
-        { transform: 'translateX(2px)', offset: 0.64 },
-        { transform: 'translateX(0)' },
-      ],
-      { duration: 560, easing: 'cubic-bezier(.3,.6,.3,1)' },
-    );
+    animate('body',el,[{transform:'translateX(0)'},{transform:'translateX(-3px)',offset:.2},{transform:'translateX(3px)',offset:.45},{transform:'translateX(0)'}],{duration:240,easing:'ease-out'});
   }
-
   function blink() {
-    if (fx.tier() < 2 || !el.isConnected) return;
-    const g = groups.get(current);
-    const eyes = g?.querySelector('.eyes');
+    const eyes=groups.get(current)?.querySelector('.eyes');
     if (!eyes) return;
-    eyes.animate(
-      [{ transform: 'scaleY(1)' }, { transform: 'scaleY(0.08)', offset: 0.45 }, { transform: 'scaleY(1)' }],
-      { duration: 190, easing: 'ease-in-out' },
-    );
+    animate('eyes',eyes,[{transform:'scaleY(1)'},{transform:'scaleY(.08)',offset:.45},{transform:'scaleY(1)'}],{duration:170,easing:'ease-in-out'});
   }
-
-  function scheduleBlink() {
-    later(() => {
-      if (fx.active()) blink();
-      scheduleBlink();
-    }, 2600 + Math.random() * 4200);
-  }
-
   function sweepGlint() {
-    if (fx.tier() < 2 || !el.isConnected || !fx.active()) return;
-    glintAnim?.cancel();
-    glintAnim = glint.animate(
-      [{ transform: 'translateX(0) skewX(-14deg)' }, { transform: 'translateX(130px) skewX(-14deg)' }],
-      { duration: 1500, easing: 'cubic-bezier(.4,.1,.3,1)' },
-    );
+    animate('glint',glint,[{transform:'translateX(0) skewX(-14deg)'},{transform:'translateX(130px) skewX(-14deg)'}],{duration:650,easing:'cubic-bezier(.4,.1,.3,1)'});
   }
-
-  function scheduleGlint() {
-    later(() => {
-      sweepGlint();
-      scheduleGlint();
-    }, 7000 + Math.random() * 5000);
-  }
-
   function intro() {
-    const t = fx.tier();
-    if (t === 0) return Promise.resolve();
-    const draw = el.querySelector('.draw');
-    const solid = el.querySelector('.solid');
-    if (t === 1) {
-      return solid.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' }).finished.catch(() => {});
-    }
-    solid.style.opacity = '0';
-    draw.style.strokeDasharray = '1';
-    const stroke = draw.animate([{ strokeDashoffset: 1, opacity: 1 }, { strokeDashoffset: 0, opacity: 1 }], {
-      duration: 900,
-      easing: 'cubic-bezier(.5,0,.2,1)',
-      fill: 'forwards',
-    });
-    return stroke.finished
-      .then(() => {
-        solid.style.opacity = '';
-        solid.animate([{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'scale(1)' }], {
-          duration: 520,
-          easing: 'cubic-bezier(.2,.8,.2,1)',
-        });
-        draw.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, fill: 'forwards' });
-        bounce();
-      })
-      .catch(() => {
-        solid.style.opacity = '';
-      });
-  }
-
-  function destroy() {
-    for (const t of timers) clearTimeout(t);
-    timers.clear();
-    glintAnim?.cancel();
+    const animation=animate('body',svg,[{transform:'scale(.95)'},{transform:'scale(1)'}],{duration:220,easing:'ease-out'},1);
+    return Promise.resolve(animation?.finished).catch(()=>{});
   }
 
   setFace(face);
-  const stopStart = fx.on(() => {
-    if (fx.tier() < 2) glintAnim?.cancel();
+  const stopStart=fx.on(()=>{
+    syncInstant();
+    if (!canAnimate()) { clearIdle(); cancelAnimations(); }
+    else syncIdle();
   });
-  scheduleBlink();
-  scheduleGlint();
 
   return {
-    el,
-    setFace,
-    setTone,
-    look,
-    sleep,
-    glitch,
-    blink,
-    shake,
-    bounce,
-    intro,
-    glint: sweepGlint,
+    el, setFace, setTone, look, sleep, glitch, blink, shake, bounce, intro,
+    glint:sweepGlint, setVisible, setIdleActive,
     destroy() {
-      stopStart();
-      destroy();
+      destroyed=true;stopStart();clearIdle();cancelAnimations();
     },
   };
 }
