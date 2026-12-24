@@ -1,3 +1,18 @@
+# Проверки локального кандидата 1.9.0 / Local candidate 1.9.0 checks
+
+24 декабря 2026 г. / December 24, 2026. Base source candidate `95d938b58430d10e6be9dc6a8f610bdaa555e0f4` (1.8.0 with curated packaging correction). This evidence concerns the 1.9.0 source and controlled fixtures, not a live installed app.
+
+- Final Node UI 178/178, setup 6/6; all 10 workspace package versions at 1.9.0, Rust formatting, JS syntax, Git whitespace and curated source packaging regression checked. Numeric version regression explicitly checks 1.9.0 versus 1.10.0; Rust native version test added for hosted CI.
+- Pure selector plan 12/12 groups: exact paths retained, Unicode scalar boundaries 80/260, UTF-8 total serialized policy cap 256 KiB, explicit broad names, same-basename distinct paths, configured-only overlap, exact-row replacement, no silent helper substitution or overlong basename fallback. Review metadata is not actual coverage.
+- Exact store 31/31 mocked tests: optional selected candidate check before first policyGet/confirm:false and again before a service-requested confirmed retry. Failed, stale, rejected, pending or unknown outcome cannot report applied. Baseline read is not atomic CAS. Decorative path hints never choose the first of multiple observed installations.
+- Native pure Rust classifier/provider test 8/8 via direct rustc --test (fake provider, no actual Win32 or filesystem probing) and inert IPC test 5/5. Rejects remote/device/relative/ADS/env/dot/reparse path shapes, nonfixed drives and unknowns. Selected batch max50; four-second budget checked between paths. Native path limit is conservative UTF-16 ≤260, stricter than policy scalar count; unsupported is not missing. Prefix metadata checks reduce reparse traversal risk, not an atomic file identity guarantee (filesystem TOCTOU possible). No executable content/resource reads; source search bounded and name filtered before path metadata, direct DisplayIcon only from matching registry entries; no InstallLocation directory guessing. Native adapter compilation and live behavior await hosted CI/acceptance.
+- Independent actual isolated browser 18/18: 10 repair + 8 staged picker. Includes no mount probe, no preselected candidate, found/missing/denied/unsupported/unknown, candidate and policy stale, exact original row preserved with sibling, overlap review, service gate cancel and explicit retry, rejected/pending outcome, search late replies/partial/truncated/errors, exact/broad difference, Cancel/Escape zero writes, compact RU130%.
+- Picker owner browser 2/2 (including 32 then 50 selected, 51st rejected, exactly one batch of selected metadata and one policySet confirm:false, compact Search/Review and zero writes on cancel). Design final visual 3/3 real isolated browser viewports: 380×320 RU130%, 420×640 EN130%, 1100×720 EN100%; matched app SVGs fit, path wraps, new exact path and found status before decision, safe initial focus and footer buttons reachable, Save does not split, broad warning present.
+- Known real SVGs retain verified bundled byte hashes and local capability only; additional pure orbit icon test, no external or executable-derived URL.
+- No live native application, real app paths, process/registry enumeration, network/probe, installer execution, VPN, WFP or system policy mutation performed in QA. All browser requests were intercepted to local mock assets. Native 1.9.0 compile/CI and Windows package are pending.
+
+---
+
 # Проверки локального кандидата 1.8.0 / Local candidate 1.8.0 checks
 
 24 декабря 2026 г. / December 24, 2026. Base source candidate `a6fdb0c402cb41754393670361c0dbee444a2b98` (1.7.0; hosted CI 8/8 passed). These checks concern the 1.8.0 source snapshot, not an installed application.

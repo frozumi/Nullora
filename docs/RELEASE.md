@@ -36,6 +36,12 @@ Get-FileHash -LiteralPath '.\Nullora-1.3.1-Setup-x64.exe' -Algorithm SHA256
 
 Вручную запущенный workflow **Prepare release files** требует тег версии и успешный CI для этого коммита. Он собирает и проверяет пакет на Windows и оставляет файлы в результатах GitHub Actions для приёмки. Публикация через Releases проходит отдельным действием владельца после испытаний.
 
+### Версии и кандидаты
+
+Развитие линейки 1.x продолжается минорными выпусками: 1.9.0 → 1.10.0 → 1.11.0. Смена major требует отдельного решения; исправления без новой большой функции повышают patch. Компоненты SemVer сравниваются как числа, не как строки.
+
+Для публичного предварительного выпуска workflow **Prepare candidate files** принимает существующую ветку `release-candidate/X.Y.Z`, точный SHA и успешный push CI этого коммита. После независимой проверки всех файлов можно опубликовать `vX.Y.Z-rc.N` как prerelease в Releases, без отметки Latest. Кандидат не является стабильным выпуском и не предлагается центром обновлений как стабильный. Фактическую проверку установки и VPN/WFP указывают отдельно; сборка и CI не заменяют её.
+
 ---
 
 # Verifying and preparing releases
@@ -75,3 +81,9 @@ The Update Center in About fetches metadata about the latest stable release from
 If GitHub provenance is available for a file, check it with `gh attestation verify <file> --repo frozumi/Nullora`. Verify the Windows publisher separately with Authenticode. [GitHub documentation](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations).
 
 Run **Prepare release files** manually for a version tag with successful CI. The workflow builds and verifies the Windows bundle and keeps the files as GitHub Actions artifacts for acceptance testing. The owner publishes through Releases separately after acceptance.
+
+### Versions and candidates
+
+The 1.x line continues with minor releases: 1.9.0 → 1.10.0 → 1.11.0. A major-version change requires a separate release decision; fixes without a substantial new feature increment the patch. SemVer components are compared numerically, not lexically.
+
+The **Prepare candidate files** workflow accepts an existing `release-candidate/X.Y.Z` branch, its exact commit SHA, and successful push CI for that commit. After independent file verification, a public `vX.Y.Z-rc.N` prerelease may be published in Releases without promoting Latest. The Update Center still selects stable releases only. Actual installation and VPN/WFP acceptance are recorded separately; a successful build and CI are not a substitute.

@@ -31,6 +31,15 @@ test('only validated newer/current/ahead stable releases expose a tag; arbitrary
   assert.equal(current.release.tag, 'v1.5.1');
 });
 
+test('minor versions beyond nine are compared numerically, not lexically', () => {
+  const available=normalizeUpdateReply({...base,currentVersion:'1.9.0',latestVersion:'1.10.0',tag:'v1.10.0',status:'available'},now());
+  assert.equal(available.status,'available');
+  assert.equal(available.release.tag,'v1.10.0');
+  const ahead=normalizeUpdateReply({...base,currentVersion:'1.10.0',latestVersion:'1.9.0',tag:'v1.9.0',status:'ahead'},now());
+  assert.equal(ahead.status,'ahead');
+  assert.equal(normalizeUpdateReply({...base,currentVersion:'1.10.0',latestVersion:'1.9.0',tag:'v1.9.0',status:'available'},now()).release,null);
+});
+
 test('release text is bounded, absent notes safe, and diagnostics never include arbitrary/raw errors or stale metadata', () => {
   const long = normalizeUpdateReply({...base, notes:'x'.repeat(100000)}, now());
   assert.ok(long.release.notes.length <= 16000);

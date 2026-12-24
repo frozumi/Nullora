@@ -45,7 +45,7 @@ def fresh(browser):
     return context, page, errors
 
 def trigger(page):
-    page.locator(".bubble-card").first.locator(".app-row button").click()
+    page.locator(".bubble-card").first.locator(".app-row [data-app-remove]").click()
     d = page.locator(".dialog:not(.leaving)").filter(has=page.locator(".policy-review"))
     expect(d).to_be_visible()
     expect(d.get_by_role("button", name="Keep as is")).to_be_focused()

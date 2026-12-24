@@ -1,231 +1,317 @@
-import { discover } from '../api.js';
-import { exeNames, matchPresets, normalize, swapLayout } from '../catalog.js';
+import { repairCandidates, checkAppPath, checkAppPaths } from '../api.js';
+import { matchPresets, normalize, swapLayout } from '../catalog.js';
 import { t } from '../i18n.js';
-import { appIcon, icon } from '../icons.js';
-import { savePolicy, store } from '../store.js';
+import { icon } from '../icons.js';
+import { appAvatar } from '../app-avatar.js';
+import { loadPolicy, on, saveProfilePolicy, store } from '../store.js';
+import { samePolicy } from '../policy-review.js';
+import { classifySelector, normalizeCandidate, planDraftAdditions, planAddSelectors, MAX_BUBBLE_APPS } from '../selector-plan.js';
+import { createPickerSearch } from '../picker-search.js';
 import { debounce, dialog, el, esc, toast } from '../ui.js';
-import { foundPath, scanPresets } from './bubbles.js';
 
-const EXE = /^[\w][\w .()\-]{0,70}\.exe$/i;
+let activeSession=null;
+const rootPage=()=>document.getElementById('page');
+const routeCurrent=session=>activeSession===session && session.isActive() && session.page===rootPage() && session.page?.dataset.page==='bubbles';
+const policyReady=()=>!store.offline&&!store.forbidden&&!store.policyPending&&!store.status?.busy&&store.policyFresh===true;
+const sameBaseline=session=>samePolicy(session.baseline,store.policy);
+const scopeLabel=item=>t(item.kind==='exact'?'pick.exact':'pick.broad');
+const sourceLabel=item=>t(({running:'pick.running',installed:'pick.installed',manual:'pick.sourceManual',catalog:'pick.sourcePreset'})[item.source] || 'pick.sourceUnknown');
+const stem=name=>[...name.replace(/\.exe$/i,'')].slice(0,80).join('') || 'Executable';
+const displayName=(name,fallback)=>typeof name==='string'&&name.trim()?[...name.replace(/[\x00-\x1f\x7f-\x9f]/g,'').trim()].slice(0,80).join('')||fallback:fallback;
+const manualSelector=(selector,source='manual',name)=>({name:displayName(name,stem(selector.basename)),path:selector.path,key:selector.key,kind:selector.kind,source});
+const pathStatusKey=status=>({missing:'pick.pathMissing',denied:'pick.pathDenied',unsupported:'pick.pathUnsupported'})[status] || 'pick.pathUnknown';
+const exactInput=value=>{let text=value.trim();if(text.startsWith('"')&&text.endsWith('"')&&text.length>2)text=text.slice(1,-1);return classifySelector(text);};
 
-function stem(name) {
-  return name.replace(/\.exe$/i, '');
+function plan(session) {
+  return planAddSelectors(store.policy,session.baseline,session.bubble.id,[...session.draft.values()]);
+}
+function currentBeforeWrite(session) {
+  return routeCurrent(session)&&!session.stale&&policyReady()&&sameBaseline(session);
+}
+function stopText(code) {
+  if (code==='LIMIT') return t('pick.limit',{max:MAX_BUBBLE_APPS});
+  if (code==='SIZE') return t('err.policyTooLarge');
+  if (code==='STALE') return t('pick.staleDraft');
+  return t('pick.notApplied');
 }
 
-let adding = false;
-function requestedApps(apps) {
-  return apps.map((a) => ({ name: a.name.slice(0, 80), path: a.path.length <= 260 ? a.path : a.path.split(/[\\/]/).pop() }));
+// Search rows, selected rows, and review all display the exact configured
+// selector. Visual/source metadata is explicitly not executable identity.
+function pickRow(item,session,onToggle) {
+  const existing=session.existing.has(item.key);
+  const row=el(`<button class="pick" type="button" aria-pressed="false"><span class="text"><span class="name">${esc(item.name)}</span><span class="path" title="${esc(item.path)}">${esc(item.path)}</span><span class="pick-scope">${esc(scopeLabel(item))}</span>${item.publisher?`<span class="learn-note">${esc(item.publisher)}</span>`:''}</span><span class="tag"></span></button>`);
+  row.dataset.selectorKey=item.key;
+  row.dataset.selectorKind=item.kind;
+  row.prepend(appAvatar(item.name,item.path));
+  if (existing) {row.dataset.inBubble='';row.disabled=true;}
+  if (item.system===true) {row.disabled=true;row.dataset.unavailable='';}
+  const paint=()=>{
+    const selected=session.draft.has(item.key);
+    row.classList.toggle('chosen',selected||existing);
+    row.setAttribute('aria-pressed',String(selected));
+    row.querySelector('.tag').textContent=existing?t('pick.inBubble'):item.system===true?t('pick.candidateUnavailable'):selected?t('pick.staged'):sourceLabel(item);
+  };
+  row.addEventListener('click',()=>onToggle(item));
+  paint();
+  return {row,paint};
 }
-
-const pathKey = (path) => path.replaceAll('/', '\\').toLowerCase();
-
-function configured(known, path, matchNames = false) {
-  const key = pathKey(path);
-  return known.has(key) || (matchNames && [...known].some((other) =>
-    (!other.includes('\\') || !key.includes('\\')) && other.split('\\').at(-1) === key.split('\\').at(-1)
-  ));
+function unavailableRow(raw) {
+  const name=displayName(raw?.name || raw?.exe,t('pick.candidateUnavailable'));
+  // No selectable basename is manufactured from an absent/overlong/ambiguous path.
+  const row=el(`<div class="pick picker-unavailable"><span class="text"><span class="name">${esc(name)}</span><span class="path">${esc(t('pick.candidateUnavailable'))}</span></span></div>`);
+  row.prepend(appAvatar(name,null));return row;
 }
-
-function alreadyAdded(bubbleId, apps, matchNames = false) {
-  const bubble = store.policy?.bubbles?.find((b) => b.id === bubbleId);
-  const known = new Set(bubble?.apps.map((a) => pathKey(a.path)) || []);
-  return apps.length > 0 && requestedApps(apps).every((a) => configured(known, a.path, matchNames));
-}
-
-async function addApps(bubbleId, apps, { matchNames = false } = {}) {
-  const bubble = store.policy?.bubbles?.find((b) => b.id === bubbleId);
-  if (!bubble || store.offline || store.policyPending || adding) {
-    toast(t(adding || store.policyPending ? 'err.busy' : 'err.offline'), 'warn');
-    return false;
+function candidatesFor(reply) {
+  const exact=[],seen=new Set();let invalid=0;
+  for (const raw of reply.items) {
+    const normalized=normalizeCandidate(raw);
+    if (!normalized.ok || normalized.candidate.presence==='missing' || normalized.candidate.presence==='denied' || normalized.candidate.presence==='unsupported') {
+      exact.push({invalid:true,raw});invalid++;continue;
+    }
+    const item={...normalized.candidate,kind:'exact'};
+    if (seen.has(item.key)) continue;
+    seen.add(item.key);exact.push(item);
   }
-  const have = new Set(bubble.apps.map((a) => pathKey(a.path)));
-  const fresh = requestedApps(apps)
-    .filter((a) => {
-      const key = pathKey(a.path);
-      if (configured(have, key, matchNames)) return false;
-      have.add(key);
-      return true;
-    });
-  if (!fresh.length) return true;
-  const next = { ...bubble, apps: [...bubble.apps, ...fresh] };
-  adding = true;
-  try {
-    const ok = await savePolicy(
-      { ...store.policy, bubbles: store.policy.bubbles.map((b) => (b.id === bubbleId ? next : b)) },
-      { quiet: true },
-    );
-    if (ok) toast(t('pick.added', { name: fresh.map((a) => a.name).join(', ') }), 'ok');
-    return ok;
-  } finally { adding = false; }
+  return {exact,invalid};
+}
+function catalogFor(query) {
+  const rows=[],seen=new Set();
+  for (const preset of matchPresets(query)) for (const exe of preset.exes) {
+    const selector=classifySelector(exe);
+    if (!selector.ok || selector.kind!=='broad' || seen.has(selector.key)) continue;
+    seen.add(selector.key);
+    rows.push({...manualSelector(selector,'catalog',`${preset.name}: ${selector.basename}`),preset:preset.id});
+  }
+  return rows;
 }
 
-function result({ name, path, badge, sub, selected = false }, onPick) {
-  const detail = sub || path || '';
-  const b = el(`<button class="pick" type="button"><span class="text"><span class="name">${esc(name)}</span><span class="path" title="${esc(detail)}">${esc(detail)}</span></span>
-    <span class="tag ${badge === t('pick.running') ? 'live' : ''}">${esc(badge)}</span></button>`);
-  b.prepend(appIcon(name, path));
-  const paint = () => {
-    b.classList.add('chosen');
-    b.querySelector('.tag').textContent = t('pick.inBubble');
-  };
-  if (selected) paint();
-  b.addEventListener('click', async () => {
-    if (b.classList.contains('chosen')) return;
-    b.disabled = true;
-    try { if (await onPick()) paint(); }
-    finally { b.disabled = false; }
-  });
-  return b;
-}
-
-export function openPicker(bubbleId) {
-  const bubble = store.policy?.bubbles?.find((b) => b.id === bubbleId);
-  if (!bubble || store.offline) return;
-  scanPresets();
-  const body = el(`<div>
+async function selectDialog(session) {
+  const body=el(`<div class="picker-draft">
     <div class="search">${icon('search')}<input type="search" placeholder="${esc(t('pick.placeholder'))}" aria-label="${esc(t('pick.title'))}"></div>
-    <div class="picker-results" role="group" aria-label="${esc(t('pick.title'))}"></div>
+    <p class="picker-count" role="status" aria-live="polite"></p>
+    <p class="picker-stale notice" role="status" hidden></p>
+    <details class="picker-selected"><summary>${esc(t('pick.selectionTitle'))}</summary><div class="picker-selected-list"></div></details>
+    <p class="picker-search-state" role="status" aria-live="polite"></p>
+    <div class="picker-results" role="group" aria-label="${esc(t('pick.title'))}" aria-busy="false"></div>
     <div class="alt-ways">
-      <button class="btn" data-way="file">${icon('file')}${esc(t('pick.file'))}</button>
-      <button class="btn" data-way="name">${icon('type')}${esc(t('pick.name'))}</button>
-      <button class="btn" data-way="ai">${icon('spark')}${esc(t('pick.ai'))}</button>
+      <button class="btn" type="button" data-way="exact">${icon('file')}${esc(t('pick.exactPaste'))}</button>
+      <button class="btn" type="button" data-way="name">${icon('type')}${esc(t('pick.name'))}</button>
+      <button class="btn" type="button" data-way="ai">${icon('spark')}${esc(t('pick.ai'))}</button>
     </div>
-    <input type="file" accept=".exe" hidden>
-    <div class="ai-box" hidden></div>
+    <div class="picker-manual ai-box" hidden></div>
+    <p class="learn-note">${esc(t('pick.metadataHint'))}</p>
   </div>`);
-  const input = body.querySelector('input[type="search"]');
-  const list = body.querySelector('.picker-results');
-  let seq = 0;
-
-  const search = async () => {
-    const q = input.value.trim();
-    const my = ++seq;
-    list.replaceChildren(el(`<div class="empty">${esc(t('pick.searching'))}</div>`));
-    const presets = matchPresets(q);
-    let found = await discover(q).catch(() => []);
-    if (!found.length && /[а-яё]/i.test(q)) found = await discover(swapLayout(normalize(q))).catch(() => []);
-    if (my !== seq || !body.isConnected) return;
-    const nodes = [];
-    const groups = new Map([
-      ['running', []],
-      ['installed', []],
-      ['catalog', []],
-    ]);
-    for (const p of presets) {
-      const apps = p.exes.map((exe, i) => ({ name: i ? stem(exe) : p.name, path: i === 0 && foundPath(p.id) ? foundPath(p.id) : exe }));
-      groups.get('catalog').push(
-        result({ name: p.name, path: foundPath(p.id), badge: t('pick.catalog'), sub: p.exes.join(', '), selected: alreadyAdded(bubbleId, apps, true) }, () => addApps(bubbleId, apps, { matchNames: true })),
-      );
+  const input=body.querySelector('input[type=search]');input.value=session.query;
+  const list=body.querySelector('.picker-results'),state=body.querySelector('.picker-search-state');
+  const selected=body.querySelector('.picker-selected-list'),count=body.querySelector('.picker-count');
+  const staleNotice=body.querySelector('.picker-stale'),manual=body.querySelector('.picker-manual');
+  let disposed=false,rows=[],manualEpoch=0;
+  const live=()=>!disposed&&body.isConnected&&routeCurrent(session);
+  const mayReview=()=>session.draft.size>0&&currentBeforeWrite(session)&&plan(session).ok;
+  function updateDraft() {
+    count.textContent=t('pick.stagedCount',{count:session.draft.size,total:session.bubble.apps.length+session.draft.size});
+    const focus=selected.contains(document.activeElement)?document.activeElement.dataset.removeSelector:null;
+    selected.replaceChildren(...[...session.draft.values()].map(item=>{
+      const node=el(`<div class="picker-selected-row"><span class="text"><span class="name">${esc(item.name)}</span><span class="path" title="${esc(item.path)}">${esc(item.path)}</span><span class="pick-scope">${esc(scopeLabel(item))}</span></span><button type="button" class="icon-btn" aria-label="${esc(t('pick.removeDraft'))}">${icon('trash')}</button></div>`);
+      const remove=node.querySelector('button');remove.dataset.removeSelector=item.key;
+      remove.addEventListener('click',()=>{session.draft.delete(item.key);updateDraft();});return node;
+    }));
+    if (!session.draft.size) selected.append(el(`<p class="learn-note">${esc(t('pick.noneSelected'))}</p>`));
+    if (focus) ([...selected.querySelectorAll('button')].find(b=>b.dataset.removeSelector===focus)||body.querySelector('.picker-selected summary'))?.focus({preventScroll:true});
+    for (const {paint} of rows) paint();
+    body.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  function addAll(items) {
+    if (!live() || session.stale) return false;
+    const next=new Map(session.draft);
+    for (const item of items) if (!session.existing.has(item.key)&&!next.has(item.key)) next.set(item.key,item);
+    if (next.size+session.bubble.apps.length>MAX_BUBBLE_APPS) {toast(t('pick.limit',{max:MAX_BUBBLE_APPS}),'warn');return false;}
+    const checked=planDraftAdditions(session.bubble.apps,[...next.values()]);
+    if (!checked.ok) {toast(stopText(checked.code),'warn');return false;}
+    session.draft=next;updateDraft();return true;
+  }
+  function toggle(item) {
+    if (!live() || session.stale || item.system || session.existing.has(item.key)) return;
+    if (session.draft.delete(item.key)) updateDraft();
+    else addAll([item]);
+  }
+  function readiness() {
+    if (!routeCurrent(session)||!policyReady()||!sameBaseline(session)) session.stale=true;
+    staleNotice.hidden=!session.stale;
+    if (session.stale) staleNotice.textContent=t('pick.staleDraft');
+    body.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  function render(reply) {
+    if (!live()) return;
+    list.setAttribute('aria-busy',String(reply.status==='loading'));
+    rows=[];
+    const nodes=[];
+    const messages=[];
+    if (reply.status==='idle') messages.push(t('pick.searchHint'));
+    else if (reply.status==='loading') messages.push(t('pick.searching'));
+    else if (reply.status==='invalid') messages.push(t('pick.searchInvalid'));
+    else {
+      const {exact,invalid}=candidatesFor(reply);
+      if (reply.status==='error') messages.push(t('pick.searchFailed'));
+      else {
+        if (reply.truncated) messages.push(t('pick.searchTruncated'));
+        if (reply.incomplete||invalid) messages.push(t('pick.searchIncomplete'));
+        if (!reply.items.length&&!reply.incomplete&&!reply.truncated) messages.push(t('pick.nothing'));
+      }
+      if (reply.alternate) messages.push(t('pick.layoutFallback'));
+      const appendGroup=(label,items)=>{
+        if (!items.length) return;
+        nodes.push(el(`<p class="learn-note">${esc(t(label))}</p>`));
+        for (const item of items) {
+          if (item.invalid) nodes.push(unavailableRow(item.raw));
+          else {const view=pickRow(item,session,toggle);rows.push(view);nodes.push(view.row);}
+        }
+      };
+      appendGroup('pick.recent',exact.filter(item=>!item.invalid&&item.source==='running'));
+      appendGroup('pick.group.installed',exact.filter(item=>!item.invalid&&item.source==='installed'));
+      appendGroup('pick.sourceUnknown',exact.filter(item=>item.invalid||!['installed','running'].includes(item.source)));
+      // Catalog entries are independent name-only selectors. They never hide
+      // discovered matching full paths or silently substitute a helper path.
+      appendGroup('pick.group.catalog',catalogFor(reply.query));
     }
-    const presetExes = new Set(presets.flatMap((p) => p.exes.map((e) => e.toLowerCase())));
-    for (const c of found) {
-      if (c.exe && presetExes.has(c.exe.toLowerCase())) continue;
-      const source = c.source === 'running' ? 'running' : 'installed';
-      groups.get(source).push(
-        result(
-          { name: c.name, path: c.path, badge: t(`pick.${source}`), selected: alreadyAdded(bubbleId, [c]) },
-          () => addApps(bubbleId, [{ name: c.name, path: c.path }]),
-        ),
-      );
+    state.textContent=messages.join(' ');
+    list.replaceChildren(...nodes);
+    updateDraft();
+  }
+  const controller=createPickerSearch({request:repairCandidates,publish:render,
+    alternate:q=>/[\u0430-\u044f\u0451]/i.test(q)?swapLayout(normalize(q)):null});
+  const delayed=debounce(()=>{if(live()) controller.search(input.value);},160);
+  input.addEventListener('input',()=>{session.query=input.value;controller.invalidate(input.value);delayed();});
+  input.addEventListener('keydown',e=>{if(e.key==='ArrowDown'){e.preventDefault();list.querySelector('.pick:not(:disabled)')?.focus();}});
+  list.addEventListener('keydown',e=>{
+    if(!['ArrowDown','ArrowUp'].includes(e.key))return;e.preventDefault();
+    const items=[...list.querySelectorAll('button.pick:not(:disabled)')],i=items.indexOf(document.activeElement);
+    if(e.key==='ArrowDown')items[i+1]?.focus();else (i>0?items[i-1]:input)?.focus();
+  });
+  function manualForm(kind) {
+    manualEpoch++;
+    manual.hidden=false;
+    manual.innerHTML=`<h3>${esc(t(kind==='exact'?'pick.exactPaste':'pick.nameTitle'))}</h3><p class="learn-note">${esc(t(kind==='exact'?'pick.exactHint':'pick.broadWarning'))}</p>
+      <label class="picker-manual-field"><span>${esc(t(kind==='exact'?'pick.exact':'pick.broad'))}</span><input class="field" type="text" placeholder="${esc(kind==='exact'?'C:\\Folder\\App.exe':'App.exe')}" spellcheck="false"></label>
+      <p class="picker-manual-state" role="status"></p><button class="btn solid" type="button" data-stage>${esc(t('pick.stage'))}</button>`;
+    const field=manual.querySelector('input'),status=manual.querySelector('.picker-manual-state'),button=manual.querySelector('[data-stage]');
+    let checking=false;
+    field.addEventListener('input',()=>{manualEpoch++;status.textContent='';checking=false;button.disabled=false;});
+    async function stage() {
+      if(!live()||session.stale||checking)return;
+      const parsed=kind==='exact'?exactInput(field.value):classifySelector(field.value.trim());
+      if(!parsed.ok||parsed.kind!==kind){status.textContent=t(kind==='exact'?'pick.exactInvalid':'pick.badName');return;}
+      if(kind==='exact'){
+        const my=++manualEpoch;checking=true;button.disabled=true;status.textContent=t('pick.pathChecking');
+        let result;try{result=await checkAppPath(parsed.path);}catch{result=null;}
+        if(!live()||!field.isConnected||my!==manualEpoch)return;
+        checking=false;button.disabled=false;
+        if(result?.status!=='found'){status.textContent=t(pathStatusKey(result?.status));return;}
+      }
+      if(addAll([manualSelector(parsed)])){field.value='';status.textContent=t('pick.staged');}
     }
-    for (const [source, results] of groups) {
-      if (!results.length) continue;
-      const label = source === 'running' ? 'pick.recent' : `pick.group.${source}`;
-      nodes.push(el(`<div class="learn-note">${esc(t(label))}</div>`), ...results);
-    }
-    list.replaceChildren(...(nodes.length ? nodes : [el(`<div class="empty">${esc(t('pick.nothing'))}</div>`)]));
-    list.scrollTop = 0;
-  };
-
-  const delayedSearch = debounce(() => { if (body.isConnected) search(); }, 160);
-  input.addEventListener('input', () => {
-    seq += 1;
-    list.replaceChildren();
-    delayedSearch();
-  });
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      list.querySelector('.pick')?.focus();
-    }
-  });
-  list.addEventListener('keydown', (e) => {
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    e.preventDefault();
-    const items = [...list.querySelectorAll('.pick')];
-    const i = items.indexOf(document.activeElement);
-    if (e.key === 'ArrowDown' && i < items.length - 1) items[i + 1].focus();
-    if (e.key === 'ArrowUp') (i > 0 ? items[i - 1] : input).focus();
-  });
-
-  const file = body.querySelector('input[type="file"]');
-  file.addEventListener('change', () => {
-    const f = file.files[0];
-    if (f && EXE.test(f.name)) addApps(bubbleId, [{ name: stem(f.name), path: f.name }]);
-    file.value = '';
-  });
-
-  const ai = body.querySelector('.ai-box');
-  const showName = () => {
-    ai.hidden = false;
-    ai.innerHTML = `<b>${esc(t('pick.nameTitle'))}</b><p class="learn-note" style="margin:4px 0 0">${esc(t('pick.nameHint'))}</p>
-      <div style="display:flex;gap:8px;margin-top:10px"><input class="field" style="flex:1" placeholder="Telegram.exe"><button class="btn solid">${esc(t('set.save'))}</button></div>`;
-    const field = ai.querySelector('input');
-    const save = () => {
-      const v = field.value.trim();
-      if (!EXE.test(v)) return toast(t('pick.badName'), 'alarm');
-      addApps(bubbleId, [{ name: stem(v), path: v }]).then((ok) => { if (ok) field.value = ''; });
-    };
-    ai.querySelector('button').addEventListener('click', save);
-    field.addEventListener('keydown', (e) => e.key === 'Enter' && save());
-    field.focus();
-  };
-  const showAi = () => {
-    ai.hidden = false;
-    const prompt = t('pick.aiPrompt', { app: input.value.trim() || bubble.name });
-    ai.innerHTML = `<b>${esc(t('pick.aiTitle'))}</b><p class="learn-note" style="margin:4px 0 0">${esc(t('pick.aiText'))}</p>
-      <pre>${esc(prompt)}</pre><button class="btn" data-copy>${icon('copy')}${esc(t('pick.copy'))}</button>
-      <textarea placeholder="${esc(t('pick.aiPaste'))}"></textarea>
-      <div class="learn-note ai-state" style="margin:0 0 8px">${esc(t('pick.aiNone'))}</div><div class="chips"></div>
-      <button class="btn solid" data-add hidden style="margin-top:10px">${esc(t('pick.addSelected'))}</button>`;
-    ai.querySelector('[data-copy]').addEventListener('click', () =>
-      navigator.clipboard.writeText(prompt).then(() => toast(t('pick.copied'), 'ok'), () => toast(t('pick.copyError'), 'warn')),
-    );
-    const chips = ai.querySelector('.chips');
-    const addBtn = ai.querySelector('[data-add]');
-    ai.querySelector('textarea').addEventListener(
-      'input',
-      debounce((e) => {
-        if (!e.target.isConnected) return;
-        const names = exeNames(e.target.value).slice(0, 30);
-        ai.querySelector('.ai-state').textContent = names.length ? t('pick.aiFound') : t('pick.aiNone');
-        chips.replaceChildren(
-          ...names.map((n) => {
-            const c = el(`<button class="chip" aria-pressed="true">${esc(n)}</button>`);
-            c.addEventListener('click', () => c.setAttribute('aria-pressed', String(c.getAttribute('aria-pressed') !== 'true')));
-            return c;
-          }),
-        );
-        addBtn.hidden = !names.length;
-      }, 200),
-    );
-    addBtn.addEventListener('click', () => {
-      const picked = [...chips.querySelectorAll('[aria-pressed="true"]')].map((c) => c.textContent);
-      addApps(bubbleId, picked.map((n) => ({ name: stem(n), path: n })));
+    button.addEventListener('click',stage);
+    field.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();stage();}});
+    field.focus({preventScroll:true});
+  }
+  function aiForm() {
+    manualEpoch++;
+    manual.hidden=false;
+    const prompt=t('pick.aiPromptNames',{app:session.query.trim()||session.bubble.name});
+    manual.innerHTML=`<h3>${esc(t('pick.aiTitle'))}</h3><p class="learn-note">${esc(t('pick.aiNamesHint'))}</p><pre>${esc(prompt)}</pre>
+      <button class="btn" type="button" data-copy>${icon('copy')}${esc(t('pick.copy'))}</button>
+      <textarea aria-label="${esc(t('pick.aiPaste'))}" placeholder="${esc(t('pick.aiPaste'))}"></textarea><p class="picker-manual-state" role="status"></p><button class="btn solid" type="button" data-stage>${esc(t('pick.stage'))}</button>`;
+    manual.querySelector('[data-copy]').addEventListener('click',()=>navigator.clipboard.writeText(prompt).then(()=>toast(t('pick.copied'),'ok'),()=>toast(t('pick.copyError'),'warn')));
+    const field=manual.querySelector('textarea'),status=manual.querySelector('.picker-manual-state');
+    manual.querySelector('[data-stage]').addEventListener('click',()=>{
+      if(!live()||session.stale)return;
+      const lines=field.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+      const parsed=lines.map(classifySelector);
+      // Explicit broad-name entry only. Reject the entire paste if it contains
+      // paths, unsupported selectors or prose instead of manufacturing names.
+      if(!parsed.length||parsed.length>MAX_BUBBLE_APPS||parsed.some(s=>!s.ok||s.kind!=='broad')){status.textContent=t('pick.batchInvalid');return;}
+      if(addAll(parsed.map(s=>manualSelector(s)))){field.value='';status.textContent=t('pick.staged');}
     });
-  };
-  body.querySelector('[data-way="file"]').addEventListener('click', () => file.click());
-  body.querySelector('[data-way="name"]').addEventListener('click', showName);
-  body.querySelector('[data-way="ai"]').addEventListener('click', showAi);
+    field.focus({preventScroll:true});
+  }
+  body.querySelector('[data-way=exact]').addEventListener('click',()=>manualForm('exact'));
+  body.querySelector('[data-way=name]').addEventListener('click',()=>manualForm('broad'));
+  body.querySelector('[data-way=ai]').addEventListener('click',aiForm);
+  const off=on(what=>{if(['status','policy'].includes(what))readiness();});
+  const closed=dialog({title:t('pick.title'),lead:t('pick.into',{name:session.bubble.name}),body,wide:true,
+    actions:[{label:t('home.recovery.cancel'),value:'cancel'},{label:t('pick.review'),value:'review',kind:'solid',enabled:mayReview}]});
+  readiness();updateDraft();controller.search(input.value);
+  const choice=await closed;disposed=true;manualEpoch++;controller.dispose();off();
+  return choice;
+}
 
-  const closed = dialog({
-    title: t('pick.title'),
-    lead: t('pick.into', { name: bubble.name }),
-    body,
-    wide: true,
-    actions: [{ label: t('btn.done'), value: true, kind: 'solid' }],
-  });
-  search();
-  closed.then(() => { seq += 1; });
-  setTimeout(() => { if (input.isConnected && !input.closest('[inert]')) input.focus(); }, 50);
+async function reviewDialog(session,prepared) {
+  const selected=[...session.draft.values()];
+  const body=el(`<div class="picker-review"><p class="lead">${esc(t('pick.reviewLead',{count:selected.length,name:session.bubble.name}))}</p>
+    ${selected.some(item=>item.kind==='broad')?`<p class="picker-overlap notice">${esc(t('pick.broadWarning'))}</p>`:''}
+    ${prepared.summary.overlapCount?`<p class="picker-overlap notice">${esc(t('pick.overlapWarning',{count:prepared.summary.overlapCount}))}</p>`:''}
+    ${prepared.summary.otherBubbleOverlapCount?`<p class="picker-overlap notice">${esc(t('pick.otherBubbleOverlap',{count:prepared.summary.otherBubbleOverlapCount}))}</p>`:''}
+    <p class="picker-stale notice" role="status" hidden></p>
+    <ul class="picker-review-list">${selected.map(item=>`<li><strong>${esc(item.name)}</strong><span class="path">${esc(item.path)}</span><span class="pick-scope">${esc(scopeLabel(item))} · ${esc(sourceLabel(item))}</span></li>`).join('')}</ul></div>`);
+  const notice=body.querySelector('.picker-stale');
+  const enabled=()=>currentBeforeWrite(session);
+  const check=()=>{
+    if(!enabled())session.stale=true;
+    notice.hidden=!session.stale;if(session.stale)notice.textContent=t('pick.staleDraft');
+    body.dispatchEvent(new Event('change',{bubbles:true}));
+  };
+  const off=on(what=>{if(['status','policy'].includes(what))check();});
+  const closed=dialog({title:t('pick.reviewTitle'),body,wide:true,
+    actions:[{label:t('home.recovery.cancel'),value:'cancel',initialFocus:true},{label:t('ob.back'),value:'back'},
+      {label:t('set.save'),value:'save',kind:'solid',enabled}]});
+  check();const choice=await closed;off();return choice;
+}
+
+// Verify only explicit exact selections, not every rendered candidate. No file
+// content/identity inference; a bounded positive presence result is required.
+async function verifySelected(session,selected) {
+  const paths=selected.filter(item=>item.kind==='exact').map(item=>item.path);
+  if (!paths.length) return true;
+  if (!routeCurrent(session)||store.offline||store.forbidden) return false;
+  let response;try { response=await checkAppPaths(paths); } catch { return false; }
+  return routeCurrent(session)&&!store.offline&&!store.forbidden&&response?.status==='ok'
+    && Array.isArray(response.results)&&response.results.length===paths.length&&response.results.every(x=>x?.status==='found');
+}
+
+function outcomeMessage(outcome,count) {
+  if(outcome==='applied')toast(t('pick.applied',{count}),'ok');
+  else toast(t(({pending:'pick.pending',stale:'pick.staleDraft',busy:'pick.busyDraft',offline:'err.offline',unknown:'pick.unknownOutcome',candidateChanged:'pick.candidateChanged',notApplied:'pick.notApplied'})[outcome]||'pick.unknownOutcome'),'warn');
+}
+
+export async function openPicker(bubbleId,{isActive=()=>true}={}) {
+  if (activeSession) return;
+  const page=rootPage();if(page?.dataset.page!=='bubbles')return;
+  const session={page,isActive,query:'',draft:new Map(),stale:false};activeSession=session;
+  try {
+    if (!store.offline&&!store.forbidden&&!store.policyPending&&!store.status?.busy&&store.policyFresh!==true) await loadPolicy();
+    if (!routeCurrent(session)||!policyReady()) {toast(t('pick.unconfirmedDraft'),'warn');return;}
+    session.baseline=structuredClone(store.policy);
+    session.bubble=Array.isArray(session.baseline?.bubbles)?session.baseline.bubbles.find(b=>b.id===bubbleId):null;
+    if(!session.bubble||!Array.isArray(session.bubble.apps)){toast(t('pick.staleDraft'),'warn');return;}
+    session.existing=new Set(session.bubble.apps.map(a=>classifySelector(a.path)).filter(s=>s.ok).map(s=>s.key));
+    for (;;) {
+      const choice=await selectDialog(session);
+      if(choice!=='review')return;
+      if(!currentBeforeWrite(session)){toast(t('pick.staleDraft'),'warn');return;}
+      const result=plan(session);
+      if(!result.ok||!result.plan.nextPolicy){toast(stopText(result.code||'INVALID'),'warn');return;}
+      const prepared=result.plan;
+      const answer=await reviewDialog(session,prepared);
+      if(answer==='back'&&currentBeforeWrite(session))continue;
+      if(answer!=='save')return;
+      if(!currentBeforeWrite(session)){toast(t('pick.staleDraft'),'warn');return;}
+      // Single deliberate transaction; no confirmation flag is handed in. The
+      // existing service challenge gate owns any necessary confirmed retry.
+      const selected=structuredClone([...session.draft.values()]);
+      const outcome=await saveProfilePolicy(prepared.nextPolicy,{baseline:session.baseline,
+        isCurrent:()=>routeCurrent(session)&&!session.stale,
+        ...(selected.some(i=>i.kind==='exact')?{verifyCandidate:()=>verifySelected(session,selected)}:{})});
+      outcomeMessage(outcome,prepared.summary.added);return;
+    }
+  } finally { if(activeSession===session)activeSession=null; }
 }
