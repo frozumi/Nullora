@@ -62,11 +62,13 @@ def evaluate_layout(page):
       const settings = area.querySelector('.set-scroll');
       const settingsHead = area.querySelector('.settings .page-head');
       const settingsNav = area.querySelector('.set-nav');
+      const compactNav = area.querySelector('.set-compact-nav');
+      const compactNavActive = Boolean(compactNav && visible(compactNav));
       return {page:area.dataset.page,viewport,appFits:inside(app,viewport),pageWidthOverflow:area.scrollWidth-area.clientWidth,
         pageHeightOverflow:area.scrollHeight-area.clientHeight,nav,captionFits:caption.every(Boolean),
         testChipFits:!titleChip||!visible(titleChip)||inside(bounds(titleChip),bounds(document.querySelector('.titlebar')))&&textWithin(titleChip),
         storyOverlapsDock: Boolean(home&&story&&story.getBoundingClientRect().bottom>home.getBoundingClientRect().top+1),
-        buttons,settings:settings?{scrollHeight:settings.getBoundingClientRect().height,navHeight:settingsNav.getBoundingClientRect().height,navBelowHeader:settingsNav.getBoundingClientRect().top>=settingsHead.getBoundingClientRect().bottom-1,headerFits:inside(bounds(settingsHead),pageBounds)}:null};
+        buttons,settings:settings?{scrollHeight:settings.getBoundingClientRect().height,navHeight:(compactNavActive?compactNav:settingsNav).getBoundingClientRect().height,navBelowHeader:compactNavActive?inside(bounds(compactNav),bounds(settingsHead))&&hit(compactNav)&&compactNav.options.length>1:settingsNav.getBoundingClientRect().top>=settingsHead.getBoundingClientRect().bottom-1,headerFits:inside(bounds(settingsHead),pageBounds)}:null};
     }""")
 
 def modal_metrics(page):

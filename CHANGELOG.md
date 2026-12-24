@@ -1,5 +1,14 @@
 # Изменения
 
+## 1.10.0 - локальный кандидат
+
+### Motion Lab
+- Большой экспериментальный режим анимаций для мощных ПК. По умолчанию выключен; включение и изменения только через «Применить». Галерея проигрывает локальные образцы без имитации реальных действий.
+- Пять визуально разных стилей, три уровня интенсивности, шесть независимо настраиваемых семейств и пять готовых пакетов. 32 именованных сценария, 480 параметризованных вариантов отдельных эффектов, 11 390 625 сочетаний настроек; это не количество отдельных авторских анимаций.
+- Переходы между экранами, панели, меню, кнопки, значки, уведомления, статусы и действительное ожидание операций. Оформление не задерживает открытие новой страницы, аварийное действие, удержание или закрытие программы.
+- Единый предел эффектов учитывает системное сокращение движений, видимость, питание, ресурсы и измеренную нагрузку. Отмена и остановка устраняют декоративные слои; фоновое проигрывание прекращается. Обычный режим остаётся доступен, «Сброс и Auto» возвращает стандартные параметры.
+- Компактные настройки объединяют поиск и выбор раздела, освобождая место для содержимого; управление клавиатурой и масштаб 130% проверены.
+
 ## 1.9.0 — локальный кандидат
 
 ### Выбор программ и предпросмотр
@@ -192,6 +201,14 @@
 ---
 
 # Changes
+
+## 1.10.0 - local candidate
+
+### Motion Lab
+- Opt-in experimental motion for powerful PCs; explicit Apply, local finite preview, Replay/Play all/Stop, five visual styles, three intensities and five packs.
+- Six independently configurable families provide 15^6 = 11,390,625 style/intensity combinations, rather than that many unique animations. 32 named event recipes have 480 tested parameter selections.
+- Real transitions and UI feedback across navigation, surfaces, controls, state, actual waiting and lifecycle; immediate state, input, hold and exit are never gated by decoration.
+- The common reduced-motion, visibility, power, device and measured-load ceiling applies to all manual and preview tiers. Bounded decorative layers, stop on interruption, no automatic demo loop. Compact settings retain accessible navigation and more usable scroll space.
 
 ## 1.9.0 — local candidate
 

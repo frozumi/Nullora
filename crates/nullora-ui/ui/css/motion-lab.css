@@ -1,0 +1,126 @@
+/* All Motion Lab art is separate from controls and text: one clipped decorative
+   node per finite effect; no hit-test participation or layout participation. */
+.motion-lab-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow: hidden;
+  pointer-events: none;
+  contain: layout paint style;
+  color: var(--ink);
+}
+
+.motion-lab-clip {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.motion-lab-effect {
+  position: absolute;
+  pointer-events: none;
+  border: var(--lab-stroke) solid currentColor;
+  border-radius: var(--lab-radius);
+  opacity: 0;
+  transform-origin: center;
+  background: transparent;
+}
+
+/* Fluid: a soft directional seam or continuous outline. */
+.motion-lab-effect[data-shape="silk"][data-kind="rail"] {
+  border: 0;
+  background: linear-gradient(90deg, transparent, currentColor 50%, transparent);
+}
+.motion-lab-effect[data-shape="silk"][data-kind="rail"][data-axis="y"] {
+  background: linear-gradient(180deg, transparent, currentColor 50%, transparent);
+}
+.motion-lab-effect[data-shape="silk"]:not([data-kind="rail"]) {
+  border-color: rgba(var(--ink-rgb), .68);
+}
+
+/* Elastic: two opposing tension lines stretch independently from the host. */
+.motion-lab-effect[data-shape="tension"] {
+  border-top-color: transparent;
+  border-bottom-color: transparent;
+  border-left-width: calc(var(--lab-stroke) * 1.2);
+  border-right-width: calc(var(--lab-stroke) * 1.2);
+}
+.motion-lab-effect[data-shape="tension"][data-kind="rail"] {
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent 0 22%, currentColor 32% 68%, transparent 78% 100%);
+}
+.motion-lab-effect[data-shape="tension"][data-kind="rail"][data-axis="y"] {
+  background: linear-gradient(180deg, transparent 0 22%, currentColor 32% 68%, transparent 78% 100%);
+}
+
+/* Orbital: partial arcs, not a spinning screen. */
+.motion-lab-effect[data-shape="orbit"] {
+  border-radius: 50%;
+  border-left-color: transparent;
+  border-bottom-color: rgba(var(--ink-rgb), .18);
+  border-right-color: rgba(var(--ink-rgb), .52);
+}
+.motion-lab-effect[data-shape="orbit"]::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 1px solid transparent;
+  border-left-color: currentColor;
+  border-bottom-color: rgba(var(--ink-rgb), .4);
+  border-radius: 50%;
+}
+
+/* Aperture: crisp, opposing rails. Nothing clips or masks the actual content. */
+.motion-lab-effect[data-shape="gate"] {
+  border-top-color: transparent;
+  border-bottom-color: transparent;
+  border-radius: 2px;
+}
+.motion-lab-effect[data-shape="gate"][data-axis="y"] {
+  border: var(--lab-stroke) solid transparent;
+  border-top-color: currentColor;
+  border-bottom-color: currentColor;
+}
+.motion-lab-effect[data-shape="gate"][data-kind="rail"] {
+  border: 0;
+  background: linear-gradient(90deg, currentColor 0 17%, transparent 17% 83%, currentColor 83% 100%);
+}
+.motion-lab-effect[data-shape="gate"][data-kind="rail"][data-axis="y"] {
+  background: linear-gradient(180deg, currentColor 0 17%, transparent 17% 83%, currentColor 83% 100%);
+}
+.motion-lab-effect[data-shape="gate"][data-kind="frame"] {
+  border: 0;
+  background:
+    linear-gradient(currentColor,currentColor) left top / 18% var(--lab-stroke) no-repeat,
+    linear-gradient(currentColor,currentColor) left top / var(--lab-stroke) 28% no-repeat,
+    linear-gradient(currentColor,currentColor) right bottom / 18% var(--lab-stroke) no-repeat,
+    linear-gradient(currentColor,currentColor) right bottom / var(--lab-stroke) 28% no-repeat;
+}
+
+/* Cinematic: quiet double seam + staggered trajectory, no glass blur. */
+.motion-lab-effect[data-shape="seam"] {
+  border-color: rgba(var(--ink-rgb), .73);
+  box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb), .28);
+}
+.motion-lab-effect[data-shape="seam"][data-kind="frame"] {
+  background:
+    linear-gradient(90deg,currentColor,transparent) top left / 44% var(--lab-stroke) no-repeat,
+    linear-gradient(270deg,currentColor,transparent) bottom right / 44% var(--lab-stroke) no-repeat;
+}
+.motion-lab-effect[data-shape="seam"][data-kind="rail"] {
+  border: 0;
+  box-shadow: none;
+  background:
+    linear-gradient(90deg, transparent 2%, rgba(var(--ink-rgb), .45) 22%, currentColor 48%, transparent 100%) top / 100% 44% no-repeat,
+    linear-gradient(90deg, transparent 18%, currentColor 64%, rgba(var(--ink-rgb), .25) 83%, transparent) bottom / 100% 28% no-repeat;
+}
+.motion-lab-effect[data-shape="seam"][data-kind="rail"][data-axis="y"] {
+  background:
+    linear-gradient(180deg, transparent 2%, rgba(var(--ink-rgb), .45) 22%, currentColor 48%, transparent 100%) left / 44% 100% no-repeat,
+    linear-gradient(180deg, transparent 18%, currentColor 64%, rgba(var(--ink-rgb), .25) 83%, transparent) right / 28% 100% no-repeat;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-lab-overlay { display: none !important; }
+}

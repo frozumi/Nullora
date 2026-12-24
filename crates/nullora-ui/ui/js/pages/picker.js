@@ -3,6 +3,7 @@ import { matchPresets, normalize, swapLayout } from '../catalog.js';
 import { t } from '../i18n.js';
 import { icon } from '../icons.js';
 import { appAvatar } from '../app-avatar.js';
+import { motion } from '../motion-lab.js';
 import { loadPolicy, on, saveProfilePolicy, store } from '../store.js';
 import { samePolicy } from '../policy-review.js';
 import { classifySelector, normalizeCandidate, planDraftAdditions, planAddSelectors, MAX_BUBBLE_APPS } from '../selector-plan.js';
@@ -51,7 +52,7 @@ function pickRow(item,session,onToggle) {
     row.setAttribute('aria-pressed',String(selected));
     row.querySelector('.tag').textContent=existing?t('pick.inBubble'):item.system===true?t('pick.candidateUnavailable'):selected?t('pick.staged'):sourceLabel(item);
   };
-  row.addEventListener('click',()=>onToggle(item));
+  row.addEventListener('click',()=>onToggle(item,row));
   paint();
   return {row,paint};
 }
@@ -105,11 +106,13 @@ async function selectDialog(session) {
   const list=body.querySelector('.picker-results'),state=body.querySelector('.picker-search-state');
   const selected=body.querySelector('.picker-selected-list'),count=body.querySelector('.picker-count');
   const staleNotice=body.querySelector('.picker-stale'),manual=body.querySelector('.picker-manual');
-  let disposed=false,rows=[],manualEpoch=0;
+  let disposed=false,rows=[],manualEpoch=0,lastCount=session.draft.size,lastSearchStatus='idle';
   const live=()=>!disposed&&body.isConnected&&routeCurrent(session);
   const mayReview=()=>session.draft.size>0&&currentBeforeWrite(session)&&plan(session).ok;
   function updateDraft() {
+    const changed=session.draft.size!==lastCount;lastCount=session.draft.size;
     count.textContent=t('pick.stagedCount',{count:session.draft.size,total:session.bubble.apps.length+session.draft.size});
+    if(changed)try{motion.play(count,'badge-count',{scope:body});}catch{}
     const focus=selected.contains(document.activeElement)?document.activeElement.dataset.removeSelector:null;
     selected.replaceChildren(...[...session.draft.values()].map(item=>{
       const node=el(`<div class="picker-selected-row"><span class="text"><span class="name">${esc(item.name)}</span><span class="path" title="${esc(item.path)}">${esc(item.path)}</span><span class="pick-scope">${esc(scopeLabel(item))}</span></span><button type="button" class="icon-btn" aria-label="${esc(t('pick.removeDraft'))}">${icon('trash')}</button></div>`);
@@ -130,10 +133,12 @@ async function selectDialog(session) {
     if (!checked.ok) {toast(stopText(checked.code),'warn');return false;}
     session.draft=next;updateDraft();return true;
   }
-  function toggle(item) {
+  function toggle(item,row) {
     if (!live() || session.stale || item.system || session.existing.has(item.key)) return;
-    if (session.draft.delete(item.key)) updateDraft();
-    else addAll([item]);
+    let changed=false;
+    if (session.draft.delete(item.key)) {updateDraft();changed=true;}
+    else changed=addAll([item]);
+    if(changed)try{motion.play(row,'segment-select',{direction:session.draft.has(item.key)?1:-1,scope:body});}catch{}
   }
   function readiness() {
     if (!routeCurrent(session)||!policyReady()||!sameBaseline(session)) session.stale=true;
@@ -177,8 +182,12 @@ async function selectDialog(session) {
     state.textContent=messages.join(' ');
     list.replaceChildren(...nodes);
     updateDraft();
+    if(lastSearchStatus==='loading'&&['ok','error','invalid'].includes(reply.status)){
+      try{motion.cancelScope('picker-search');const found=reply.status==='ok'&&!reply.incomplete&&!reply.truncated&&reply.items.length;motion.play(found?list:state,reply.status==='error'?'loading-failure':found?'loading-success':'notice-change',{scope:'picker-search'});}catch{}
+    }
+    lastSearchStatus=reply.status;
   }
-  const controller=createPickerSearch({request:repairCandidates,publish:render,
+  const controller=createPickerSearch({request:q=>{try{motion.cancelScope('picker-search');motion.play(input,'loading-start',{scope:'picker-search'});}catch{}return repairCandidates(q);},publish:render,
     alternate:q=>/[\u0430-\u044f\u0451]/i.test(q)?swapLayout(normalize(q)):null});
   const delayed=debounce(()=>{if(live()) controller.search(input.value);},160);
   input.addEventListener('input',()=>{session.query=input.value;controller.invalidate(input.value);delayed();});
@@ -242,6 +251,7 @@ async function selectDialog(session) {
     actions:[{label:t('home.recovery.cancel'),value:'cancel'},{label:t('pick.review'),value:'review',kind:'solid',enabled:mayReview}]});
   readiness();updateDraft();controller.search(input.value);
   const choice=await closed;disposed=true;manualEpoch++;controller.dispose();off();
+  try{motion.cancelScope(body);motion.cancelScope('picker-search');}catch{}
   return choice;
 }
 

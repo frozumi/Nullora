@@ -86,7 +86,9 @@ def fresh(browser, size=(860, 680), lang="en", zoom=100):
     page.wait_for_function("window.__nullora && window.__nullora.store.policy && !window.__TAURI__")
     page.locator("#nav [data-page='settings']").click()
     expect(page.locator("#page")).to_have_attribute("data-page", "settings")
-    page.locator(".set-nav-item[data-id='backup']").click()
+    compact = page.locator('.set-compact-nav')
+    if compact.is_visible(): compact.select_option('backup')
+    else: page.locator(".set-nav-item[data-id='backup']").click()
     return context, page, errors
 
 def profile():

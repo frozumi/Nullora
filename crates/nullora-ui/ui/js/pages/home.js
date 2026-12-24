@@ -1,6 +1,8 @@
 import { ago, duration, programs, t } from '../i18n.js';
 import { emergencyRelease, quickVpnCheck, reopenOutageApps } from '../api.js';
 import { allowsMotion } from '../fx.js';
+import { motion } from '../motion-lab.js';
+const labStateActive=()=>{try{return motion.isActive('state');}catch{return false;}};
 import { icon } from '../icons.js';
 import { feed } from '../scene.js';
 import { Stage } from '../stage.js';
@@ -343,7 +345,7 @@ async function showDetails() {
 }
 
 export function mount(root, params = {}) {
-  root.innerHTML = `<div class="home enter">
+  root.innerHTML = `<div class="home">
     <div class="home-main">
       <div class="hero-visual"><div class="hero-stage"></div></div>
       <p class="hero-caption"><span></span></p>
@@ -408,6 +410,7 @@ export function mount(root, params = {}) {
   let pauseTotal = 0;
   let lastId = '';
   let lastCount = 0;
+  let hasCount = false;
   let lastTotal = 0;
   let rollTimer;
 
@@ -420,6 +423,7 @@ export function mount(root, params = {}) {
     if (active === lastCount && total === lastTotal) return;
     const previous = countValue.textContent;
     const hadCount = lastTotal > 0;
+    const changedAfterMount=hasCount;hasCount=true;
     const descending = active < lastCount || (active === lastCount && total < lastTotal);
     lastCount = active;
     lastTotal = total;
@@ -427,7 +431,8 @@ export function mount(root, params = {}) {
     countValue.textContent = `${active}/${total}`;
     clearTimeout(rollTimer);
     clearRoll();
-    if (!hadCount || !total || !allowsMotion() || !bubbleCount.offsetWidth) return;
+    if(changedAfterMount&&total){try{motion.play(bubbleCount,'badge-count',{direction:descending?-1:1,scope:'home'});}catch{}}
+    if (labStateActive() || !hadCount || !total || !allowsMotion() || !bubbleCount.offsetWidth) return;
     countOutgoing.textContent = previous;
     bubbleCount.dataset.roll = descending ? 'back' : 'forward';
     rollTimer = setTimeout(clearRoll, 320);
@@ -439,6 +444,7 @@ export function mount(root, params = {}) {
     quick.dataset.phase = 'pending';
     quickResult.dataset.tone = 'pending';
     setText(quickResult, t('home.quick.running'));
+    try{motion.play(quickResult,'loading-start',{scope:'home-quick'});}catch{}
     try {
       const tunnels = await quickVpnCheck().catch(() => null);
       if (!quick.isConnected) return;
@@ -450,6 +456,7 @@ export function mount(root, params = {}) {
       setText(quickResult, t(`home.quick.${note}`));
       quickResult.title = tunnels?.join(', ') || '';
       stage.pulse(note === 'found');
+      try{motion.cancelScope('home-quick');motion.play(quickResult,note==='found'?'notice-change':note==='unavailable'?'loading-failure':'notice-change',{scope:'home-quick'});}catch{}
     } finally {
       quick.disabled = false;
       quick.removeAttribute('aria-busy');
@@ -469,13 +476,18 @@ export function mount(root, params = {}) {
     if (ago0 != null && ago0 < prevAgo && prevAgo !== Infinity) stage.pulse(!!s.lastCheck.ok);
     prevAgo = ago0 ?? Infinity;
 
-    if (v.id !== lastId) {
-      lastId = v.id;
-      title.classList.remove('swap');
-      void title.offsetWidth;
-      title.classList.add('swap');
+    const oldVerdict=lastId;
+    const verdictChanged=v.id!==lastId;
+    lastId=v.id;
+    // Never hide/blur the real protection headline. The optional cue belongs
+    // to the noninteractive status visual after its actual state changes.
+    title.classList.remove('swap');
+    setText(title,titleOf(v));
+    if(oldVerdict&&verdictChanged&&v.tone!=='alarm'&&!['down','error','lockdown','breach'].includes(v.id)) {
+      const positive=['active','compat'].includes(v.id);
+      const fromFailure=['down','error','lockdown','breach','recovering'].includes(oldVerdict);
+      try{motion.play(stageHost,positive?(fromFailure?'status-recovery':'shield-halo'):'status-quiet',{scope:'home'});}catch{}
     }
-    setText(title, titleOf(v));
     const brief = store.forbidden ? 'access'
       : v.id === 'active' && v.whole ? 'whole'
         : v.id === 'partial' && v.waitingServers ? 'waitingServers' : v.id;
@@ -526,12 +538,14 @@ export function mount(root, params = {}) {
     }
   };
   update();
+  hasCount=true;
   const off = on((what) => {
     if (['status', 'policy', 'prefs'].includes(what)) update();
   });
   return () => {
     off();
     clearTimeout(rollTimer);
+    try{motion.cancelScope('home');motion.cancelScope('home-quick');}catch{}
     stage.destroy();
   };
 }

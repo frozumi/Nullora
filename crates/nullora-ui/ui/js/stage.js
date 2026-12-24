@@ -28,7 +28,11 @@ addEventListener('pointermove', (e) => {
   pointer.t = performance.now();
   if (idle) wake.forEach((fn) => fn());
 }, { passive: true });
-addEventListener('keydown', () => (pointer.t = performance.now()), { passive: true });
+addEventListener('keydown', () => {
+  const idle = performance.now() - pointer.t > IDLE_MS;
+  pointer.t = performance.now();
+  if (idle) wake.forEach((fn) => fn());
+}, { passive: true });
 document.addEventListener('nullora:wake', () => wake.forEach((fn) => fn()));
 document.addEventListener('pointerleave', () => (pointer.has = false));
 
@@ -37,6 +41,7 @@ export const allStages = () => [...all];
 export function refreshPalette() {
   palette = null;
   all.forEach((s) => (s.dirty = true, s.frostImg = null));
+  kick();
 }
 
 function colors() {
@@ -101,24 +106,26 @@ function crackLines(S) {
 }
 
 export class Stage {
-  constructor(host, { variant = 'hero', tier = null, intro = false } = {}) {
+  constructor(host, { variant = 'hero', tier = null, intro = false, retainWhenDetached = false } = {}) {
     this.host = host;
     this.variant = variant;
     this.forced = tier;
     this.hero = variant === 'hero';
+    this.retainWhenDetached = retainWhenDetached;
     host.classList.add('stage', `stage-${variant}`);
     this.wrap = document.createElement('div');
     this.wrap.className = 'stage-3d';
     this.canvas = document.createElement('canvas');
     this.canvas.setAttribute('aria-hidden', 'true');
     this.ctx = this.canvas.getContext('2d');
-    this.symbol = createSymbol({ face: 'ok' });
+    this.symbol = createSymbol({ face: 'ok', idle: this.hero, tier: () => this.tier() });
     this.symbol.el.classList.add('stage-sym');
     this.wrap.append(this.canvas, this.symbol.el);
     host.append(this.wrap);
     this.v = Object.fromEntries(KEYS.map((k) => [k, { x: 0, v: 0 }]));
     this.target = Object.fromEntries(KEYS.map((k) => [k, 0]));
     this.icons = [];
+    this.iconsSig = '';
     this.id = null;
     this.size = 0;
     this.dpr = 1;
@@ -159,30 +166,37 @@ export class Stage {
     this.resizer.observe(host);
     this.viewer = new IntersectionObserver((entries) => {
       this.inView = entries.some((e) => e.isIntersecting);
-      if (this.inView) kick();
+      this.symbol.setVisible(this.inView && fx.active());
+      if (this.inView) { this.dirty = true; kick(); }
     });
     this.viewer.observe(host);
-    this.unsubscribe = fx.on(() => {
+    this.unsubscribe = fx.on((what) => {
+      const tier = this.tier();
+      if (what !== 'visibility' && tier === this.effectiveTier) return;
       this.dirty = true;
-      this.resize();
       this.applyTierClass();
+      this.resize();
+      this.symbol.setVisible(this.inView && fx.active() && tier > 0);
+      if (tier === 0 || !fx.active()) this.stopEffects();
+      if (!fx.active()) {
+        if (this.drag) try { this.host.releasePointerCapture?.(this.drag.id); } catch {}
+        this.drag=null;this.hover=-1;this.tip.hidden=true;this.host.style.cursor='';this.lastDraw=0;
+      }
       kick();
     });
     this.applyTierClass();
     this.resize();
-    if (intro && this.tier() > 0) {
-      this.canvas.style.opacity = '0';
-      this.symbol.intro().then(() => {
-        this.canvas.style.transition = 'opacity 700ms ease';
-        this.canvas.style.opacity = '1';
-        this.ripple(1);
-      });
-    }
-    host.addEventListener('pointerdown', (e) => this.pointerDown(e));
-    host.addEventListener('pointermove', (e) => this.pointerMove(e));
-    host.addEventListener('pointerup', (e) => this.pointerUp(e));
-    host.addEventListener('pointercancel', (e) => this.pointerUp(e, true));
-    host.addEventListener('pointerleave', () => this.setHover(-1));
+    this.symbol.setVisible(this.inView && fx.active() && this.tier() > 0);
+    // Real state and the canvas appear immediately. The optional intro is a
+    // short decorative gesture, never a promise that gates the canvas.
+    if (intro && this.tier() > 0) void this.symbol.intro();
+    this.events = new AbortController();
+    const options={signal:this.events.signal};
+    host.addEventListener('pointerdown', (e) => this.pointerDown(e), options);
+    host.addEventListener('pointermove', (e) => this.pointerMove(e), options);
+    host.addEventListener('pointerup', (e) => this.pointerUp(e), options);
+    host.addEventListener('pointercancel', (e) => this.pointerUp(e, true), options);
+    host.addEventListener('pointerleave', () => this.setHover(-1), options);
     kick();
   }
 
@@ -215,6 +229,7 @@ export class Stage {
       this.tip.style.top = `${((box.y - box.half) / this.size) * 100}%`;
     } else this.tip.hidden = true;
     this.host.style.cursor = box ? 'pointer' : '';
+    this.dirty = true;
     kick();
   }
 
@@ -269,7 +284,7 @@ export class Stage {
   }
 
   wakeUp() {
-    if (!this.host.isConnected) return;
+    if (!this.host.isConnected || !fx.active() || !this.inView) return;
     this.symbol.blink();
     this.ripple(0.6);
     this.symbol.glint();
@@ -278,17 +293,21 @@ export class Stage {
   }
 
   tier() {
-    return this.forced ?? fx.tier();
+    return this.forced == null ? fx.tier() : fx.previewTier(this.forced);
   }
 
   applyTierClass() {
-    this.host.dataset.tier = String(this.tier());
+    this.effectiveTier = this.tier();
+    this.host.dataset.tier = String(this.effectiveTier);
   }
 
   setTier(tier) {
+    if(this.forced===tier&&this.effectiveTier===this.tier())return;
     this.forced = tier;
     this.applyTierClass();
     this.resize();
+    if (this.tier() === 0) this.stopEffects();
+    this.symbol.setVisible(this.inView && fx.active() && this.tier() > 0);
     this.dirty = true;
     kick();
   }
@@ -308,9 +327,16 @@ export class Stage {
   }
 
   set({ id, icons, progress }) {
-    if (icons) this.icons = icons;
-    if (progress !== undefined) this.progress = progress;
+    let changed = false;
+    if (icons) {
+      const signature = JSON.stringify(icons.map(item=>[item.key,item.name,item.dim,Boolean(item.img)]));
+      changed ||= signature !== this.iconsSig;
+      this.iconsSig = signature;
+      this.icons = icons;
+    }
+    if (progress !== undefined && progress !== this.progress) { this.progress = progress; changed = true; }
     if (id && id !== this.id) {
+      changed = true;
       const prev = this.id;
       const scene = sceneFor(id);
       for (const k of KEYS) if (k !== 'alarm' && k in scene) this.target[k] = scene[k];
@@ -322,8 +348,7 @@ export class Stage {
       if (prev) this.moment(prev, id);
       if (this.tier() === 0) this.snap();
     }
-    this.dirty = true;
-    kick();
+    if (changed) { this.dirty = true; kick(); }
   }
 
   snap() {
@@ -331,6 +356,22 @@ export class Stage {
       this.v[k].x = this.target[k];
       this.v[k].v = 0;
     }
+  }
+
+  stopEffects() {
+    this.snap();
+    this.particles = [];
+    this.pulses = [];
+    this.ripples = [];
+    this.flash = this.beat = this.spinVel = this.sleepAmount = this.dustClock = 0;
+    this.progressShown = this.progress ?? 0;
+    this.tilt = {x:0,y:0,vx:0,vy:0};
+    this.look = {x:0,y:0};
+    this.wrap.style.transform = '';
+    this.symbol.look(0,0);
+    this.symbol.sleep(0);
+    this.symbol.setIdleActive(false);
+    this.settled = true;
   }
 
   moment(prev, id) {
@@ -345,16 +386,10 @@ export class Stage {
       this.ripple(1);
       this.symbol.blink();
       this.symbol.glint();
-    } else if (id === 'lockdown') {
-      this.ripple(1);
-      setTimeout(() => this.ripple(0.6), 140);
-      this.burst('lock');
-      this.symbol.shake();
-    } else if (id === 'breach') {
-      if (t > 0) this.flash = 1;
-      this.burst('shards');
-      this.symbol.shake();
-      this.symbol.glitch();
+    } else if (id === 'lockdown' || id === 'breach' || id === 'error') {
+      // Real alarm evidence becomes visible immediately; no glitch, flash,
+      // delayed wave or animation can obscure it.
+      this.stopEffects();
     } else if (id === 'paused') {
       this.ripple(0.5);
     } else if (t > 0) {
@@ -416,6 +451,7 @@ export class Stage {
 
   spend(dt, now) {
     const t = this.tier();
+    if (t === 0) { this.stopEffects(); return false; }
     let moving = false;
     for (const k of KEYS) {
       const st = this.v[k];
@@ -444,13 +480,14 @@ export class Stage {
     const idle = performance.now() - pointer.t > IDLE_MS && !this.drag;
     const goal = idle && t >= 2 && (this.id === 'active' || this.id === 'compat') ? 1 : 0;
     this.sleepAmount += (goal - this.sleepAmount) * Math.min(1, dt * (goal ? 0.8 : 6));
-    if (this.sleepAmount < 0.002 && !goal) this.sleepAmount = 0;
+    if (Math.abs(goal - this.sleepAmount) < 0.002) this.sleepAmount = goal;
+    const sleepMoving = this.sleepAmount !== goal;
     this.symbol.sleep(this.sleepAmount);
     this.beat = Math.max(0, this.beat - dt * 1.6);
     this.progressShown += ((this.progress ?? 0) - this.progressShown) * Math.min(1, dt * 6);
     this.spinVel *= Math.exp(-dt * 1.5);
     if (Math.abs(this.spinVel) < 0.004) this.spinVel = 0;
-    if (t >= 2 && !this.drag?.moved) {
+    if (t >= 2 && !idle && !this.drag?.moved) {
       const base = (t === 3 ? 0.14 : 0.09) * (calm ? 1 : 0.15) * (1 - this.sleepAmount * 0.8);
       this.spin += dt * (base + this.spinVel);
     }
@@ -483,7 +520,7 @@ export class Stage {
       q.vy += (q.g || 0) * dt;
     }
     this.particles = this.particles.filter((q) => q.life > 0);
-    if (t === 3 && this.hero && this.v.frost.x < 0.4 && this.v.lock.x < 0.4) {
+    if (t === 3 && this.hero && !idle && this.v.frost.x < 0.4 && this.v.lock.x < 0.4) {
       this.dustClock += dt;
       if (this.dustClock > 0.16 && this.particles.length < PARTICLE_CAP[3] * 0.6) {
         this.dustClock = 0;
@@ -492,12 +529,12 @@ export class Stage {
         this.particles.push({ x: this.size / 2 + Math.cos(a) * r, y: this.size / 2 + Math.sin(a) * r, vx: (Math.random() - 0.5) * 6, vy: -4 - Math.random() * 6, g: 0, life: 5, max: 5, s: 1, dust: true });
       }
     }
-    return moving || hoverMoving || Math.abs(this.spinVel) > 0.01 || this.beat > 0 || this.sleepAmount > 0 || this.ripples.length > 0 || this.pulses.length > 0 || this.particles.length > 0 || this.flash > 0 || Math.abs((this.progress ?? 0) - this.progressShown) > 0.002;
+    return moving || hoverMoving || Math.abs(this.spinVel) > 0.01 || this.beat > 0 || sleepMoving || this.ripples.length > 0 || this.pulses.length > 0 || this.particles.length > 0 || this.flash > 0 || Math.abs((this.progress ?? 0) - this.progressShown) > 0.002;
   }
 
   pointerEffects(dt) {
     const t = this.tier();
-    if (t < 2) return;
+    if (t < 2) { this.wrap.style.transform = ''; this.symbol.look(0,0); return; }
     const rect = this.host.getBoundingClientRect();
     const symRect = this.symbol.el.getBoundingClientRect();
     if (pointer.has) {
@@ -876,6 +913,7 @@ export class Stage {
 
   destroy() {
     all.delete(this);
+    this.events?.abort();
     this.resizer.disconnect();
     this.viewer.disconnect();
     this.unsubscribe();
@@ -884,19 +922,8 @@ export class Stage {
   }
 }
 
-const IDLE_MINI_MS = 250;
-let idleTimer = 0;
-
 function kick() {
-  if (!raf) raf = requestAnimationFrame(loop);
-}
-
-function kickLater() {
-  if (idleTimer) return;
-  idleTimer = setTimeout(() => {
-    idleTimer = 0;
-    kick();
-  }, IDLE_MINI_MS);
+  if (!raf && fx.active() && all.size) raf = requestAnimationFrame(loop);
 }
 
 function loop(now) {
@@ -904,17 +931,20 @@ function loop(now) {
   let again = false;
   for (const s of all) {
     if (!s.host.isConnected) {
-      s.destroy();
+      if (s.retainWhenDetached) { s.symbol.setVisible(false); s.stopEffects(); }
+      else s.destroy();
       continue;
     }
-    if (!fx.active() || !s.inView) continue;
+    if (!fx.active() || !s.inView) { s.symbol.setIdleActive(false); continue; }
     const t = s.tier();
-    const live = t >= 2 && s.hero;
-    const idleMini = !s.hero && s.settled && !s.dirty;
-    const interval = idleMini ? IDLE_MINI_MS : 1000 / (s.sleepAmount > 0.9 ? 12 : FPS_CAP[t] || 60);
+    const live = t >= 2 && s.hero && (performance.now() - pointer.t <= IDLE_MS || s.drag);
+    s.symbol.setIdleActive(Boolean(live));
+    // A settled card/mini has no periodic redraw. An idle hero settles and
+    // wakes only on real interaction/state/visibility, never a repeating timer.
+    if (!s.dirty && s.settled && !live) continue;
+    const interval = 1000 / (s.sleepAmount > 0.9 ? 12 : FPS_CAP[t] || 60);
     if (!s.dirty && s.lastDraw && now - s.lastDraw < interval - 2) {
-      if (idleMini) kickLater();
-      else again = again || live || !s.settled;
+      again = again || Boolean(live) || !s.settled;
       continue;
     }
     const step = s.lastDraw ? Math.min(0.1, (now - s.lastDraw) / 1000) : 0.016;
@@ -927,12 +957,12 @@ function loop(now) {
     s.stats.ms = s.stats.ms * 0.9 + (performance.now() - t0) * 0.1;
     s.stats.frames += 1;
     s.dirty = false;
-    again = again || live || moving;
-    if (!again && !s.hero) kickLater();
+    again = again || Boolean(live) || moving;
   }
   if (again) raf = requestAnimationFrame(loop);
 }
 
 fx.on((what) => {
+  if (!fx.active()) { cancelAnimationFrame(raf); raf=0; }
   if (what === 'visibility' || what === 'tier') kick();
 });

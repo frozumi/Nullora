@@ -82,7 +82,7 @@ def route_request(route):
         ]},
         {id:'overlap',name:'Other fixture bubble',enabled:true,preset:null,apps:[{name:'Any Twin',path:'Twin.exe'}]},
       ];
-      Object.assign(status,{version:'1.9.0',state:'OK',mode:'bubble',dryRun:false,checksEnabled:true,
+      Object.assign(status,{version:'1.10.0',state:'OK',mode:'bubble',dryRun:false,checksEnabled:true,
         lastCheck:{ok:true,viaTunnel:true,agoS:2,ms:12},tunnel:{alias:'fixture-vpn'},bubbleServers:{},lastFailure:null,canary:null,
         rules:{set:'normal',filters:20,verified:true,coveredApps:{fixture:[P.stay],overlap:[]},reservedApps:{fixture:[],overlap:[]},paths:[P.stay],learned:{}},
         bubble:{processes:[],coveredProcesses:[]}});
