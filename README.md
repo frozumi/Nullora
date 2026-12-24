@@ -41,9 +41,23 @@
 ---
 
 <p align="center">
-  <a href="assets/brand/screenshot-home.png"><img src="assets/brand/screenshot-home.png" width="880" alt="Nullora overview in the dark theme showing bubble protection, a quick check and emergency release"></a>
-  <br><sub>Home · interface preview. A displayed status is not an independent network test.</sub>
+  <a href="assets/brand/screenshot-home.png">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/brand/screenshot-home.png">
+      <source media="(prefers-color-scheme: light)" srcset="assets/brand/screenshot-home-light.png">
+      <img src="assets/brand/screenshot-home.png" width="880" alt="Nullora 1.13 overview with the shield, app avatars, quick check, Whole PC and Emergency release">
+    </picture>
+  </a>
+  <br><sub>Overview · actual 1.13.0 interface, rendered with example data. A displayed status is not an independent network test.</sub>
 </p>
+
+<details>
+  <summary><strong>See the compact window</strong></summary>
+  <p align="center">
+    <a href="assets/brand/screenshot-home-compact.png"><img src="assets/brand/screenshot-home-compact.png" width="340" alt="Nullora 1.13 in a compact Windows window with quick protection and recovery controls"></a>
+    <br><sub>Compact mode · the same core controls in a smaller window.</sub>
+  </p>
+</details>
 
 ## At a glance
 
@@ -62,6 +76,17 @@
 ### In the 1.13 preview: Process Inspector
 
 Find out which running processes the service observed for one bubble. Compare the configured list with its observed helpers and shared executables, then compare complete samples or preview a count-only summary before copying. **Refresh cached status** reads existing observations; it does not start a scan or change your network rules. [Process Inspector guide](docs/PROCESS_INSPECTOR.md).
+
+<p align="center">
+  <a href="assets/brand/screenshot-inspector.png">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/brand/screenshot-inspector.png">
+      <source media="(prefers-color-scheme: light)" srcset="assets/brand/screenshot-inspector-light.png">
+      <img src="assets/brand/screenshot-inspector.png" width="880" alt="Process Inspector in Nullora 1.13 showing configured matches, shared child processes, sample freshness and unconfirmed path rules">
+    </picture>
+  </a>
+  <br><sub>Process Inspector · one simulated bubble, with local identifiers collapsed. Path-rule evidence is distinct from traffic routing.</sub>
+</p>
 
 #### Organizing apps across bubbles
 
@@ -118,8 +143,8 @@ A successful connectivity check confirms a response from the check site. Verifyi
 
 
 <p align="center">
-  <a href="assets/brand/screenshot-bubbles.png"><img src="assets/brand/screenshot-bubbles.png" width="880" alt="Bubbles in the light theme, with app groups, process details and protection status"></a>
-  <br><sub>Bubbles · interface preview of app groups and process details.</sub>
+  <a href="assets/brand/screenshot-bubbles.png"><img src="assets/brand/screenshot-bubbles.png" width="880" alt="Nullora 1.13 Bubbles page in the light theme with real app avatars, example paths and an Inspect processes button"></a>
+  <br><sub>Bubbles · example configuration, with local app icons and the new inspector entry point.</sub>
 </p>
 
 ## Settings and data
@@ -164,6 +189,22 @@ Nullora code is available under `GPL-3.0-or-later`, GNU GPL version 3 or later. 
 **Исходный код main: 1.13.0.** [Скачать предварительный выпуск 1.13.0-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.13.0-rc.1). Стабильный канал указан отдельно.
 
 **Новое в 1.13: Инспектор процессов.** Откройте «Пузыри → Посмотреть процессы», чтобы сравнить настройки с наблюдениями службы. Можно отдельно посмотреть дочерние и общие процессы, сравнить два снимка или скопировать сводку без имён, путей и PID. [Руководство](docs/PROCESS_INSPECTOR.md).
+
+<details>
+  <summary><strong>Скриншоты интерфейса 1.13 на русском</strong></summary>
+  <p align="center">
+    <a href="assets/brand/screenshot-home-ru.png"><img src="assets/brand/screenshot-home-ru.png" width="880" alt="Главная Nullora 1.13 с аватарками приложений, быстрой проверкой и аварийным отключением"></a>
+    <br><sub>Главная · пример состояния интерфейса.</sub>
+  </p>
+  <p align="center">
+    <a href="assets/brand/screenshot-bubbles-ru.png"><img src="assets/brand/screenshot-bubbles-ru.png" width="880" alt="Пузыри в Nullora 1.13, приложения и кнопка инспектора процессов"></a>
+    <br><sub>Пузыри · демонстрационная конфигурация.</sub>
+  </p>
+  <p align="center">
+    <a href="assets/brand/screenshot-inspector-ru.png"><img src="assets/brand/screenshot-inspector-ru.png" width="880" alt="Инспектор процессов на русском: наблюдения службы и сведения о правилах пути"></a>
+    <br><sub>Инспектор процессов · демонстрационные снимки, не результаты реальных сетевых испытаний.</sub>
+  </p>
+</details>
 
 **Организатор пузырей.** Теперь можно одним действием скопировать или перенести выбранные приложения. Перед сохранением видно, что переместится, что останется и какие дубликаты будут пропущены. В настройках подключения сохранённая привязка показана отдельно от недавно замеченных соединений. [Как это работает](docs/BUBBLE_ORGANIZER.md).
 
