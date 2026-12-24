@@ -7,7 +7,7 @@ import { mountParticles, trackButtonLight } from './motion.js';
 import { refreshPalette } from './stage.js';
 import { customColor, loadPolicy, on, refresh, setPref, state, store } from './store.js';
 import { createSymbol } from './symbol.js';
-import { el, esc, toast } from './ui.js';
+import { dismissMenu, el, esc, toast } from './ui.js';
 import { verdict } from './verdict.js';
 import * as about from './pages/about.js';
 import * as bubbles from './pages/bubbles.js';
@@ -80,14 +80,18 @@ export function go(page, params = {}) {
   current = page;
   const swap = () => {
     if (request !== navigation) return;
-    if (mounted) scrollMemory.set(mounted, root.scrollTop);
+    const previousPage = mounted;
+    const previousScroll = root.scrollTop;
+    if (previousPage) scrollMemory.set(previousPage, previousScroll);
+    dismissMenu();
     mounted = page;
     if (typeof cleanup === 'function') cleanup();
     root.replaceChildren();
     root.dataset.page = page;
     cleanup = PAGES[page].mount(root, params);
     if (page === 'home') root.scrollTop = 0;
-    else if (store.prefs.scrollMemory && prev !== page) root.scrollTop = scrollMemory.get(page) || 0;
+    else if (previousPage === page) root.scrollTop = previousScroll;
+    else root.scrollTop = store.prefs.scrollMemory ? scrollMemory.get(page) || 0 : 0;
     renderNav();
     root.focus({ preventScroll: true });
   };
@@ -142,6 +146,7 @@ function bindTitlebarDoubleClick() {
 
 function renderNav() {
   const nav = document.getElementById('nav');
+  const focusedPage = nav.contains(document.activeElement) ? document.activeElement.dataset.page : null;
   const previous = nav.querySelector('[aria-current="page"]');
   const canTravel = fx.tier() >= 2 && compactNavigation.matches && previous?.offsetWidth && previous.dataset.page !== current;
   const from = canTravel ? previous.offsetLeft : null;
@@ -167,6 +172,7 @@ function renderNav() {
   nav.append(legalFooter());
   syncChrome(true);
   placePip(true);
+  if (focusedPage) [...list.querySelectorAll('button')].find((button) => button.dataset.page === focusedPage)?.focus({ preventScroll: true });
   const selected = list.querySelector('[aria-current="page"]');
   if (from !== null && selected?.offsetWidth) {
     const distance = from - selected.offsetLeft;

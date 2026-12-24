@@ -27,6 +27,9 @@ tauri = { version = "2", features = ["tray-icon", "image-png"] }
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
+[dev-dependencies]
+nullora-policy = { path = "../nullora-policy" }
+
 [target."cfg(windows)".dependencies]
 tauri-plugin-single-instance = "2.5.4"
 windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation", "UI_Notifications", "Win32_System_WinRT", "Win32_UI_Shell"] }

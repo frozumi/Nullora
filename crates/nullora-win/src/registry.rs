@@ -205,7 +205,7 @@ mod tests {
     use super::*;
 
     fn scratch() -> String {
-        format!(r"Software\NulloraTest\{}", std::process::id())
+        format!(r"Software\NulloraRegistryFixture-{}", std::process::id())
     }
 
     #[test]
@@ -226,7 +226,6 @@ mod tests {
         delete_tree(Root::User, &path).unwrap();
         assert_eq!(string(Root::User, &path, "DisplayName"), None);
         delete_tree(Root::User, &path).unwrap();
-        delete_tree(Root::User, r"Software\NulloraTest").unwrap();
     }
 
     #[test]

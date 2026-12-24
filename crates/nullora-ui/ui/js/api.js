@@ -95,11 +95,15 @@ export function buildInfo() {
 }
 
 export function checkForUpdates() {
-  return T ? T.core.invoke('check_for_updates') : Promise.resolve({ status: 'unconfigured' });
+  return T ? T.core.invoke('check_for_updates') : preview().then(p => p.checkForUpdates());
+}
+
+export function previewUpdateVersion() {
+  return T ? Promise.resolve(null) : preview().then(p => p.version);
 }
 
 export function openUpdateRelease(tag) {
-  return T ? T.core.invoke('open_update_release', { tag }) : Promise.resolve();
+  return T ? T.core.invoke('open_update_release', { tag }) : preview().then(p => p.openUpdateRelease(tag));
 }
 
 export function setWindowSize(width, height) {

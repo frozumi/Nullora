@@ -1,3 +1,4 @@
+import { bindHold } from './hold.js';
 import { icon } from './icons.js';
 import { allowsMotion, fx } from './fx.js';
 import { esc } from './markdown.js';
@@ -49,86 +50,76 @@ export function toast(text, kind = 'info') {
 }
 
 const modals = [];
+let dialogSequence = 0;
 
 function syncInert() {
   const top = modals[modals.length - 1];
   for (const node of document.querySelectorAll('#nav, #page, .onboarding, #layer > .backdrop')) {
-    node.inert = Boolean(top) && node !== top;
+    node.inert = node.classList.contains('leaving') || (Boolean(top) && node !== top);
+  }
+}
+
+// Keep sequential keyboard focus inside the top dialog without disabling the
+// window controls for pointer users. Re-read controls as dialog content changes.
+function keepModalTab(event) {
+  if (event.key !== 'Tab' || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
+  const root = modals.at(-1);
+  if (!root) return;
+  const controls = [...root.querySelectorAll('button, input, select, textarea, summary, a[href], [tabindex], [contenteditable="true"]')]
+    .filter((control) => control.tabIndex >= 0 && !control.matches(':disabled') && !control.closest('[inert]') &&
+      control.getClientRects().length && getComputedStyle(control).visibility === 'visible');
+  const first = controls[0], last = controls.at(-1);
+  if (!first) {
+    event.preventDefault();
+    const surface = root.querySelector('[role="dialog"]') || root;
+    surface.tabIndex = -1;
+    surface.focus({ preventScroll: true });
+    return;
+  }
+  const active = document.activeElement;
+  if (!controls.includes(active) || active === (event.shiftKey ? first : last)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
   }
 }
 
 export function lockBackground(node) {
+  const previous = document.activeElement;
+  if (!modals.length) document.addEventListener('keydown', keepModalTab, true);
   modals.push(node);
   syncInert();
-  return () => {
+  return ({ closing = false } = {}) => {
     const at = modals.indexOf(node);
-    if (at >= 0) modals.splice(at, 1);
+    if (at < 0) return;
+    if (closing) node.classList.add('leaving');
+    modals.splice(at, 1);
+    if (!modals.length) document.removeEventListener('keydown', keepModalTab, true);
     syncInert();
-  };
-}
-
-function bindHold(button, ms, submit) {
-  let input;
-  let timer;
-  const stop = () => {
-    clearTimeout(timer);
-    input = undefined;
-    button.classList.remove('holding');
-  };
-  const start = (source) => {
-    if (input !== undefined) return;
-    input = source;
-    button.classList.add('holding');
-    timer = setTimeout(() => {
-      stop();
-      if (button.isConnected && !document.hidden) submit();
-    }, ms);
-  };
-  button.style.setProperty('--hold-time', `${ms}ms`);
-  button.addEventListener('pointerdown', (event) => {
-    if (!event.isPrimary || event.button !== 0 || input !== undefined) return;
-    button.setPointerCapture(event.pointerId);
-    start(event.pointerId);
-  });
-  button.addEventListener('pointermove', (event) => {
-    if (input !== event.pointerId) return;
-    const box = button.getBoundingClientRect();
-    if (event.clientX < box.left || event.clientX > box.right
-      || event.clientY < box.top || event.clientY > box.bottom) stop();
-  });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-    button.addEventListener(type, (event) => {
-      if (input === event.pointerId) stop();
-    });
-  }
-  button.addEventListener('keydown', (event) => {
-    if (event.key !== ' ' && event.key !== 'Enter') return;
-    event.preventDefault();
-    if (!event.repeat) start(event.key);
-  });
-  button.addEventListener('keyup', (event) => {
-    if (input === event.key) stop();
-  });
-  button.addEventListener('blur', stop);
-  window.addEventListener('blur', stop);
-  document.addEventListener('visibilitychange', stop);
-  return () => {
-    window.removeEventListener('blur', stop);
-    document.removeEventListener('visibilitychange', stop);
-    stop();
+    if (closing) {
+      node.inert = true;
+      const top = modals.at(-1);
+      if (top?.contains(document.activeElement)) return;
+      const fallback = top?.querySelector('[role="dialog"]') || top || document.getElementById('page');
+      if (fallback && fallback.tabIndex < 0 && !fallback.hasAttribute('tabindex')) fallback.tabIndex = -1;
+      const target = [previous, fallback].find((candidate) =>
+        candidate?.isConnected && !node.contains(candidate) && !candidate.closest('[inert]') &&
+        (candidate.tabIndex >= 0 || candidate.hasAttribute('tabindex')) && !candidate.matches(':disabled') &&
+        candidate.getClientRects().length && getComputedStyle(candidate).visibility === 'visible');
+      target?.focus({ preventScroll: true });
+    }
   };
 }
 
 export function dialog({ title, lead = '', body = '', wide = false, actions = [] }) {
   return new Promise((resolve) => {
-    const back = el(`<div class="backdrop"><div class="dialog ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
-      <div class="dialog-body"><h2 id="dlgTitle">${esc(title)}</h2>${lead ? `<p class="lead">${esc(lead)}</p>` : ''}<div class="dlg-content"></div></div>
+    const titleId = 'nullora-dialog-' + ++dialogSequence;
+    const back = el(`<div class="backdrop"><div class="dialog ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="${titleId}">
+      <div class="dialog-body"><h2 id="${titleId}">${esc(title)}</h2>${lead ? `<p class="lead">${esc(lead)}</p>` : ''}<div class="dlg-content"></div></div>
       <div class="dialog-actions"></div></div></div>`);
     const content = back.querySelector('.dlg-content');
     if (body instanceof Node) content.append(body);
     else content.innerHTML = body;
     const row = back.querySelector('.dialog-actions');
-    const prev = document.activeElement;
     let closed = false;
     let unlock = () => {};
     const releaseActions = [];
@@ -136,9 +127,8 @@ export function dialog({ title, lead = '', body = '', wide = false, actions = []
       if (closed) return;
       closed = true;
       releaseActions.forEach((release) => release());
-      unlock();
+      unlock({ closing: true });
       document.removeEventListener('keydown', onKey, true);
-      if (prev && prev.focus) prev.focus();
       resolve(value);
       if (fx.tier() === 0) return back.remove();
       back.classList.add('leaving');
@@ -160,8 +150,8 @@ export function dialog({ title, lead = '', body = '', wide = false, actions = []
       row.append(b);
     }
     const onKey = (e) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
+      if (e.key === 'Escape' && modals.at(-1) === back) {
+        e.stopImmediatePropagation();
         close(null);
       }
     };
@@ -172,19 +162,29 @@ export function dialog({ title, lead = '', body = '', wide = false, actions = []
     document.getElementById('layer').append(back);
     unlock = lockBackground(back);
     const first = back.querySelector('input, textarea, .dialog-actions .btn.solid, .dialog-actions .btn');
-    if (first) first.focus();
+    if (first && !first.matches(':disabled')) first.focus();
+    else {
+      const surface = back.querySelector('[role="dialog"]');
+      surface.tabIndex = -1;
+      surface.focus({ preventScroll: true });
+    }
     back.close = close;
   });
 }
 
 let activeMenu = null;
 
+export function dismissMenu() { activeMenu?.close(false); }
+
 export function menu(anchor, items) {
   const same = activeMenu?.anchor === anchor;
   activeMenu?.close(same);
   if (same) return;
   const m = el('<div class="menu" role="menu"></div>');
+  let closed = false;
   const close = (restore = true) => {
+    if (closed) return;
+    closed = true;
     activeMenu = null;
     anchor.setAttribute('aria-expanded', 'false');
     m.remove();
@@ -192,13 +192,15 @@ export function menu(anchor, items) {
     document.removeEventListener('keydown', onKey, true);
     window.removeEventListener('scroll', onScroll, true);
     window.removeEventListener('resize', onResize);
-    if (restore) anchor.focus({ preventScroll: true });
+    observer.disconnect();
+    if (restore && anchor.isConnected) anchor.focus({ preventScroll: true });
   };
   const away = (e) => {
     if (!m.contains(e.target) && !anchor.contains(e.target)) close(false);
   };
   const onScroll = (e) => { if (!(e.target instanceof Node && m.contains(e.target))) close(false); };
   const onResize = () => close(false);
+  const observer = new MutationObserver(() => { if (!anchor.isConnected) close(false); });
   const onKey = (e) => {
     const buttons = [...m.querySelectorAll('button')];
     const at = buttons.indexOf(document.activeElement);
@@ -210,7 +212,7 @@ export function menu(anchor, items) {
       const step = e.key === 'ArrowDown' ? 1 : -1;
       buttons[(at + step + buttons.length) % buttons.length]?.focus();
     } else if (e.key === 'Tab') {
-      close(false);
+      close();
     }
   };
   for (const [index, it] of items.entries()) {
@@ -225,6 +227,7 @@ export function menu(anchor, items) {
   activeMenu = { anchor, close };
   anchor.setAttribute('aria-expanded', 'true');
   document.body.append(m);
+  observer.observe(document.body, { childList: true, subtree: true });
   const r = anchor.getBoundingClientRect();
   const gap = 6;
   const bottom = r.bottom + gap;
@@ -242,11 +245,17 @@ export function menu(anchor, items) {
 }
 
 export function keepFocus(container, rebuild) {
-  const index = [...container.children].findIndex((child) => child.contains(document.activeElement));
-  const active = index >= 0 ? document.activeElement : null;
-  const selector = active?.matches('.switch') ? '.switch' : active?.dataset.act ? `[data-act="${active.dataset.act}"]` : '';
+  const item = [...container.children].find((child) => child.contains(document.activeElement));
+  const active = item ? document.activeElement : null;
+  const key = item?.dataset.focusKey;
+  const control = active?.dataset.focusKey;
+  const index = item ? [...container.children].indexOf(item) : -1;
   rebuild();
-  if (selector) container.children[index]?.querySelector(selector)?.focus({ preventScroll: true });
+  if (!active) return;
+  const restored = key ? [...container.children].find((child) => child.dataset.focusKey === key) : container.children[index];
+  const target = control ? [...(restored?.querySelectorAll('[data-focus-key]') || [])].find((child) => child.dataset.focusKey === control)
+    : active.matches('.switch') ? restored?.querySelector('.switch') : null;
+  (target && !target.matches(':disabled') ? target : restored?.querySelector('.switch:not(:disabled)') || document.getElementById('page'))?.focus({ preventScroll: true });
 }
 
 export function switchEl(on, label) {

@@ -11,16 +11,28 @@ use std::time::Duration;
 static RECOVERY: Mutex<()> = Mutex::new(());
 static REOPEN: Mutex<()> = Mutex::new(());
 
-fn can_retry_as_admin(error: &str) -> bool {
-    matches!(
-        error,
-        recovery::NEEDS_ADMIN
-            | recovery::RULES_FAILED
-            | recovery::EXPIRED
-            | "service is stopping"
-            | "service did not answer in time"
-    ) || error.starts_with("service is not running (")
-        || error.starts_with("bad request:")
+fn release_error(error: String, service_stopped: bool) -> String {
+    if error.starts_with("service is not running (") {
+        return if service_stopped {
+            recovery::NEEDS_ADMIN
+        } else {
+            "emergency:outcome-unknown"
+        }
+        .into();
+    }
+    if matches!(
+        error.as_str(),
+        recovery::EXPIRED | "service did not answer in time" | "service is stopping"
+    ) {
+        return "emergency:outcome-unknown".into();
+    }
+    if matches!(
+        error.as_str(),
+        recovery::NEEDS_ADMIN | recovery::RULES_FAILED
+    ) {
+        return recovery::NEEDS_ADMIN.into();
+    }
+    error
 }
 
 fn plain_path(path: &Path, is_dir: bool) -> bool {
@@ -81,18 +93,27 @@ fn release_as_admin() -> Result<Value, String> {
 }
 
 fn release() -> Result<Value, String> {
-    let _guard = RECOVERY.try_lock().map_err(|_| "busy:emergency")?;
     let (send, receive) = mpsc::channel();
     std::thread::spawn(move || {
-        send.send(api::call(&Request::EmergencyRelease { confirm: true }))
-            .ok();
+        // Keep ownership until the original request settles, even if the UI times out.
+        let result = RECOVERY
+            .try_lock()
+            .map_err(|_| "busy:emergency".to_owned())
+            .and_then(|_guard| {
+                api::call(&Request::EmergencyRelease { confirm: true })
+                    .map(|(_, data)| data)
+                    .map_err(|error| {
+                        let stopped = error.starts_with("service is not running (")
+                            && nullora_win::service::process_id().is_ok_and(|pid| pid.is_none());
+                        release_error(error, stopped)
+                    })
+            });
+        let _ = send.send(result);
     });
-    match receive.recv_timeout(Duration::from_secs(22)) {
-        Ok(Ok((_, data))) => Ok(data),
-        Ok(Err(error)) if can_retry_as_admin(&error) => release_as_admin(),
-        Ok(Err(error)) => Err(error),
-        Err(_) => release_as_admin(),
-    }
+    // The operation may already have taken effect. Never start a second release on a lost reply.
+    receive
+        .recv_timeout(Duration::from_secs(22))
+        .map_err(|_| "emergency:outcome-unknown".to_owned())?
 }
 
 #[tauri::command]
@@ -123,6 +144,7 @@ fn reopen(paths: Vec<String>) -> Result<Value, String> {
         || status["tunnel"].is_null()
         || !status["lastFailure"].is_null()
         || status["canary"]["leaked"].as_bool() == Some(true)
+        || status["rules"]["verified"].as_bool() != Some(true)
         || status["rules"]["filters"].as_u64().unwrap_or_default() == 0
     {
         return Err("outage:waiting-for-vpn".into());
@@ -178,4 +200,41 @@ pub async fn reopen_outage_apps(paths: Vec<String>) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || reopen(paths))
         .await
         .map_err(|_| "outage:unavailable".to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn release_retry_distinguishes_unavailable_from_uncertain() {
+        for error in [
+            recovery::EXPIRED,
+            "service did not answer in time",
+            "service is stopping",
+        ] {
+            assert_eq!(
+                release_error(error.into(), true),
+                "emergency:outcome-unknown"
+            );
+        }
+        assert_eq!(
+            release_error("service is not running (fixture)".into(), false),
+            "emergency:outcome-unknown"
+        );
+        for error in [
+            recovery::RULES_FAILED,
+            recovery::NEEDS_ADMIN,
+            "service is not running (fixture)",
+        ] {
+            assert_eq!(release_error(error.into(), true), recovery::NEEDS_ADMIN);
+        }
+        assert_eq!(
+            release_error(recovery::APPS_RUNNING.into(), false),
+            recovery::APPS_RUNNING
+        );
+        assert_eq!(
+            release_error("bad request: fixture".into(), false),
+            "bad request: fixture"
+        );
+    }
 }

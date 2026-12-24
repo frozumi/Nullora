@@ -4,13 +4,14 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::ptr::{null_mut, read_unaligned};
 use windows_sys::Win32::Foundation::ERROR_INSUFFICIENT_BUFFER;
 use windows_sys::Win32::NetworkManagement::IpHelper::{
-    FreeMibTable, GetBestInterfaceEx, GetExtendedTcpTable, GetIfTable2, MIB_IF_TABLE2,
-    MIB_TCP6ROW_OWNER_PID, MIB_TCP6TABLE_OWNER_PID, MIB_TCPROW_OWNER_PID, MIB_TCPTABLE_OWNER_PID,
-    MIB_TCP_STATE_ESTAB, TCP_TABLE_OWNER_PID_CONNECTIONS,
+    FreeMibTable, GetBestInterfaceEx, GetExtendedTcpTable, GetIfTable2, GetUnicastIpAddressEntry,
+    InitializeUnicastIpAddressEntry, MIB_IF_TABLE2, MIB_TCP6ROW_OWNER_PID, MIB_TCP6TABLE_OWNER_PID,
+    MIB_TCPROW_OWNER_PID, MIB_TCPTABLE_OWNER_PID, MIB_TCP_STATE_ESTAB, MIB_UNICASTIPADDRESS_ROW,
+    TCP_TABLE_OWNER_PID_CONNECTIONS,
 };
 use windows_sys::Win32::Networking::WinSock::{
     AF_INET, AF_INET6, IN6_ADDR, IN6_ADDR_0, IN_ADDR, IN_ADDR_0, SOCKADDR, SOCKADDR_IN,
-    SOCKADDR_IN6,
+    SOCKADDR_IN6, SOCKADDR_INET,
 };
 
 use crate::procs::from_wide;
@@ -171,10 +172,21 @@ pub fn established_tcp_peers() -> io::Result<Vec<(u32, SocketAddr)>> {
 }
 
 pub fn best_interface(ip: IpAddr) -> std::io::Result<u32> {
+    let sockaddr = socket_address(ip);
     let mut index = 0u32;
-    let code = match ip {
-        IpAddr::V4(v4) => {
-            let sa = SOCKADDR_IN {
+    // SAFETY: the discriminated IPv4/IPv6 address lives through this synchronous call.
+    let code =
+        unsafe { GetBestInterfaceEx(std::ptr::from_ref(&sockaddr).cast::<SOCKADDR>(), &mut index) };
+    match code {
+        0 => Ok(index),
+        c => Err(std::io::Error::from_raw_os_error(c as i32)),
+    }
+}
+
+fn socket_address(ip: IpAddr) -> SOCKADDR_INET {
+    match ip {
+        IpAddr::V4(v4) => SOCKADDR_INET {
+            Ipv4: SOCKADDR_IN {
                 sin_family: AF_INET,
                 sin_addr: IN_ADDR {
                     S_un: IN_ADDR_0 {
@@ -182,23 +194,31 @@ pub fn best_interface(ip: IpAddr) -> std::io::Result<u32> {
                     },
                 },
                 ..Default::default()
-            };
-            unsafe { GetBestInterfaceEx(&sa as *const _ as *const SOCKADDR, &mut index) }
-        }
-        IpAddr::V6(v6) => {
-            let sa = SOCKADDR_IN6 {
+            },
+        },
+        IpAddr::V6(v6) => SOCKADDR_INET {
+            Ipv6: SOCKADDR_IN6 {
                 sin6_family: AF_INET6,
                 sin6_addr: IN6_ADDR {
                     u: IN6_ADDR_0 { Byte: v6.octets() },
                 },
                 ..Default::default()
-            };
-            unsafe { GetBestInterfaceEx(&sa as *const _ as *const SOCKADDR, &mut index) }
-        }
-    };
-    match code {
-        0 => Ok(index),
-        c => Err(std::io::Error::from_raw_os_error(c as i32)),
+            },
+        },
+    }
+}
+
+pub fn has_source_address(luid: u64, index: u32, address: IpAddr) -> bool {
+    if luid == 0 || index == 0 {
+        return false;
+    }
+    let mut row = MIB_UNICASTIPADDRESS_ROW::default();
+    // SAFETY: the row is initialized, and the same output buffer is valid for both calls.
+    unsafe {
+        InitializeUnicastIpAddressEntry(&mut row);
+        row.InterfaceLuid.Value = luid;
+        row.Address = socket_address(address);
+        GetUnicastIpAddressEntry(&mut row) == 0 && row.InterfaceIndex == index
     }
 }
 

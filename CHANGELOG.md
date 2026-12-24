@@ -1,5 +1,60 @@
 # Изменения
 
+## 1.5.0 — локальный кандидат
+
+**Новый центр обновлений, более точная диагностика и удобный журнал событий.**
+
+### Центр обновлений
+
+- В «О программе» и через «Настройки» → «Общие» доступна ручная проверка официальных стабильных выпусков GitHub: установленная и последняя версия, время попытки, описание изменений. Отдельные состояния показывают обновление, отсутствие более новой версии, опережающую локальную сборку и ошибки получения данных.
+- Открывается только официальная страница выбранного стабильного выпуска. Загрузка и установка остаются ручными; сведения о выпуске не заменяют проверку файла, контрольной суммы и подписи.
+
+### Приложение
+
+- Диалоги подтверждения, первый запуск, вкладки настроек и уведомления исправлены для компактного и мини-окна. В браузерном preview устранены воспроизведённые перекрытия при масштабе 130%.
+- Выбор программ и навигация учитывают запоздавшие ответы, возвращают фокус к доступным элементам и блокируют действия при недоступном состоянии. Записи с одинаковым именем исполняемого файла различаются по полному пути.
+
+### Журнал и диагностика
+
+- Добавлен фильтр периода: сегодня, вчера, последние 7 и 30 дней либо за всё время. Близкие повторения и связанные изменения VPN объединяются с указанием количества, времени и уровня каждого события. Отдельные ручные действия остаются отдельными; копирование сохраняет обезличенную сводку.
+- При изменении состояния или профиля прежний результат диагностики больше не считается актуальным. Для результата, соответствующего текущему контексту, показывается время проверки.
+
+### Настройки и установка
+
+- Чрезмерно большой новый профиль и некорректные новые HTTPS-адреса проверок отклоняются до сохранения. Загрузка существующего профиля и план правил WFP не изменены.
+- Установщик сохраняет выбранный язык при запоздалой инициализации, предотвращает повторный запуск приложения и позволяет повторить закрытие отдельно.
+- Справка точнее описывает повторный запуск после подтверждения защиты, аварийное отключение и ограничения привязки пузыря к VPN-серверу.
+- Упаковка проверяет несовместимые имена и конфликты путей Windows, исключает включение архива в самого себя и поддерживает крупные ZIP64-элементы. Проверка комплекта сверяет версии исходников, компонентов, SBOM, сведения о сборке и тег, если он указан, а также наличие необходимых исполняемых файлов в архиве.
+
+**Границы проверки:** сборка без цифровой подписи Windows. Автотесты и изолированные браузерные сценарии не являются подтверждением работы на установленной Windows, обрыва VPN или отсутствия сетевых утечек. Подробности — в отчёте `TEST_RESULTS.md`.
+
+## 1.4.1 — локальный кандидат
+
+- Tab и Shift+Tab остаются внутри активного диалога. При закрытии вводного экрана фокус возвращается к доступному элементу; закрывающийся слой перестаёт перехватывать управление.
+- Справка установщика и Windows-архива содержит локальные страницы и иллюстрации для автономного чтения; ссылки в поставляемых копиях учитывают их расположение. Отдельный отчёт о проверках можно читать без соседних файлов.
+
+## 1.4.0 — локальная инженерная сборка
+
+- При потере маршрута незавершённая проверка политики отменяется; старый успешный статус не восстанавливается из устаревшей пробы.
+- Просроченный запрос IPC не начинает изменение состояния. Подтверждение туннельной пробы сбрасывается при переподключении; сопоставление процессов учитывает экземпляр процесса. Повторный запуск закрытых приложений требует подтверждённой защиты.
+- Подтверждение изменения привязки пузыря и точная проверка отдельных условий WFP усилены. Удержание по умолчанию для новых профилей — две секунды.
+- Установщик отличает частичные ошибки регистрации и ярлыков, предупреждает о них и предлагает повтор. При откате сохраняет предыдущее состояние службы.
+- Статусы приложения, CLI и отчётов различают подтверждённые правила, недостаток сведений и модельный режим. Аварийное восстановление не запускает неизвестный повтор автоматически.
+- Проверка выпуска дополнительно сверяет содержимое, метаданные и цепочку исходников; документация точнее описывает ограничения. Стабильный выпуск требует приёмки на отдельной Windows.
+
+## 1.3.3 — в работе
+
+- Исправлено восстановление защиты после запуска Windows. Пузырь исключает VPN-клиенты и системные компоненты из автоматически запомненных файлов до применения правил.
+- Список вспомогательных процессов проверяется по пути и времени запуска. Посторонний процесс со старым идентификатором больше не считается дочерним процессом выбранной программы.
+- В окне видно, если выбранный файл относится к VPN или Nullora и должен оставаться вне пузыря. Подтверждение правил отдельно отражается в карточках программ.
+
+## 1.3.2 — в работе
+
+- Правила для каждого приложения формируются отдельно. Статус показывает, удалось ли сверить активные правила.
+- Диагностика проверяет адреса фактического HTTPS-соединения. Короткий результат показывает имя проверочного сервера без параметров запроса.
+- Исправлена обработка сбоев изменения защиты и сохранения настроек. Служба ограничивает время обмена с окном, а установщик проверяет, что имя службы принадлежит ожидаемой установке.
+- Пакет связывает файлы, исходный коммит и контрольные суммы в одном манифесте. Автоматическая проверка сверяет архивы и комплект перед выдачей.
+
 ## 1.3.1
 
 - Официальные выпуски доступны через GitHub Releases. Для загрузок доступны SHA-256, исходники той же версии и список лицензий.
@@ -86,6 +141,61 @@
 ---
 
 # Changes
+
+## 1.5.0 — local candidate
+
+**A new update center, more reliable diagnostics and a more useful event journal.**
+
+### Update center
+
+- About, with a shortcut under Settings → General, now offers manual checks of official stable GitHub releases: installed and latest versions, attempt time and release description. Distinct states report an update, no newer release, a build ahead of the published release and metadata retrieval errors.
+- Only the official page for a selected stable release is opened. Downloading and installing remain manual; release metadata does not replace checking the file, checksum and Windows signature.
+
+### Application
+
+- Fixed confirmation dialogs, first-run actions, settings tabs and notifications in compact and mini windows. The browser preview no longer reproduced the observed overlap at 130% text scale.
+- App selection and navigation account for delayed responses, restore focus to available controls and disable actions when state is unavailable. Entries with the same executable filename remain distinct by full path.
+
+### Journal and diagnostics
+
+- Added date-range filters for today, yesterday, the last 7 and 30 days, or all time. Nearby repeated events and related VPN changes form expandable groups retaining each event's time and severity. Manual actions remain separate, and copied entries remain redacted.
+- Previous diagnostics no longer count as current when their state or profile context changes. A context-matched result displays its check time.
+
+### Settings and setup
+
+- Oversized new profile submissions and malformed new HTTPS probe URLs are rejected before saving. Existing profile loading and WFP rule planning are unchanged.
+- Setup preserves an explicit language choice during delayed initialization, prevents a duplicate application launch and allows Close to be retried separately.
+- Updated help explains the confirmed-protection gate for reopening apps, emergency release and the limitations of VPN server binding.
+- ZIP preparation rejects incompatible Windows names and path conflicts, prevents archive self-inclusion and supports large ZIP64 entries. Package verification cross-checks source and component versions, the SBOM, build metadata and the tag if present, and checks for required executables in the archive.
+
+**Verification limits:** unsigned on Windows. Automated tests and isolated browser scenarios do not establish installed Windows behaviour, successful VPN interruption handling or the absence of network leaks. See `TEST_RESULTS.md`.
+
+## 1.4.1 — local candidate
+
+- Tab and Shift+Tab stay within the active dialog. Closing onboarding restores focus to an available control and prevents the departing overlay from intercepting keyboard input.
+- The installer and Windows archive include offline help pages and artwork. Links in the shipped copies account for their location. The standalone test report can be read without companion files.
+
+## 1.4.0 — local engineering build
+
+- Losing the route cancels unfinished policy verification; stale probe results cannot restore the old success state.
+- Expired IPC requests do not start a state change. Reconnection invalidates sample evidence; process attribution accounts for process identity. Reopening closed apps requires confirmed protection.
+- Bubble-binding confirmation and exact WFP condition readback are hardened. New profiles use a two-second hold by default.
+- Setup distinguishes partial registration and shortcut failures, explains them and offers a retry. Rollback preserves the previous service running state.
+- App, CLI and report states distinguish verified rules, missing evidence and dry-run mode. Unknown emergency recovery outcomes do not trigger an automatic retry.
+- Release checks cross-check contents, metadata and source provenance; documentation describes limitations more accurately. A stable release requires acceptance on a separate Windows test system.
+
+## 1.3.3 — in development
+
+- Fixed protection restoration at Windows startup. VPN clients and system components are removed from automatically learned bubble files before rules are applied.
+- Helper processes are checked by executable path and creation time so reused process identifiers cannot attach older unrelated processes to a selected app.
+- The window identifies VPN or Nullora files that must stay outside a bubble. App cards also reflect whether their rules have been verified.
+
+## 1.3.2 — in development
+
+- Each app gets its own filter rules. The status shows whether the active rules could be checked.
+- Diagnostics checks the addresses of the actual HTTPS connection. The result shows the probe host without query parameters.
+- Fixed error handling for protection changes and saved settings. The service bounds client I/O, and setup checks that the registered service matches the expected installation.
+- The package links its files, source commit and checksums in one manifest. Packaging verifies the archives and release contents before delivery.
 
 ## 1.3.1
 

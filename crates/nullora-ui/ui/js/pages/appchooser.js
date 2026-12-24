@@ -34,6 +34,8 @@ export function appChooser({ draft, onChange }) {
   let shown = PAGE;
   let loading = true;
   let seq = 0;
+  let loadSeq = 0;
+  let disposed = false;
   const inspected = new Map();
 
   const runningByExe = () => new Map(running.filter((r) => r.exe).map((r) => [exeKey(r.exe), r]));
@@ -72,7 +74,7 @@ export function appChooser({ draft, onChange }) {
     }
     for (const c of draft.custom.values()) {
       if (!items.some((i) => i.path && i.path.toLowerCase() === c.path.toLowerCase())) {
-        add({ key: `c:${c.path}`, kind: 'installed', name: c.name, path: c.path, exe: c.path.split(/[\/]/).pop(), running: false, instances: 0, children: [], publisher: null, system: false });
+        add({ key: `c:${c.path}`, kind: 'installed', name: c.name, path: c.path, exe: c.path.split(/[\\/]/).pop(), running: false, instances: 0, children: [], publisher: null, system: false });
       }
     }
     for (const c of extra) {
@@ -86,28 +88,33 @@ export function appChooser({ draft, onChange }) {
   }
 
   async function toggle(item, row) {
-    if (selected(item)) {
-      if (item.preset) draft.presets.delete(item.preset.id);
-      else draft.custom.delete(item.path.toLowerCase());
-    } else {
-      if (item.system) {
-        const ok = await dialog({
-          title: t('chooser.systemTitle'),
-          lead: t('chooser.systemText'),
-          actions: [{ label: t('ob.back'), value: false }, { label: t('chooser.addAnyway'), value: true, kind: 'solid danger' }],
-        });
-        if (!ok) return;
+    if (disposed || row.disabled) return;
+    row.disabled = true;
+    try {
+      if (selected(item)) {
+        if (item.preset) draft.presets.delete(item.preset.id);
+        else draft.custom.delete(item.path.toLowerCase());
+      } else {
+        if (item.system) {
+          const ok = await dialog({
+            title: t('chooser.systemTitle'),
+            lead: t('chooser.systemText'),
+            actions: [{ label: t('ob.back'), value: false }, { label: t('chooser.addAnyway'), value: true, kind: 'solid danger' }],
+          });
+          if (!ok || disposed) return;
+        }
+        if (item.preset) draft.presets.add(item.preset.id);
+        else if (item.path) draft.custom.set(item.path.toLowerCase(), { name: item.name, path: item.path });
+        if (item.path && !inspected.has(item.path)) verify(item, row);
       }
-      if (item.preset) draft.presets.add(item.preset.id);
-      else if (item.path) draft.custom.set(item.path.toLowerCase(), { name: item.name, path: item.path });
-      if (item.path && !inspected.has(item.path)) verify(item, row);
-    }
-    paintRow(row, item);
-    onChange(draft);
+      if (row.isConnected) paintRow(row, item);
+      onChange(draft);
+    } finally { row.disabled = false; }
   }
 
   async function verify(item, row) {
     const info = await inspectApp(item.path).catch(() => null);
+    if (disposed) return;
     inspected.set(item.path, info);
     if (info?.signature === 'invalid') toast(t('chooser.badSignature', { name: item.name }), 'alarm');
     if (row.isConnected) paintRow(row, item);
@@ -148,6 +155,7 @@ export function appChooser({ draft, onChange }) {
       <span class="text"><span class="name"><span>${esc(item.name)}</span><span class="badges"></span></span>
       <span class="path">${esc(subText(item))}</span>${reason ? `<span class="reason">${esc(reason)}</span>` : ''}</span>
       <span class="tick">${icon('ok')}</span></button>`);
+    row.dataset.choiceKey = item.key;
     row.prepend(appIcon(item.name, item.path));
     row.addEventListener('click', () => toggle(item, row));
     paintRow(row, item);
@@ -155,6 +163,7 @@ export function appChooser({ draft, onChange }) {
   }
 
   async function render() {
+    if (disposed) return;
     const my = ++seq;
     const query = input.value.trim();
     let extra = [];
@@ -162,7 +171,7 @@ export function appChooser({ draft, onChange }) {
       extra = await discover(query).catch(() => []);
       if (!extra.length && /[а-яё]/i.test(query)) extra = await discover(swapLayout(normalize(query))).catch(() => []);
     }
-    if (my !== seq) return;
+    if (my !== seq || disposed) return;
     let items = build(query, extra);
     if (filter === 'recommended') items = items.filter((i) => i.recommended);
     else if (filter === 'running') items = items.filter((i) => i.running && !i.system);
@@ -181,14 +190,19 @@ export function appChooser({ draft, onChange }) {
       });
       nodes.push(more);
     }
+    const focused = list.contains(document.activeElement) ? document.activeElement.dataset.choiceKey : null;
     list.replaceChildren(...nodes);
+    if (focused) [...list.querySelectorAll('.chooser-row')].find((row) => row.dataset.choiceKey === focused)?.focus({ preventScroll: true });
     foot.textContent = hidden ? t('chooser.hidden', { n: hidden }) : t('chooser.local');
   }
 
   async function load() {
+    if (disposed) return;
+    const my = ++loadSeq;
     loading = true;
     render();
     const [apps] = await Promise.all([runningApps().catch(() => []), scanPresets()]);
+    if (disposed || my !== loadSeq) return;
     running = apps.filter((a) => a.path);
     hidden = apps.find((a) => a.hidden != null)?.hidden || 0;
     loading = false;
@@ -207,12 +221,22 @@ export function appChooser({ draft, onChange }) {
       return b;
     }),
   );
-  input.addEventListener('input', debounce(() => {
-    shown = PAGE;
-    render();
-  }, 160));
+  const delayedRender = debounce(() => { shown = PAGE; render(); }, 160);
+  input.addEventListener('input', () => {
+    seq += 1;
+    list.replaceChildren();
+    delayedRender();
+  });
+  list.addEventListener('keydown', (event) => {
+    if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+    const rows = [...list.querySelectorAll('.chooser-row:not(:disabled)')];
+    const index = rows.indexOf(document.activeElement);
+    if (index < 0) return;
+    event.preventDefault();
+    rows[index + (event.key === 'ArrowDown' ? 1 : -1)]?.focus();
+  });
   root.querySelector('[data-refresh]').addEventListener('click', load);
   load();
 
-  return { el: root, refresh: load, destroy() { seq += 1; } };
+  return { el: root, refresh: load, destroy() { disposed = true; seq += 1; loadSeq += 1; } };
 }

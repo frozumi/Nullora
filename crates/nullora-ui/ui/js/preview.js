@@ -15,7 +15,7 @@ export function createPreview() {
     checkTargets: ['https://checkip.amazonaws.com', 'https://api.ipify.org'],
   };
   const status = {
-    version: '1.3.1',
+    version: '1.5.0',
     mode: policy.mode,
     dryRun: params.get('dry') !== '0',
     state: params.get('state') || 'OK',
@@ -42,6 +42,9 @@ export function createPreview() {
     lastLogId: 3,
   };
   window.__mock = status;
+  // Browser preview stays synthetic; no update HTTP request or external opener.
+  const updateFixture = { status: params.get('updates') || 'unconfigured', checks: 0, opened: [], reply: null, delay: 250, openError: false };
+  window.__mockUpdates = updateFixture;
   const log = [
     { id: 1, t: Date.now() - 3600000, level: 'info', code: 'start', text: `Nullora service ${status.version} started` },
     { id: 2, t: Date.now() - 1200000, level: 'warn', code: 'state', text: 'Ok → Down' },
@@ -52,6 +55,25 @@ export function createPreview() {
     return { pipe: 'preview', data: status };
   };
   return {
+    version: status.version,
+    async checkForUpdates() {
+      updateFixture.checks++;
+      await new Promise(resolve => setTimeout(resolve, updateFixture.delay));
+      if (updateFixture.reply) return structuredClone(updateFixture.reply);
+      const status = updateFixture.status;
+      if (status === 'error') throw new Error('preview-error');
+      const result = { status, currentVersion: '1.5.0', repository: 'frozumi/Nullora', checkedAt: Date.now() };
+      if (['available', 'current', 'ahead'].includes(status)) {
+        const version = status === 'available' ? '1.5.1' : status === 'ahead' ? '1.4.2' : '1.5.0';
+        Object.assign(result, { tag: 'v' + version, latestVersion: version, publishedAt: '2026-12-24T12:00:00Z',
+          name: 'Preview release', notes: 'Synthetic preview only.\nRelease notes are plain text.', notesTruncated: false });
+      }
+      return result;
+    },
+    async openUpdateRelease(tag) {
+      if (updateFixture.openError) throw new Error('preview-open-error');
+      updateFixture.opened.push(tag);
+    },
     async svc(req) {
       await new Promise((r) => setTimeout(r, 120));
       if (status.dead) throw new Error('service is not running');
@@ -59,7 +81,7 @@ export function createPreview() {
         case 'status':
           return { pipe: 'preview', data: status };
         case 'policyGet':
-          return { pipe: 'preview', data: policy };
+          return { pipe: 'preview', data: structuredClone(policy) };
         case 'policySet':
           if (req.policy.bubbleAction === 'kill' && policy.bubbleAction !== 'kill' && !req.confirmClose) {
             throw new Error('bubble:close-confirmation-required');
@@ -67,7 +89,7 @@ export function createPreview() {
           if (req.policy.mode === 'whole' && policy.mode !== 'whole' && !req.confirm) {
             throw new Error('whole PC protection needs confirmation');
           }
-          Object.assign(policy, req.policy);
+          Object.assign(policy, structuredClone(req.policy));
           status.mode = policy.mode;
           return { pipe: 'preview', data: status };
         case 'vpnConnectionHints':
@@ -156,9 +178,9 @@ export function createPreview() {
     },
     async running() {
       return [
-        { name: 'Discord', path: 'C:\Users\me\AppData\Local\Discord\app-1.0\Discord.exe', exe: 'Discord.exe', instances: 6, children: [], publisher: 'Discord Inc.', kind: 'app' },
-        { name: 'Telegram Desktop', path: 'C:\Users\me\AppData\Roaming\Telegram Desktop\Telegram.exe', exe: 'Telegram.exe', instances: 1, children: [], publisher: 'Telegram FZ-LLC', kind: 'app' },
-        { name: 'Windows Explorer', path: 'C:\Windows\explorer.exe', exe: 'explorer.exe', instances: 1, children: ['cmd.exe'], publisher: 'Microsoft Corporation', kind: 'system' },
+        { name: 'Discord', path: String.raw`C:\Users\me\AppData\Local\Discord\app-1.0\Discord.exe`, exe: 'Discord.exe', instances: 6, children: [], publisher: 'Discord Inc.', kind: 'app' },
+        { name: 'Telegram Desktop', path: String.raw`C:\Users\me\AppData\Roaming\Telegram Desktop\Telegram.exe`, exe: 'Telegram.exe', instances: 1, children: [], publisher: 'Telegram FZ-LLC', kind: 'app' },
+        { name: 'Windows Explorer', path: String.raw`C:\Windows\explorer.exe`, exe: 'explorer.exe', instances: 1, children: ['cmd.exe'], publisher: 'Microsoft Corporation', kind: 'system' },
         { hidden: 12 },
       ];
     },

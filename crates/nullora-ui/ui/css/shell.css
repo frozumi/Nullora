@@ -51,8 +51,9 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 24px;
+  min-height: 24px;
   padding: 0 10px 0 8px;
+  white-space: nowrap;
   border-radius: 12px;
   font-size: 12px;
   color: var(--ink);
@@ -326,7 +327,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: min(360px, calc(100vw - 36px));
+  width: min(360px, calc(100vw / var(--ui-zoom) - 36px));
 }
 
 .toast {
@@ -428,7 +429,6 @@
     height: 48px;
   }
 
-  .nav-item.extra,
   .nav-spacer,
   .nav-pip {
     display: none;
@@ -488,8 +488,29 @@
     line-height: 30px;
   }
 
+  .titlebar {
+    gap: 6px;
+    padding-left: 8px;
+  }
+
   .titlebar .app-name {
     display: none;
+  }
+
+  .caption button {
+    width: 36px;
+  }
+
+  .test-mode {
+    font-size: 11px;
+    padding-inline: 6px;
+  }
+
+  .toasts {
+    right: 8px;
+    left: 8px;
+    bottom: 66px;
+    width: auto;
   }
 }
 
@@ -511,4 +532,41 @@
 
 :root[data-window="mini"] :is(.nav, [data-act="max"]) {
   display: none;
+}
+
+/* Keep transient notices away from the Home action dock at every width. */
+.app:has(.page[data-page="home"]) ~ .toasts {
+  top: 52px;
+  bottom: auto;
+  max-height: min(180px, calc(28vh / var(--ui-zoom)));
+  overflow-y: auto;
+}
+
+.app:has(.page[data-page="home"]) ~ .toasts .toast {
+  flex: none;
+}
+
+@media (max-height: 500px) {
+  .app:has(.page[data-page="home"]) ~ .toasts {
+    top: 48px;
+    right: 8px;
+    bottom: auto;
+    left: 8px;
+    width: auto;
+    max-height: 64px;
+    overflow-y: auto;
+  }
+
+  .app:has(.page[data-page="home"]) ~ .toasts .toast {
+    flex: none;
+    padding-block: 8px;
+    line-height: 1.35;
+  }
+}
+
+/* At 380 CSS-window pixels, Russian Test mode plus four caption buttons
+   must fit even when the app is scaled to 130%. */
+@media (max-width: 420px) {
+  :root[data-zoom="130"] .caption button { width: 30px; }
+  :root[data-zoom="130"] .titlebar .mark { width: 18px; height: 18px; }
 }

@@ -1,5 +1,5 @@
 use crate::host::expand_env;
-use nullora_policy::{file_name, is_system_exe, App, Policy};
+use nullora_policy::{file_name, is_bubble_reserved_exe, App, Policy};
 use nullora_win::procs::{self, Proc, ProcessInfo};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
@@ -14,10 +14,10 @@ pub const APPS_RUNNING_EXIT: u8 = 2;
 pub const POLICY_UNAVAILABLE_EXIT: u8 = 3;
 
 #[derive(Default)]
-struct Targets(HashMap<String, HashSet<String>>);
+pub(crate) struct Targets(HashMap<String, HashSet<String>>);
 
 impl Targets {
-    fn from_apps<'a>(apps: impl Iterator<Item = &'a App>) -> Self {
+    pub(crate) fn from_apps<'a>(apps: impl Iterator<Item = &'a App>) -> Self {
         let mut targets = Self::default();
         for app in apps {
             let path = normal_path(&expand_env(&app.path));
@@ -43,34 +43,27 @@ pub(crate) fn normal_path(path: &str) -> String {
     path.replace('/', "\\").to_lowercase()
 }
 
-fn can_close(p: &Proc) -> bool {
-    let name = p.name.to_ascii_lowercase();
-    p.pid > 4
-        && p.pid != std::process::id()
-        && !is_system_exe(&name)
-        && !matches!(
-            name.as_str(),
-            "nullora.exe" | "nullora-svc.exe" | "nullorasetup.exe" | "nlr.exe"
-        )
+fn can_belong(p: &Proc) -> bool {
+    p.pid > 4 && p.pid != std::process::id() && !is_bubble_reserved_exe(&p.name)
 }
 
-struct CloseTarget {
-    pid: u32,
-    start: u64,
-    configured_path: Option<String>,
+pub(crate) struct BubbleMember<'a> {
+    pub process: &'a Proc,
+    pub info: ProcessInfo,
+    pub configured: bool,
 }
 
-fn selected(
-    running: &[Proc],
+pub(crate) fn selected<'a>(
+    running: &'a [Proc],
     wanted: &Targets,
-    windows: &str,
+    policy: &Policy,
     sampled_from: u64,
     inspect: impl Fn(u32) -> io::Result<Option<ProcessInfo>>,
-) -> io::Result<Vec<CloseTarget>> {
+) -> io::Result<Vec<BubbleMember<'a>>> {
     let mut children: HashMap<u32, Vec<&Proc>> = HashMap::new();
     let mut seen = HashSet::new();
     let mut selected = Vec::new();
-    for p in running.iter().filter(|p| can_close(p)) {
+    for p in running.iter().filter(|p| can_belong(p)) {
         if p.pid != p.ppid {
             children.entry(p.ppid).or_default().push(p);
         }
@@ -80,12 +73,13 @@ fn selected(
                 if info.start <= sampled_from
                     && file_name(&info.path).to_lowercase() == name
                     && wanted.contains(&name, &info.path)
+                    && !policy.bubble_path_reserved(&info.path)
                 {
                     seen.insert(p.pid);
-                    selected.push(CloseTarget {
-                        pid: p.pid,
-                        start: info.start,
-                        configured_path: Some(info.path),
+                    selected.push(BubbleMember {
+                        process: p,
+                        info,
+                        configured: true,
                     });
                 }
             }
@@ -93,7 +87,7 @@ fn selected(
     }
     let mut index = 0;
     while let Some(target) = selected.get(index) {
-        let (parent, parent_start) = (target.pid, target.start);
+        let (parent, parent_start) = (target.process.pid, target.info.start);
         index += 1;
         for child in children.get(&parent).into_iter().flatten() {
             if seen.contains(&child.pid) {
@@ -103,15 +97,15 @@ fn selected(
                 if info.start < parent_start
                     || info.start > sampled_from
                     || file_name(&info.path).to_lowercase() != child.name.to_lowercase()
-                    || normal_path(&info.path).starts_with(windows)
+                    || policy.bubble_path_reserved(&info.path)
                 {
                     continue;
                 }
                 seen.insert(child.pid);
-                selected.push(CloseTarget {
-                    pid: child.pid,
-                    start: info.start,
-                    configured_path: None,
+                selected.push(BubbleMember {
+                    process: child,
+                    info,
+                    configured: false,
                 });
             }
         }
@@ -130,6 +124,10 @@ pub struct ClosedApps {
 fn windows_folder() -> String {
     let path = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
     format!("{}\\", normal_path(&path).trim_end_matches('\\'))
+}
+
+fn closable(member: &BubbleMember<'_>, windows: &str) -> bool {
+    member.configured || !normal_path(&member.info.path).starts_with(windows)
 }
 
 pub fn stop_enabled_bubble_apps(policy: &Policy) -> io::Result<(usize, usize)> {
@@ -152,14 +150,20 @@ pub(crate) fn stop_enabled_apps_with_report(policy: &Policy) -> io::Result<Outag
     }
     let sampled_from = procs::current_file_time();
     let running = procs::processes()?;
-    let targets = selected(&running, &wanted, &windows_folder(), sampled_from, |pid| {
+    let targets = selected(&running, &wanted, policy, sampled_from, |pid| {
         Ok(procs::process_info(pid).ok().flatten())
     })?;
-    for target in targets {
-        match procs::terminate_instance(target.pid, target.start) {
+    let windows = windows_folder();
+    for target in targets
+        .into_iter()
+        .filter(|member| closable(member, &windows))
+    {
+        match procs::terminate_instance(target.process.pid, target.info.start) {
             Ok(true) => {
                 report.closed += 1;
-                report.apps.extend(target.configured_path);
+                if target.configured {
+                    report.apps.push(target.info.path);
+                }
             }
             Ok(false) => {}
             Err(_) => report.failed += 1,
@@ -179,13 +183,11 @@ pub fn close_bubble_apps(policy: &Policy) -> io::Result<ClosedApps> {
     loop {
         let sampled_from = procs::current_file_time();
         let running = procs::processes()?;
-        let targets = selected(
-            &running,
-            &wanted,
-            &windows,
-            sampled_from,
-            procs::process_info,
-        )?;
+        let targets: Vec<_> =
+            selected(&running, &wanted, policy, sampled_from, procs::process_info)?
+                .into_iter()
+                .filter(|member| closable(member, &windows))
+                .collect();
         if targets.is_empty() {
             return Ok(closed);
         }
@@ -197,11 +199,12 @@ pub fn close_bubble_apps(policy: &Policy) -> io::Result<ClosedApps> {
                     "bubble apps are still running",
                 ));
             }
-            if procs::terminate_and_wait(target.pid, target.start, timeout)? {
+            if procs::terminate_and_wait(target.process.pid, target.info.start, timeout)? {
                 closed.count += 1;
-                if let Some(process) = running.iter().find(|process| process.pid == target.pid) {
-                    *closed.names.entry(process.name.to_lowercase()).or_default() += 1;
-                }
+                *closed
+                    .names
+                    .entry(target.process.name.to_lowercase())
+                    .or_default() += 1;
             }
         }
     }
@@ -273,6 +276,15 @@ mod tests {
             ),
             (100007, 100003, "worker.exe", r"C:\Apps\worker.exe", 16),
             (100008, 100001, "nullora.exe", r"C:\Nullora\Nullora.exe", 15),
+            (100009, 100001, "Happ.exe", r"C:\VPN\Happ.exe", 15),
+            (100010, 100009, "xray.exe", r"C:\VPN\xray.exe", 16),
+            (
+                100011,
+                100009,
+                "network-helper.exe",
+                r"C:\VPN\network-helper.exe",
+                17,
+            ),
         ];
         let running: Vec<_> = samples
             .iter()
@@ -285,7 +297,7 @@ mod tests {
         let found = selected(
             &running,
             &Targets::from_policy(&policy),
-            "c:\\windows\\",
+            &policy,
             20,
             |pid| {
                 Ok(samples
@@ -297,12 +309,18 @@ mod tests {
                     }))
             },
         )
-        .unwrap();
+        .unwrap()
+        .into_iter()
+        .filter(|member| closable(member, "c:\\windows\\"))
+        .collect::<Vec<_>>();
         assert_eq!(
-            found.iter().map(|p| (p.pid, p.start)).collect::<Vec<_>>(),
+            found
+                .iter()
+                .map(|p| (p.process.pid, p.info.start))
+                .collect::<Vec<_>>(),
             [(100001, 10), (100005, 13), (100003, 12), (100007, 16)]
         );
-        assert!(found[..2].iter().all(|p| p.configured_path.is_some()));
-        assert!(found[2..].iter().all(|p| p.configured_path.is_none()));
+        assert!(found[..2].iter().all(|p| p.configured));
+        assert!(found[2..].iter().all(|p| !p.configured));
     }
 }

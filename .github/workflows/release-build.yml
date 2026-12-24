@@ -1,0 +1,60 @@
+name: Prepare release files
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  package:
+    if: github.repository == 'frozumi/Nullora' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      NULLORA_RELEASE_REPO: frozumi/Nullora
+      RUSTUP_TOOLCHAIN: '1.100.1'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Confirm the tag and completed CI
+        id: tag
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Select-String -LiteralPath Cargo.toml -Pattern '^version = "([0-9]+\.[0-9]+\.[0-9]+)"$').Matches.Groups[1].Value
+          if (!$version -or $env:GITHUB_REF_NAME -cne "v$version") { throw 'The tag does not match Cargo.toml.' }
+          $runs = gh run list --workflow ci.yml --commit $env:GITHUB_SHA --limit 20 --json event,conclusion
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify the required CI run.' }
+          if (!(($runs | ConvertFrom-Json) | Where-Object { $_.event -eq 'push' -and $_.conclusion -eq 'success' })) {
+              throw 'The tagged commit needs a successful push CI run.'
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Package locally and verify all files
+        shell: pwsh
+        run: |
+          ./packaging/build-release.ps1 -OutputDirectory ./release-output
+          $metadata = Get-Content -Raw -LiteralPath ./release-output/BUILD-INFO.json | ConvertFrom-Json
+          if ($metadata.sourceModified -or $metadata.gitTag -cne $env:GITHUB_REF_NAME -or $metadata.gitCommit -cne $env:GITHUB_SHA) {
+              throw 'Build metadata does not match the clean tagged commit.'
+          }
+          python ./packaging/release-assets.py verify ./release-output $metadata.version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nullora-release-files
+          path: |
+            release-output/Nullora-${{ steps.tag.outputs.version }}-Setup-x64.exe
+            release-output/Nullora-${{ steps.tag.outputs.version }}-windows-x64.zip
+            release-output/Nullora-${{ steps.tag.outputs.version }}-source.zip
+            release-output/Nullora-${{ steps.tag.outputs.version }}-LICENSES.zip
+            release-output/Nullora-${{ steps.tag.outputs.version }}-SBOM.cdx.json
+            release-output/BUILD-INFO.json
+            release-output/RELEASE-MANIFEST.json
+            release-output/SHA256SUMS.txt
+            release-output/TEST_RESULTS.md
+          if-no-files-found: error

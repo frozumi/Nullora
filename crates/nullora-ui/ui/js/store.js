@@ -1,3 +1,5 @@
+import { historyText } from './report-text.js';
+import { holdDuration } from './hold.js';
 import { svc } from './api.js';
 import { t } from './i18n.js';
 import { copyText, dialog, toast } from './ui.js';
@@ -161,6 +163,7 @@ export async function loadPolicy() {
 
 function explain(error) {
   const text = String(error?.message ?? error);
+  if (text.startsWith('invalid policy: policy would use ') && text.includes(' bytes on disk; limit is ')) return t('err.policyTooLarge');
   if (text.startsWith('busy:')) return t('err.busy');
   if (text.startsWith('notNow:')) return t('err.notNow');
   if (text.includes('access denied:')) return t('security.accessText');
@@ -168,7 +171,9 @@ function explain(error) {
   if (text.includes('not running')) return t('err.offline');
   if (text.includes('wholePc.peers')) return t('set.scopeBadPeer');
   if (text === 'bubble:close-confirmation-required') return t('set.action.confirmRetry');
+  if (text === 'bubble:connection-app') return t('bubbles.connectionApp');
   if (text === 'bubble:action-save-failed') return t('set.action.saveError');
+  if (text === 'rules:unconfirmed') return t('err.rulesUnconfirmed');
   if (text === 'emergency:rules') return t('home.recovery.failed');
   return text;
 }
@@ -196,13 +201,8 @@ export async function clearHistory() {
 }
 
 export async function copyHistory(entries, button) {
-  const redact = (text) => text
-    .replace(/https?:\/\/[^\s]+/gi, '[URL]')
-    .replace(/\b[a-z]:[\\/][^\r\n"<>|]+/gi, '[PATH]')
-    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '[IP]')
-    .replace(/(?<![\da-f:])(?:[\da-f]{0,4}:){2,}[\da-f]{0,4}(?![\da-f:])/gi, '[IP]');
   try {
-    const text = entries.map((event) => `${new Date(event.t).toISOString()}  ${redact(event.text)}`).join('\n');
+    const text = historyText(entries) || t('report.empty');
     await copyText(text, button);
     toast(t('set.copied'), 'ok');
   } catch {
@@ -218,7 +218,7 @@ export async function savePolicy(next, { quiet = false, confirmed = false } = {}
       lead: t('set.action.confirmLead'),
       actions: [
         { label: t('home.recovery.cancel'), value: false },
-        { label: t('set.action.confirmHold'), value: true, kind: 'solid', hold: store.policy?.holdMs || 1000 },
+        { label: t('set.action.confirmHold'), value: true, kind: 'solid', hold: holdDuration(store.policy?.holdMs) },
       ],
     });
     if (!accepted) return false;

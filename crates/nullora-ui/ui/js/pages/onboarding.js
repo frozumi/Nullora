@@ -74,13 +74,13 @@ export function startOnboarding({ rerun = false } = {}) {
     chooser = picker = null;
   };
   const close = () => {
-    unlock();
-    cleanupStep();
-    stage.destroy();
-    root.classList.add('leaving');
-    setTimeout(() => root.remove(), fx.tier() ? 260 : 0);
+    if (open !== root) return;
     open = null;
     document.removeEventListener('keydown', onKey, true);
+    unlock({ closing: true });
+    cleanupStep();
+    stage.destroy();
+    setTimeout(() => root.remove(), fx.tier() ? 260 : 0);
   };
   const skip = async () => {
     const ok = await dialog({
@@ -94,7 +94,7 @@ export function startOnboarding({ rerun = false } = {}) {
   };
   skipButton.addEventListener('click', skip);
   const onKey = (e) => {
-    if (document.querySelector('.backdrop')) return;
+    if (document.querySelector('.backdrop:not([inert])')) return;
     if (e.key === 'Escape') {
       e.stopPropagation();
       skip();

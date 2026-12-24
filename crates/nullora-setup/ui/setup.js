@@ -27,9 +27,9 @@ const text = {
     stepReview: 'Подтверждение',
     stepWorking: 'Выполнение',
     stepDone: 'Готово',
-    licenseTitle: 'Лицензия и согласие',
-    licenseText: 'Код Nullora выпускается по GNU GPL версии 3 или более поздней (GPL-3.0-or-later). Здесь можно прочитать лицензию и узнать, как приложение обращается с данными.',
-    agreement: 'Я ознакомился с лицензией GNU GPL и подтверждаю, что хочу продолжить.',
+    licenseTitle: 'Лицензия и предупреждение',
+    licenseText: 'Код Nullora доступен по GNU GPL версии 3 или более поздней (GPL-3.0-or-later). Сетевые ограничения могут прервать связь при обрыве VPN. Сохраните работу перед продолжением.',
+    agreement: 'Я прочитал предупреждение и хочу продолжить.',
     installOptions: 'Параметры установки',
     updateOptions: 'Параметры обновления',
     uninstallOptions: 'Параметры удаления',
@@ -97,9 +97,13 @@ const text = {
     service: 'Не удалось изменить состояние службы Nullora.',
     register: 'Не удалось обновить список установленных приложений Windows.',
     links: 'Не удалось обновить ярлыки Nullora.',
+    installedRegister: 'Файлы установлены, служба запущена. Не удалось завершить регистрацию в списке приложений Windows. Повторите установку этим же установщиком. Удалять файлы вручную не нужно.',
+    installedLinks: 'Файлы установлены, служба запущена. Не все ярлыки готовы. Повторите установку этим же установщиком или откройте Nullora.exe из папки приложения.',
+    retry: 'Повторить установку',
     rules: 'Не удалось снять правила Nullora. Повторите удаление.',
     internal: 'Windows прервала операцию. Попробуйте ещё раз.',
     openError: 'Не удалось открыть Nullora. Попробуйте запустить её из меню «Пуск».',
+    closeError: 'Не удалось закрыть установщик. Попробуйте снова.',
   },
   en: {
     lang: 'Language',
@@ -124,9 +128,9 @@ const text = {
     stepReview: 'Confirmation',
     stepWorking: 'Working',
     stepDone: 'Done',
-    licenseTitle: 'License and consent',
-    licenseText: 'Nullora code is available under GNU GPL version 3 or later (GPL-3.0-or-later). You can read the license and see how the app handles data here.',
-    agreement: 'I have reviewed the GNU GPL license and confirm that I want to continue.',
+    licenseTitle: 'License and network warning',
+    licenseText: 'Nullora code is available under GNU GPL version 3 or later (GPL-3.0-or-later). Network restrictions can interrupt connectivity if the VPN disconnects. Save your work before continuing.',
+    agreement: 'I have read the warning and want to continue.',
     installOptions: 'Installation options',
     updateOptions: 'Update options',
     uninstallOptions: 'Removal options',
@@ -194,9 +198,13 @@ const text = {
     service: 'Could not change the Nullora service state.',
     register: 'Could not update the Windows installed apps list.',
     links: 'Could not update the Nullora shortcuts.',
+    installedRegister: 'The files were installed and the service started. Windows app registration did not finish. Retry with this installer; there is no need to delete any files.',
+    installedLinks: 'The files were installed and the service started. Some shortcuts could not be updated. Retry with this installer or open Nullora.exe from the application folder.',
+    retry: 'Retry installation',
     rules: 'Could not remove the Nullora rules. Try uninstalling again.',
     internal: 'Windows interrupted the operation. Please try again.',
     openError: 'Could not open Nullora. Try launching it from the Start menu.',
+    closeError: 'Could not close the setup window. Please try again.',
   },
 };
 
@@ -234,6 +242,9 @@ let screen = 'Welcome';
 let reason = '';
 let started = false;
 let startupSaved = true;
+let languageChanged = false;
+let leaving = false;
+let opened = false;
 
 const isRemoving = () => info?.mode === 'uninstall';
 const steps = () => isRemoving()
@@ -269,7 +280,7 @@ function render() {
   document.documentElement.lang = language.value;
   content.dataset.step = screen.toLowerCase();
   language.setAttribute('aria-label', words.lang);
-  language.disabled = working;
+  language.disabled = working || leaving;
   themeChoice.setAttribute('aria-label', words.theme);
   for (const option of themeChoice.options) option.textContent = words[`${option.value}Theme`];
   for (const option of motionChoice.options) {
@@ -325,12 +336,14 @@ function render() {
   error.textContent = words[reason] ?? '';
   error.hidden = !reason;
   cancel.textContent = words[done ? 'close' : 'cancel'];
-  cancel.disabled = working;
+  cancel.disabled = working || leaving;
   back.textContent = words.back;
+  back.disabled = leaving;
   back.hidden = index === 0 || working || done;
-  action.textContent = words[review ? operation : done ? 'open' : 'next'];
-  action.disabled = !info?.package_valid || (license && !accepted.checked) || working;
-  action.hidden = working || (done && (removing || !info.webview2));
+  const partialInstall = review && (reason === 'installedRegister' || reason === 'installedLinks');
+  action.textContent = words[partialInstall ? 'retry' : review ? operation : done ? 'open' : 'next'];
+  action.disabled = !info?.package_valid || (license && !accepted.checked) || working || leaving || opened;
+  action.hidden = working || (done && (removing || !info.webview2 || opened));
   documentButtons.forEach((button) => { button.textContent = words[button.dataset.document]; });
   byId('legal-links').hidden = removing || (screen !== 'Welcome' && !license);
 
@@ -368,8 +381,23 @@ function show(step) {
   }
 }
 
-async function close() {
-  await tauri.invoke('close_setup');
+async function finish(openApp = false) {
+  if (leaving || screen === 'Working' || (openApp && opened)) return;
+  leaving = true;
+  reason = '';
+  render();
+  try {
+    if (openApp) {
+      await tauri.invoke('open_installed');
+      opened = true;
+    }
+    await tauri.invoke('close_setup');
+  } catch {
+    // A close failure must not invite a second launch of an app that is already open.
+    reason = openApp && !opened ? 'openError' : 'closeError';
+    leaving = false;
+    render();
+  }
 }
 
 async function showDocument(key) {
@@ -400,14 +428,18 @@ async function showDocument(key) {
 for (const button of documentButtons) {
   button.addEventListener('click', () => showDocument(button.dataset.document));
 }
-cancel.addEventListener('click', close);
-accepted.addEventListener('change', () => { action.disabled = !info?.package_valid || !accepted.checked; });
+cancel.addEventListener('click', () => finish());
+accepted.addEventListener('change', render);
 back.addEventListener('click', () => {
+  if (back.hidden || leaving) return;
   reason = '';
   const plan = steps();
   show(plan[plan.indexOf(screen) - 1]);
 });
-language.addEventListener('change', render);
+language.addEventListener('change', () => {
+  languageChanged = true;
+  render();
+});
 themeChoice.addEventListener('change', theme);
 motionChoice.addEventListener('change', () => {
   motion();
@@ -419,15 +451,9 @@ reducedMotion.addEventListener('change', () => {
 });
 systemTheme.addEventListener('change', theme);
 action.addEventListener('click', async () => {
-  if (action.disabled || screen === 'Working') return;
+  if (action.disabled || leaving || screen === 'Working') return;
   if (screen === 'Done') {
-    try {
-      await tauri.invoke('open_installed');
-      await close();
-    } catch {
-      reason = 'openError';
-      render();
-    }
+    if (!action.hidden) await finish(true);
     return;
   }
   reason = '';
@@ -471,7 +497,7 @@ motion();
 render();
 try {
   info = await tauri.invoke('setup_info');
-  language.value = info.russian ? 'ru' : 'en';
+  if (!languageChanged) language.value = info.russian ? 'ru' : 'en';
   choice.checked = info.mode === 'install' ? info.desktop_link : info.purge === true;
   startup.checked = info.mode === 'install' && info.startup === true;
   if (!info.package_valid) reason = 'package';

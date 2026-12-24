@@ -12,6 +12,29 @@ const GROUPS = [
   ['protection', ['scope', 'rules', 'integrity', 'bubbles', 'coverage', 'vpnServers', 'state']],
 ];
 let lastResult = null;
+let lastContext = null;
+let lastResultAt = 0;
+let lastInvalidated = false;
+
+// Reuse a result only while the protection evidence it described is still current.
+function evidenceContext() {
+  const s = store.status;
+  return JSON.stringify([
+    store.offline, store.forbidden, store.pipe, s?.version, s?.state, s?.mode, s?.dryRun,
+    s?.tunnel?.alias, s?.tunnel?.luid, s?.lastCheck?.ok, s?.lastCheck?.viaTunnel,
+    s?.rules?.set, s?.rules?.filters, s?.rules?.verified, s?.rules?.coveredApps,
+    s?.canary?.leaked, Boolean(s?.lastFailure), s?.bubbleServers,
+    store.policy?.mode, store.policy?.bubbles, store.policyPending,
+  ]);
+}
+
+function invalidateCached() {
+  if (!lastResult || lastContext === evidenceContext()) return false;
+  lastResult = null;
+  lastContext = null;
+  lastInvalidated = true;
+  return true;
+}
 
 function recoveryStep(status, offline, forbidden, afterRelease) {
   if (forbidden) return ['access', 'check.action.access', 'safety'];
@@ -104,6 +127,8 @@ export function mount(root, params = {}) {
   const nextText = guidance.querySelector('p');
   const nextButton = guidance.querySelector('button');
   let next;
+  let running = false;
+  invalidateCached();
   let hasResult = Boolean(lastResult);
   const updateGuidance = () => {
     next = hasResult && recoveryStep(store.status, store.offline, store.forbidden, params.afterRelease);
@@ -114,15 +139,32 @@ export function mount(root, params = {}) {
   };
   nextButton.addEventListener('click', () => { if (next) go(next[2], next[3]); });
   updateGuidance();
-  const off = on((what) => { if (what === 'status') updateGuidance(); });
+  const idle = (stale = false) => {
+    hasResult = false;
+    list.hidden = true;
+    list.replaceChildren();
+    title.textContent = t('check.idle');
+    lead.textContent = t(stale ? 'check.stale' : 'check.full.ready');
+    orb.set({ id: 'setup' });
+    button.innerHTML = icon('check') + '<span>' + esc(t('check.full.run')) + '</span>';
+    updateGuidance();
+  };
 
-  const show = (items, local = false) => {
+  const off = on((what) => {
+    if (what !== 'status' && what !== 'policy') return;
+    if (invalidateCached() && !running) idle(true);
+    else updateGuidance();
+  });
+
+  const show = (items, local = false, checkedAt = Date.now()) => {
     const groups = GROUPS.map(([key, ids]) => ({ key, items: ids.map((id) => items.find((item) => item.id === id)).filter(Boolean) }));
     const kinds = groups.flatMap((group) => group.items.map((item) => describe(item).kind));
     const bad = kinds.filter((k) => k === 'bad').length;
     const warn = kinds.filter((k) => k === 'warn').length;
     title.textContent = t(local ? 'check.localTitle' : bad ? 'check.problems' : warn ? 'check.notes' : 'check.allGood');
-    lead.textContent = local ? t('check.localLead') : t('check.full.result', { count: kinds.length, needs: bad + warn });
+    const resultText = local ? t('check.localLead') : t('check.full.result', { count: kinds.length, needs: bad + warn });
+    const when = new Date(checkedAt).toLocaleString(store.prefs.lang === 'ru' ? 'ru-RU' : 'en-US', { dateStyle: 'short', timeStyle: 'short' });
+    lead.textContent = resultText + ' · ' + t('check.testTime', { when });
     orb.set({ id: local ? 'partial' : bad ? 'error' : warn ? 'partial' : 'active' });
     list.hidden = false;
     list.replaceChildren(...groups.filter((group) => group.items.length).map(({ key, items }) => {
@@ -136,6 +178,10 @@ export function mount(root, params = {}) {
   };
 
   const runAll = async () => {
+    if (running) return;
+    running = true;
+    const startingContext = evidenceContext();
+    hasResult = false;
     button.disabled = true;
     guidance.hidden = true;
     title.textContent = t('check.running');
@@ -150,19 +196,30 @@ export function mount(root, params = {}) {
       scanSystem().catch(() => null),
     ]);
     if (!title.isConnected) return;
-    if (Array.isArray(diagnosis.items)) {
+    running = false;
+    if (Array.isArray(diagnosis.items) && startingContext !== evidenceContext()) {
+      lastResult = null;
+      lastContext = null;
+      lastInvalidated = true;
+      idle(true);
+    } else if (Array.isArray(diagnosis.items)) {
       const local = tunnelItem(system);
       lastResult = [...systemItems(system), ...diagnosis.items,
         ...(local?.ok === null ? [local] : [])];
-      show(lastResult);
+      lastContext = evidenceContext();
+      lastResultAt = Date.now();
+      lastInvalidated = false;
+      show(lastResult, false, lastResultAt);
     } else if (diagnosis.error === 'busy:checks') {
-      if (lastResult) show(lastResult);
+      if (lastResult) show(lastResult, false, lastResultAt);
       else list.hidden = true;
       title.textContent = t('check.full.busy');
       lead.textContent = t('check.full.retry');
       orb.set({ id: 'checking' });
     } else {
       lastResult = null;
+      lastContext = null;
+      lastInvalidated = false;
       const tunnel = tunnelItem(system);
       const denied = diagnosis.error === 'access denied: Windows account';
       show([...systemItems(system), { id: 'service', ok: false, denied }, ...(tunnel ? [tunnel] : [])], true);
@@ -173,12 +230,8 @@ export function mount(root, params = {}) {
 
   button.addEventListener('click', runAll);
   if (params.autorun) runAll();
-  else if (lastResult) show(lastResult);
-  else {
-    title.textContent = t('check.idle');
-    lead.textContent = t('check.full.ready');
-    orb.set({ id: 'setup' });
-  }
+  else if (lastResult) show(lastResult, false, lastResultAt);
+  else idle(lastInvalidated);
   return () => {
     off();
     orb.destroy();

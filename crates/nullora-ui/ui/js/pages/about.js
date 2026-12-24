@@ -1,10 +1,13 @@
-import { buildInfo, checkForUpdates, exitApp, openUpdateRelease } from '../api.js';
-import { t } from '../i18n.js';
+import { buildInfo, checkForUpdates, exitApp, openUpdateRelease, previewUpdateVersion } from '../api.js';
+import { getLang, t } from '../i18n.js';
 import { icon } from '../icons.js';
 import { openDoc } from '../legal.js';
 import { go, legalFooter } from '../main.js';
 import { Stage } from '../stage.js';
 import { copyIcon, copyText, esc, toast } from '../ui.js';
+import { createUpdateCenter } from '../update-center.js';
+
+const updates = createUpdateCenter({ check: checkForUpdates, open: openUpdateRelease });
 
 const TEAM = [
   { id: 'veyl', name: 'Veyl Github', skills: ['Rust', 'UI/UX', 'Motion Design'] },
@@ -24,8 +27,8 @@ function memberCard({ id, name, skills }) {
   </article>`;
 }
 
-async function showBuild(section) {
-  const build = await buildInfo().catch(() => null);
+async function showBuild(section, buildPromise) {
+  const build = await buildPromise;
   if (!section.isConnected) return;
   const status = section.querySelector('.about-build-status');
   if (!build) {
@@ -62,36 +65,98 @@ async function showBuild(section) {
   });
 }
 
-function showUpdates(section) {
-  const check = section.querySelector('[data-about="check-updates"]');
-  const open = section.querySelector('[data-about="open-release"]');
-  const result = section.querySelector('[role=status]');
-  let release;
-  check.addEventListener('click', async () => {
-    release = null;
-    check.disabled = true;
-    open.hidden = true;
-    result.textContent = t('about.updates.checking');
-    try {
-      const { status, tag } = await checkForUpdates();
-      const known = ['unconfigured', 'unpublished', 'current', 'available'].includes(status);
-      result.textContent = t(`about.updates.${known ? status : 'error'}`, { version: tag });
-      if (status === 'available' && tag) {
-        release = tag;
-        open.hidden = false;
-      }
-    } catch (error) {
-      result.textContent = t(String(error) === 'unavailable' ? 'about.updates.unavailable' : 'about.updates.error');
-    } finally {
-      check.disabled = false;
-    }
-  });
-  open.addEventListener('click', () => {
-    if (release) openUpdateRelease(release).catch(() => toast(t('about.updates.error'), 'warn'));
-  });
+function updateMarkup() {
+  const x = key => esc(t(`about.updates.${key}`));
+  return `<section class="group about-summary about-updates update-center" data-update-state="idle" aria-labelledby="about-update-heading">
+    <div class="update-head"><div><h2 id="about-update-heading" tabindex="-1">${x('title')}</h2>
+      <p class="update-source">${x('source')}</p></div><span class="update-badge" aria-hidden="true">${x('badges.idle')}</span></div>
+    <dl class="update-versions">
+      <div class="update-version"><dt>${x('installed')}</dt><dd class="update-version-value" data-update-installed>${x('unknown')}</dd></div>
+      <div class="update-version"><dt>${x('latest')}</dt><dd class="update-version-value" data-update-latest>${x('unknown')}</dd></div>
+    </dl>
+    <p class="update-status" role="status" aria-live="polite" aria-atomic="true">${x('lead')}</p>
+    <p class="update-checked">${x('never')}</p>
+    <div class="update-safety" id="update-safety"><p class="update-manual">${x('manual')}</p><p class="update-verification">${x('verification')}</p></div>
+    <div class="actions update-actions">
+      <button class="btn" type="button" data-about="check-updates">${x('action')}</button>
+      <button class="btn solid" type="button" data-about="open-release" aria-describedby="update-safety" hidden>${x('open')}</button>
+    </div>
+    <p class="update-open-error" role="status" hidden></p>
+    <details class="update-notes" hidden><summary>${x('notesTitle')}</summary>
+      <p class="update-release-name" hidden></p><p class="update-published" hidden></p>
+      <div class="update-notes-copy"></div><p class="update-notes-limit" hidden>${x('notesTruncated')}</p>
+    </details>
+  </section>`;
 }
 
-export function mount(root) {
+function formatUpdateTime(value) {
+  return new Date(value).toLocaleString(getLang() === 'ru' ? 'ru-RU' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+function showUpdates(section, buildPromise) {
+  const check = section.querySelector('[data-about="check-updates"]');
+  const open = section.querySelector('[data-about="open-release"]');
+  const result = section.querySelector('.update-status');
+  const badge = section.querySelector('.update-badge');
+  const checked = section.querySelector('.update-checked');
+  const details = section.querySelector('.update-notes');
+  const notes = section.querySelector('.update-notes-copy');
+  const releaseName = section.querySelector('.update-release-name');
+  const published = section.querySelector('.update-published');
+  const limited = section.querySelector('.update-notes-limit');
+  const openError = section.querySelector('.update-open-error');
+  let shownTag = null;
+  let shownRelease = null;
+
+  const off = updates.subscribe(state => {
+    section.dataset.updateState = state.status;
+    section.querySelector('[data-update-installed]').textContent = state.installed || t('about.updates.unknown');
+    section.querySelector('[data-update-latest]').textContent = state.latest || t('about.updates.unknown');
+    badge.textContent = t(`about.updates.badges.${state.status}`);
+    result.textContent = t(`about.updates.${state.status === 'idle' ? 'lead' : state.status}`, { version: state.latest || '' });
+    checked.textContent = state.checkedAt ? t('about.updates.lastChecked', { when: formatUpdateTime(state.checkedAt) }) : t('about.updates.never');
+    check.disabled = state.status === 'checking' || state.opening;
+    check.setAttribute('aria-busy', String(state.status === 'checking'));
+    open.hidden = !state.release;
+    open.disabled = state.opening;
+    open.setAttribute('aria-busy', String(state.opening));
+    openError.hidden = !state.openError;
+    openError.textContent = state.openError ? t('about.updates.openError') : '';
+    details.hidden = !state.release;
+    if (shownTag !== state.release?.tag) {
+      shownTag = state.release?.tag || null;
+      details.open = Boolean(state.release && state.status === 'available');
+    }
+    if (shownRelease === state.release) return;
+    shownRelease = state.release;
+    releaseName.hidden = !state.release?.name;
+    releaseName.textContent = state.release?.name || '';
+    published.hidden = !state.release?.publishedAt;
+    published.textContent = state.release?.publishedAt
+      ? t('about.updates.published', { when: formatUpdateTime(state.release.publishedAt) }) : '';
+    // Treat release content as remote, untrusted text; never interpret HTML or links.
+    notes.textContent = state.release ? (state.release.notes || t('about.updates.notesEmpty')) : '';
+    limited.hidden = !state.release?.notesTruncated;
+  });
+
+  buildPromise.then(async build => {
+    const version = build?.version || await previewUpdateVersion().catch(() => null);
+    updates.setInstalled(version);
+  });
+
+  const withFocus = (button, run) => async () => {
+    const focused = document.activeElement === button;
+    await run();
+    if (focused && button.isConnected && !button.hidden && !button.disabled && document.activeElement === document.body) {
+      button.focus({ preventScroll: true });
+    }
+  };
+  check.addEventListener('click', withFocus(check, () => updates.checkNow()));
+  open.addEventListener('click', withFocus(open, () => updates.openRelease()));
+  return off;
+}
+
+export function mount(root, params = {}) {
   root.innerHTML = `<div class="page-inner about-page enter">
     <header class="about-summary about-hero" style="--i:0">
       <div class="about-mark" aria-hidden="true"></div>
@@ -101,20 +166,13 @@ export function mount(root) {
         <p>${esc(t('team.intro'))}</p>
       </div>
     </header>
+    ${updateMarkup()}
     <section class="group" aria-labelledby="team-heading" style="--i:1">
       <div class="about-section-head">
         <h2 id="team-heading">${esc(t('team.heading'))}</h2>
         <button class="btn quiet" type="button" data-about="authors">${esc(t('team.readMore'))}</button>
       </div>
       <div class="team-grid">${TEAM.map(memberCard).join('')}</div>
-    </section>
-    <section class="group about-summary about-updates" aria-labelledby="about-update-heading">
-      <h2 id="about-update-heading">${esc(t('about.updates.title'))}</h2>
-      <p role="status">${esc(t('about.updates.lead'))}</p>
-      <div class="actions">
-        <button class="btn" type="button" data-about="check-updates">${esc(t('about.updates.action'))}</button>
-        <button class="btn solid" type="button" data-about="open-release" hidden>${esc(t('about.updates.open'))}</button>
-      </div>
     </section>
     <section class="group about-summary about-build" aria-labelledby="about-build-heading">
       <h2 id="about-build-heading">${esc(t('security.integrity'))}</h2>
@@ -140,7 +198,14 @@ export function mount(root) {
   root.querySelector('[data-about="authors"]').addEventListener('click', () => openDoc('AUTHORS.md'));
   root.querySelector('[data-about="safety"]').addEventListener('click', () => go('safety'));
   root.querySelector('[data-about="exit"]').addEventListener('click', exitApp);
-  showBuild(root.querySelector('.about-build'));
-  showUpdates(root.querySelector('.about-updates'));
-  return () => mark.destroy();
+  const buildPromise = buildInfo().catch(() => null);
+  showBuild(root.querySelector('.about-build'), buildPromise);
+  const closeUpdates = showUpdates(root.querySelector('.about-updates'), buildPromise);
+  if (params.updates) requestAnimationFrame(() => {
+    const heading = root.querySelector('#about-update-heading');
+    if (!heading?.isConnected) return;
+    heading.scrollIntoView({ block: 'start' });
+    heading.focus({ preventScroll: true });
+  });
+  return () => { closeUpdates(); mark.destroy(); };
 }

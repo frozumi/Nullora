@@ -5,6 +5,8 @@ import { icon } from '../icons.js';
 import { copyHistory, customColor, loadPolicy, on, resetPrefs, savePolicy, setPref, setPrefs, store } from '../store.js';
 import { dialog, el, esc, switchEl, toast } from '../ui.js';
 import { applyColors, applyPrefs, changeWindowSize, go, legalFooter, SIZES } from '../main.js';
+import { openReport } from './report.js';
+import { parseProbeTargets } from '../probe-targets.js';
 import { fxPicker } from './fxpicker.js';
 import { startOnboarding } from './onboarding.js';
 import { configureWholePc } from './wholepc.js';
@@ -217,19 +219,6 @@ function control(kind, spec) {
 }
 
 const copy = (text) => navigator.clipboard.writeText(text).then(() => toast(t('set.copied'), 'ok'));
-async function report() {
-  const status = store.offline ? null : store.status;
-  return JSON.stringify({
-    version: status?.version ?? null,
-    testMode: status?.dryRun ?? null,
-    protection: status?.state ?? null,
-    tunnelDetected: Boolean(status?.tunnel),
-    checksEnabled: status?.checksEnabled ?? null,
-    rulesApplied: Boolean(status?.rules?.filters),
-    checkPassed: status?.lastCheck?.ok ?? null,
-  }, null, 2);
-}
-
 const SEARCH_DEBOUNCE_MS = 140;
 
 function colorControl(key, label, baseColor) {
@@ -439,6 +428,7 @@ export function mount(root, { section } = {}) {
       row(t('set.level'), t('set.levelDesc'), control('seg', { options: [['basic', t('set.level.basic')], ['plus', t('set.level.plus')], ['dev', t('set.level.dev')]], value: p.level, on: (v) => { setPref('level', v); applyPrefs(); } }), { keys: 'advanced расширенные' }),
       row(t('set.closeTray'), t('set.closeTrayDesc'), control('toggle', { value: p.closeToTray !== false, label: t('set.closeTray'), on: (v) => setPref('closeToTray', v) }), { keys: 'tray трей закрыть' }),
       row(t('set.startup'), t('set.startupDesc'), startup, { keys: 'autostart startup автозапуск' }),
+      row(t('about.updates.title'), t('about.updates.lead'), control('btn', { label: t('about.updates.go'), on: () => go('about', { updates: true }) }), { keys: 'update release version' }),
       row(t('set.wizard'), t('set.wizardDesc'), control('btn', { label: t('act.wizard'), icon: 'spark', on: () => startOnboarding({ rerun: true }) }), { keys: 'wizard мастер первоначальная' }),
     ];
     out.appearance = [
@@ -484,9 +474,22 @@ export function mount(root, { section } = {}) {
           row(t('set.targets'), t('set.targetsDesc'), (() => {
             const box = el('<div class="targets"></div>');
             const area = el('<textarea class="field" rows="3" spellcheck="false"></textarea>');
+            area.setAttribute('aria-label', t('set.targets'));
             area.value = (pol().checkTargets || []).join('\n');
             const save = el(`<button class="btn">${esc(t('set.save'))}</button>`);
-            save.addEventListener('click', () => setPolicy({ checkTargets: area.value.split(/\s+/).filter(Boolean).slice(0, 5) }));
+            area.addEventListener('input', () => area.removeAttribute('aria-invalid'));
+            save.addEventListener('click', async () => {
+              const parsed = parseProbeTargets(area.value);
+              if (!parsed.ok) {
+                area.setAttribute('aria-invalid', 'true');
+                area.focus();
+                toast(t(parsed.code === 'TOO_MANY' ? 'set.checkTooMany' : 'set.checkTargetSyntax'), 'warn');
+                return;
+              }
+              save.disabled = true;
+              try { await setPolicy({ checkTargets: parsed.targets }); }
+              finally { save.disabled = false; }
+            });
             box.append(area, save);
             return box;
           })(), { lvl: 2, keys: 'targets urls check' }),
@@ -524,7 +527,7 @@ export function mount(root, { section } = {}) {
     ];
     out.diag = [
       row(t('set.diagRun'), t('set.diagRunDesc'), control('btn', { label: t('act.checkAll'), icon: 'check', on: () => go('check', { autorun: true }) }), { keys: 'check diagnostics проверка' }),
-      row(t('set.diagReport'), t('set.diagReportDesc'), control('btn', { label: t('set.copy'), icon: 'copy', on: async () => copy(await report()) }), { lvl: 1, keys: 'report отчёт' }),
+      row(t('set.diagReport'), t('report.lead'), control('btn', { label: t('report.preview'), icon: 'file', on: openReport }), { lvl: 1, keys: 'report отчёт' }),
     ];
     const way = (n, cmd) => row(t(`ob.rec.w${n}`), t(`ob.rec.w${n}d`), cmd ? control('btn', { label: t('set.copy'), icon: 'copy', on: () => copy(cmd) }) : null, { keys: 'emergency recovery аварийное восстановление panic' });
     out.emergency = [releaseRow(), way(2, 'nlr panic-release --confirm'), way(3), way(4)];

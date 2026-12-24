@@ -5,7 +5,7 @@ import { icon } from '../icons.js';
 import { feed } from '../scene.js';
 import { Stage } from '../stage.js';
 import { command, loadPolicy, on, refresh, savePolicy, store } from '../store.js';
-import { verdict } from '../verdict.js';
+import { ruleEvidence, verdict } from '../verdict.js';
 import { dialog, el, esc, menu, toast } from '../ui.js';
 import { startOnboarding } from './onboarding.js';
 import { confirmRecovery } from './recovery.js';
@@ -18,6 +18,7 @@ const RECOVERY_ERRORS = {
   'emergency:apps-running': 'home.recovery.apps',
   'emergency:policy-unavailable': 'home.recovery.policy',
   'emergency:cancelled': 'home.recovery.cancelled',
+  'emergency:outcome-unknown': 'home.recovery.unknown',
   'busy:emergency': 'home.recovery.busy',
 };
 
@@ -25,10 +26,12 @@ async function releaseAfterConfirmation() {
   try {
     return await emergencyRelease();
   } catch (error) {
-    if (String(error?.message ?? error) !== 'emergency:apps-running') throw error;
+    const code = String(error?.message ?? error);
+    const appsRunning = code === 'emergency:apps-running';
+    if (!appsRunning && code !== 'emergency:needs-admin') throw error;
     const retry = await dialog({
-      title: t('home.recovery.appsTitle'),
-      lead: t('home.recovery.appsHelp'),
+      title: t(appsRunning ? 'home.recovery.appsTitle' : 'home.recovery.retryAsAdmin'),
+      lead: t(appsRunning ? 'home.recovery.appsHelp' : 'home.recovery.adminHelp'),
       actions: [
         { label: t('btn.done'), value: false },
         { label: t('home.recovery.retryAsAdmin'), value: true, kind: 'solid' },
@@ -43,11 +46,12 @@ function wholePcStatus(status) {
   if (!status || store.forbidden) return 'home.whole.unavailable';
   if (status.mode !== 'whole') return 'home.whole.configure';
   if (status.dryRun) return 'home.whole.test';
-  if (status.state === 'PAUSED') return 'home.whole.paused';
+  if (status.state === 'PAUSED' || status.state === 'PORTAL') return 'home.whole.paused';
   if (status.lastFailure || status.canary?.leaked) return 'home.whole.unconfirmed';
-  if (status.state === 'LOCKDOWN') return 'home.whole.quarantine';
-  if (status.rules?.filters > 0) return 'home.whole.on';
-  return 'home.whole.off';
+  const rules = ruleEvidence(status);
+  if (rules.state !== 'ok') return rules.note === 'off' ? 'home.whole.off' : 'home.whole.unconfirmed';
+  if (status.state === 'LOCKDOWN' && status.rules.set === 'lockdown') return 'home.whole.quarantine';
+  return status.rules.set === 'normal' ? 'home.whole.on' : 'home.whole.unconfirmed';
 }
 
 async function openWholePc(button) {
@@ -162,8 +166,9 @@ async function showClosedPrograms() {
   const status = store.offline ? null : store.status;
   const apps = status?.outageApps || [];
   if (!apps.length) return;
-  const ready = status.state === 'OK' && status.tunnel && status.rules?.filters > 0;
-  const available = ready ? apps.filter((app) => app.canReopen) : [];
+  const available = status.state === 'OK' && ruleEvidence(status).state === 'ok'
+    ? apps.filter((app) => app.canReopen === true) : [];
+  const ready = available.length > 0;
   const body = el('<ul class="closed-apps outage-apps"></ul>');
   for (const app of apps) {
     const index = available.indexOf(app);
@@ -275,7 +280,10 @@ function proofLabel(r) {
       return t(r.state === 'ok' ? 'ev.check.ok' : 'ev.check.old', { ms: r.value.ms });
     case 'rules':
       if (r.state === 'ok') return t('ev.rules.ok');
-      return t(r.state === 'warn' ? 'ev.rules.dry' : 'ev.rules.bad');
+      if (r.note === 'dry') return t('ev.rules.dry');
+      if (r.note === 'coverage') return t('v.partial.rules');
+      if (r.note === 'unverified') return t('ev.rules.unverified');
+      return t('ev.rules.bad');
     default:
       return '';
   }

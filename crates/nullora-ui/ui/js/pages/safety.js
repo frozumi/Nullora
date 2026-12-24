@@ -1,3 +1,4 @@
+import { verdict } from '../verdict.js';
 import { buildInfo } from '../api.js';
 import { DOCS, openDoc } from '../legal.js';
 import { t } from '../i18n.js';
@@ -59,15 +60,15 @@ export function mount(root) {
 
   const update = () => {
     const status = store.offline ? null : store.status;
-    const protectionKey = store.forbidden ? 'accessText' : !status ? 'unknown' : status.dryRun ? 'dry' : status.rules?.set === 'off' || !status.rules?.filters ? 'rulesOff' : 'rulesOn';
+    const protectionKey = store.forbidden ? 'security.accessText' : 'v.' + verdict({ status, policy: store.policy }).id + '.title';
     const host = checkHost(status?.lastCheck?.target);
-    protection.querySelector('.desc').textContent = t(`security.${protectionKey}`);
+    protection.querySelector('.desc').textContent = t(protectionKey);
     activity.querySelector('.desc').textContent = !status ? t('security.unknown')
       : status.checksEnabled === false ? t('security.netOff') : host ? t('security.netHost', { host }) : t('security.netIdle');
     clear.disabled = !status;
   };
   update();
-  const unsubscribe = on((what) => { if (what === 'status') update(); });
+  const unsubscribe = on((what) => { if (what === 'status' || what === 'policy') update(); });
   buildInfo().then((build) => {
     if (!release.isConnected) return;
     if (!build) {

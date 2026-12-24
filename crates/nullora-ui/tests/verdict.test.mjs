@@ -6,10 +6,12 @@ const policy = { bubbles: [{ id: 'claude', enabled: true, apps: [{ name: 'Claude
 const base = {
   state: 'OK',
   dryRun: false,
+  mode: 'bubble',
+  bubble: { processes: [], coveredProcesses: [] },
   setupReason: null,
   tunnel: { alias: 'happ-xray', description: 'Happ Tunnel' },
   lastCheck: { ok: true, ms: 80, agoS: 4, viaTunnel: true },
-  rules: { set: 'normal', filters: 20 },
+  rules: { set: 'normal', filters: 20, verified: true, coveredApps: { claude: ['Claude.exe'] } },
 };
 const ask = (patch, p = policy) => verdict({ status: { ...base, ...patch }, policy: p }).id;
 
@@ -19,7 +21,11 @@ test('active only when service, tunnel, fresh check and applied rules are all co
   assert.equal(ask({ lastCheck: null }), 'partial');
   assert.equal(ask({ checksEnabled: false }), 'partial');
   assert.equal(ask({ lastCheck: { ...base.lastCheck, viaTunnel: false } }), 'partial');
+  assert.equal(ask({ lastCheck: { ...base.lastCheck, agoS: null } }), 'partial');
   assert.equal(ask({ rules: { set: 'off', filters: 0 } }), 'partial');
+  assert.equal(ask({ rules: { ...base.rules, verified: null } }), 'partial');
+  assert.equal(ask({ rules: { ...base.rules, verified: false } }), 'partial');
+  assert.equal(ask({ rules: { ...base.rules, coveredApps: {} } }), 'partial');
   assert.equal(ask({ tunnel: null }), 'partial');
   assert.equal(ask({}, { bubbles: [] }), 'partial');
   assert.equal(ask({ dryRun: true }), 'dry');
@@ -31,6 +37,8 @@ test('an unconfirmed VPN never gets the plain green verdict', () => {
   assert.equal(compatOf('sing-box'), 'likely');
   assert.equal(compatOf('WireGuard'), 'unconfirmed');
   assert.equal(compatOf(''), 'unknown');
+  assert.equal(compatOf('  '), 'unknown');
+  assert.equal(compatOf('Happy Ethernet'), 'unconfirmed');
 });
 
 test('whole PC rules do not depend on selected bubble apps', () => {
@@ -49,11 +57,18 @@ test('a bubble waiting for its VPN server gets a partial verdict', () => {
   assert.equal(ask({ mode: 'whole', bubbleServers: { claude: false } }), 'active');
 });
 
+test('a configured application without confirmed coverage identifies the rules problem', () => {
+  const result = verdict({ status: { ...base, rules: { ...base.rules, coveredApps: {} } }, policy });
+  assert.equal(result.id, 'partial');
+  assert.deepEqual(result.problems, ['rules']);
+});
+
 test('every service state maps to a distinct, honest verdict', () => {
   assert.equal(verdict({ status: null, offline: true }).id, 'unknown');
   assert.equal(ask({ state: 'DOWN', lastCheck: { ok: false, ms: 0, agoS: 1 } }), 'down');
   assert.equal(ask({ state: 'DOWN' }), 'recovering');
   assert.equal(ask({ state: 'DOWN', checksEnabled: false }), 'down');
+  assert.equal(ask({ state: 'DOWN', lastCheck: { ...base.lastCheck, agoS: 400 } }), 'down');
   assert.equal(ask({ state: 'DOWN', lastCheck: { ...base.lastCheck, viaTunnel: false } }), 'down');
   assert.equal(ask({ state: 'PAUSED' }), 'paused');
   assert.equal(ask({ state: 'PORTAL' }), 'paused');
@@ -78,4 +93,17 @@ test('evidence rows are always the same four, in order', () => {
   assert.ok(v.evidence.every((r) => r.state === 'ok'));
   const dry = verdict({ status: { ...base, dryRun: true }, policy });
   assert.equal(dry.evidence[3].state, 'warn');
+});
+
+test('normal protection needs intact, normal rules and coverage of observed running helpers', () => {
+  for (const patch of [
+    { canary: { leaked: true } },
+    { bubble: null },
+    { rules: { ...base.rules, set: 'portal' } },
+    { rules: { ...base.rules, set: 'lockdown' } },
+    { rules: { ...base.rules, set: 'unknown' } },
+    { bubble: { processes: [{ pid: 7, bubble: 'claude' }], coveredProcesses: [] } },
+    { bubble: { processes: [{ pid: 7, bubble: 'claude' }] } },
+  ]) assert.equal(ask(patch), 'partial', JSON.stringify(patch));
+  assert.equal(ask({bubble:{processes:[{pid:7,bubble:'claude'}],coveredProcesses:[7]}}), 'active');
 });
