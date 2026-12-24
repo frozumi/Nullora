@@ -169,6 +169,13 @@ class FlatHelpTests(unittest.TestCase):
             self.assertTrue((out / "NLR-HELP-FONTS.md").is_file())
             self.assertTrue((out / "NLR-HELP-BUBBLE_ORGANIZER.md").is_file())
             self.assertTrue((out / "NLR-HELP-PROCESS_INSPECTOR.md").is_file())
+            # Every flat help page linked from the installed guides must also
+            # be inside the embedded installer allowlist, not only the ZIP.
+            layout = (root / "crates/nullora-install/src/layout.rs").read_text(encoding="utf-8")
+            shipped = set(re.findall(r'"([^"]+)"', layout.split("pub const SHIPPED_FILES:", 1)[1].split("];", 1)[0]))
+            for guide in (out / n for n in ("NLR-HELP-APP_ICONS.md", "NLR-HELP-FONTS.md", "NLR-HELP-BUBBLE_ORGANIZER.md", "NLR-HELP-PROCESS_INSPECTOR.md")):
+                self.assertIn(guide.name, shipped)
+
             self.assertIn("NLR-HELP-APP_ICONS.md", (out / "NLR-HELP-TEST_RESULTS.md").read_text(encoding="utf-8"))
             self.assertTrue((source / ".gitattributes").is_file())
 
