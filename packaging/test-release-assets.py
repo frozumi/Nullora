@@ -2,6 +2,8 @@ import io
 import hashlib
 import json
 import os
+import re
+import tomllib
 import runpy
 import shutil
 import subprocess
@@ -131,6 +133,43 @@ class FlatHelpTests(unittest.TestCase):
                              '<a href="https://example.invalid/">Release</a>\n')
 
 
+    def test_curated_build_source_includes_all_help_links_and_icon_provenance(self):
+        # Exercise the actual build's curated PowerShell source selection, not
+        # the full checkout which can mask a missing document in source.zip.
+        root = Path(__file__).resolve().parents[1]
+        script = (root / "packaging/build-release.ps1").read_text(encoding="utf-8")
+        def selected(pattern):
+            match = re.search(pattern, script, re.S)
+            self.assertIsNotNone(match)
+            return re.findall(r"'([^']+)'", match.group(1))
+        docs = selected(r"\$docs = (.*?)\n\$releaseNotes =")
+        items = selected(r"\$items = (.*?)\n    foreach \(\$item in \$items\)")
+        version = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"]
+        release_notes = f"RELEASE_NOTES_{version}.md"
+        if (root / "docs" / release_notes).is_file():
+            docs.append(release_notes)
+        with tempfile.TemporaryDirectory() as temp:
+            source, out = Path(temp) / "source", Path(temp) / "app"
+            source.mkdir()
+            out.mkdir()
+            for item in items:
+                origin = root / item
+                if origin.is_file():
+                    shutil.copyfile(origin, source / item)
+            for section, filenames in (("docs", docs), ("security", ["TEST_RESULTS.md", "SECURITY_AUDIT.md"])):
+                (source / section).mkdir()
+                for name in filenames:
+                    shutil.copyfile(root / section / name, source / section / name)
+            for rel in release["HELP_ART"]:
+                dest = source / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(root / rel, dest)
+            release["stage_flat_help"](source, out)
+            self.assertTrue((out / "NLR-HELP-APP_ICONS.md").is_file())
+            self.assertIn("NLR-HELP-APP_ICONS.md", (out / "NLR-HELP-TEST_RESULTS.md").read_text(encoding="utf-8"))
+            self.assertTrue((source / ".gitattributes").is_file())
+
+
 class InventoryTests(unittest.TestCase):
     def test_graph_uses_resolved_edges_and_distinguishes_build_inputs(self):
         names = ("nullora-ui", "helper", "library", "builder", "macro", "dev-fixture")
@@ -150,6 +189,24 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(roles["macro"], {"build"})
         self.assertNotIn("dev-fixture", roles)
         self.assertTrue(all(not r.startswith("path+") for r in by_ref))
+
+
+    def test_bundled_svg_logos_inventory_has_hashes_and_license_notice(self):
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as temp:
+            notices = Path(temp)
+            components = []
+            graph = [{"ref": "product", "dependsOn": []}]
+            release["bundled_app_icons"](root, notices, components, graph)
+            assets = root / "crates/nullora-ui/ui/app-icons"
+            self.assertEqual(len(components), 5)
+            self.assertEqual((notices / "svg-logos/CC0-1.0.txt").read_bytes(), (assets / "LICENSE.txt").read_bytes())
+            self.assertEqual((notices / "svg-logos/APP_ICONS.md").read_bytes(), (root / "docs/APP_ICONS.md").read_bytes())
+            self.assertEqual(set(graph[0]["dependsOn"]), {c["bom-ref"] for c in components})
+            for component in components:
+                self.assertEqual(component["licenses"], [{"expression": "CC0-1.0"}])
+                self.assertEqual(component["hashes"][0]["content"], hashlib.sha256((assets / component["name"]).read_bytes()).hexdigest())
+                self.assertTrue(component["externalReferences"][0]["url"].endswith("/logos/" + component["name"]))
 
 
 class ReleaseTests(unittest.TestCase):

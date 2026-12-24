@@ -1,5 +1,6 @@
 import { verdict } from './verdict.js';
 import { getLang, t } from './i18n.js';
+import { reportContextLines } from './report-context.js';
 
 const SHORT_PERIOD_MS = 15 * 60 * 1000;
 const SHORT_ENTRY_LIMIT = 25;
@@ -26,7 +27,7 @@ function eventMessage(entry) {
 
 export function historyText(entries, now = Date.now(), short = false) {
   const format = new Intl.DateTimeFormat(getLang(), { dateStyle: 'short', timeStyle: 'medium' });
-  const events = entries.filter((entry) => Number.isFinite(entry.t) && entry.t > 0 && entry.t <= now &&
+  const events = (Array.isArray(entries) ? entries : []).filter((entry) => entry && Number.isFinite(entry.t) && entry.t > 0 && entry.t <= now &&
     typeof entry.code === 'string' && typeof entry.text === 'string' && entry.code !== 'machine' &&
     (!short || entry.t >= now - SHORT_PERIOD_MS));
   return (short ? events.slice(-SHORT_ENTRY_LIMIT) : events).map((entry) => {
@@ -35,9 +36,11 @@ export function historyText(entries, now = Date.now(), short = false) {
   }).join('\n');
 }
 
-export function reportText(full, { status, offline, forbidden, policy, policyPending, policyFresh, log }, now = Date.now()) {
+export function reportText(full, { status, offline, forbidden, policy, policyPending, policyFresh, log }, now = Date.now(), context = {}) {
   const timeFormatter = new Intl.DateTimeFormat(getLang(), { dateStyle: 'short', timeStyle: 'medium' });
   const lines = [t(full ? 'report.full' : 'report.short'), timeFormatter.format(now)];
+  const selected = reportContextLines(context,now,full);
+  if (selected.selectedContext) lines.push('', t('report.currentSnapshot'));
   const field = (label, value) => lines.push(`${t(label)}  ${value}`);
   const current = offline || forbidden ? null : status;
   const version = /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(current?.version) ? current.version : t('report.unavailable');
@@ -54,11 +57,12 @@ export function reportText(full, { status, offline, forbidden, policy, policyPen
   if (full && current) {
     field('set.scope', t(result.scopePending ? 'report.unavailable' : current.mode === 'whole' ? 'set.scopeWhole' : 'set.scopeApps'));
     const check = result.evidence.find((item) => item.id === 'check');
-    const key = check.note === 'disabled' ? 'ev.check.disabled' : ({ ok: 'report.checkOk', bad: 'report.checkFailed',
-      warn: 'report.checkStale', unknown: 'report.unavailable' })[check.state];
+    const key = check?.note === 'disabled' ? 'ev.check.disabled' : ({ ok: 'report.checkOk', bad: 'report.checkFailed',
+      warn: 'report.checkStale', unknown: 'report.unavailable' })[check?.state] || 'report.unavailable';
     field('facts.check', t(key));
   }
 
-  lines.push('', t(full ? 'report.allEvents' : 'report.recent'), historyText(log, now, !full) || t('report.empty'));
+  lines.push(...selected.lines);
+  if (!selected.selectedIncident) lines.push('', t(full ? 'report.allEvents' : 'report.recent'), historyText(log, now, !full) || t('report.empty'));
   return lines.join('\n');
 }

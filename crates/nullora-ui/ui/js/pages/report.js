@@ -4,7 +4,18 @@ import { dialog, el, esc, toast } from '../ui.js';
 
 import { reportText } from '../report-text.js';
 
-export async function openReport() {
+function copyContext(input) {
+  const snapshot = {};
+  if (!input || typeof input !== 'object') return snapshot;
+  for (const key of ['diagnostic','previousDiagnostic','diagnosticAt','comparison','incident']) {
+    if (!Object.hasOwn(input,key)) continue;
+    try { snapshot[key]=structuredClone(input[key]); } catch { snapshot[key]=null; }
+  }
+  return snapshot;
+}
+
+export async function openReport(input) {
+  const context = copyContext(input);
   const body = el(`<div class="support-report">
     <div class="chips" role="group" aria-label="${esc(t('report.heading'))}">
       <button class="chip" type="button" aria-pressed="true">${esc(t('report.shortChoice'))}</button>
@@ -14,10 +25,10 @@ export async function openReport() {
   </div>`);
   const preview = body.querySelector('textarea');
   const choices = [...body.querySelectorAll('button')];
-  const snapshot = { status: store.status, offline: store.offline, policy: store.policy, policyPending: store.policyPending, policyFresh: store.policyFresh, forbidden: store.forbidden, log: store.log };
+  const snapshot = structuredClone({ status: store.status, offline: store.offline, policy: store.policy, policyPending: store.policyPending, policyFresh: store.policyFresh, forbidden: store.forbidden, log: store.log });
   const now = Date.now();
   function show(full) {
-    preview.value = reportText(full, snapshot, now);
+    preview.value = reportText(full, snapshot, now, context);
     choices.forEach((choice, index) => choice.setAttribute('aria-pressed', String(index === Number(full))));
   }
   choices[0].addEventListener('click', () => show(false));
@@ -29,7 +40,7 @@ export async function openReport() {
     wide: true,
     body,
     actions: [
-      { label: t('btn.done'), value: false },
+      { label: t('btn.done'), value: false, initialFocus: true },
       { label: t('set.copy'), value: true, kind: 'solid' },
     ],
   });

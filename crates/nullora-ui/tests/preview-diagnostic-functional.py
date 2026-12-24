@@ -32,7 +32,7 @@ def router(route):
           if (Object.hasOwn(window, '__diagnosticFixture')) {
             if (window.__diagnosticDelay) await new Promise(resolve=>setTimeout(resolve,window.__diagnosticDelay));
             if (window.__diagnosticError) throw new Error(window.__diagnosticError);
-            return {pipe:'preview',data:{items:structuredClone(window.__diagnosticFixture)}};
+            return {pipe:window.__diagnosticPipe ?? 'preview',data:{items:structuredClone(window.__diagnosticFixture)}};
           }""")
         source=source.replace("async scan() {","async scan() { if (Object.hasOwn(window,'__diagnosticSystem')) return structuredClone(window.__diagnosticSystem);")
         route.fulfill(status=200,content_type="text/javascript",body=source)

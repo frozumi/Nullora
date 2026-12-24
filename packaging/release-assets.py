@@ -252,6 +252,29 @@ def stage_flat_help(source, app):
         (app / targets[key]).write_text("".join(lines), encoding="utf-8", newline="\n")
 
 
+
+def bundled_app_icons(root, notices, components, graph):
+    # The static app artwork is a build input, not a Cargo dependency. Keep its
+    # upstream dedication and separate third-party trademark notes with releases.
+    revision = "875d71c5a8e4aa90a33f8b3ea15b8945de9cc183"
+    icons = root / "crates/nullora-ui/ui/app-icons"
+    directory = notices / "svg-logos"
+    directory.mkdir()
+    shutil.copyfile(icons / "LICENSE.txt", directory / "CC0-1.0.txt")
+    shutil.copyfile(root / "docs/APP_ICONS.md", directory / "APP_ICONS.md")
+    for filename in ("discord-icon.svg", "chrome.svg", "telegram.svg", "visual-studio-code.svg", "firefox.svg"):
+        ref = f"svg-logo:{filename}@{revision}"
+        components.append({
+            "type": "file", "name": filename, "version": revision, "bom-ref": ref,
+            "licenses": [{"expression": "CC0-1.0"}],
+            "hashes": [{"alg": "SHA-256", "content": digest(icons / filename)}],
+            "properties": [{"name": "nullora:trademarks", "value": "Third-party app identification only; see APP_ICONS.md"}],
+            "externalReferences": [{"type": "distribution", "url": f"https://github.com/gilbarbara/logos/blob/{revision}/logos/{filename}"}],
+        })
+        graph[0]["dependsOn"].append(ref)
+        graph.append({"ref": ref, "dependsOn": []})
+
+
 def prepare(root, stage, source, app, version, signed):
     metadata = json.loads(command(
         "cargo", "metadata", "--locked", "--format-version", "1",
@@ -318,6 +341,8 @@ def prepare(root, stage, source, app, version, signed):
         graph[0]["dependsOn"].append(components[-1]["bom-ref"])
         graph.append({"ref": components[-1]["bom-ref"], "dependsOn": []})
 
+    bundled_app_icons(root, notices, components, graph)
+
     sbom = {
         "bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
         "metadata": {
@@ -326,7 +351,7 @@ def prepare(root, stage, source, app, version, signed):
                 "purl": root_ref, "licenses": [{"expression": package_info["license"]}],
             },
             "properties": [{"name": "nullora:target", "value": TARGET},
-                           {"name": "nullora:inventory", "value": "Resolved normal/build Cargo paths from packaged crates, plus bundled fonts. Not a binary linkage trace."}],
+                           {"name": "nullora:inventory", "value": "Resolved normal/build Cargo paths from packaged crates, plus bundled fonts and app SVGs. Not a binary linkage trace."}],
         },
         "components": components,
         "dependencies": graph,

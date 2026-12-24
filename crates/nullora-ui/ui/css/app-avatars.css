@@ -1,0 +1,56 @@
+/* Bubble-only bundled SVG app marks and generic app glyph. Never coverage. */
+.bubble-card .app-row .bubble-app-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  color: var(--ink);
+}
+
+.bubble-card .app-row .bubble-app-avatar-art {
+  display: block;
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.bubble-card .app-row .bubble-app-avatar-generic {
+  width: 28px;
+  height: 28px;
+  color: var(--ink-2);
+}
+
+.bubble-card .app-row .name {
+  overflow-wrap: anywhere;
+}
+
+/* Equal basenames can refer to different executables. Show the existing path
+   text instead of eliding the part needed to choose the right row. */
+.bubble-card .app-row.duplicate-app-basename .path {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* A coverage jump can focus the row programmatically. Its action must not
+   disappear when focus moves from the row to the button. */
+.bubble-card .app-row:focus-within .icon-btn {
+  opacity: 1;
+}
+
+@container (max-width: 530px) {
+  .bubble-card .app-row .bubble-app-avatar {
+    grid-area: 1 / 1 / span 2;
+    align-self: start;
+  }
+
+  .bubble-card .app-row .icon-btn {
+    opacity: 1;
+  }
+}
+
+@media (hover: none) {
+  .bubble-card .app-row .icon-btn {
+    opacity: 1;
+  }
+}
