@@ -4,7 +4,7 @@ import { icon } from '../icons.js';
 import { appAvatar, duplicateAppBasenames } from '../app-avatar.js';
 import { Stage } from '../stage.js';
 import { motion } from '../motion-lab.js';
-import { ruleEvidence, scopeUnconfirmed, verdict } from '../verdict.js';
+import { isProtected, ruleEvidence, scopeUnconfirmed, verdict } from '../verdict.js';
 import { exactCoverageContext, exactPathEvidence, resolveCoverageTarget, runtimeCoverage } from '../coverage-evidence.js';
 import { on, savePolicy, saveProfilePolicy, store } from '../store.js';
 import { configuredOverlap } from '../selector-plan.js';
@@ -63,7 +63,10 @@ function commonCoverage(bubble) {
   if (scopeUnconfirmed({ ...store, status })) return ['unknown', 'bubbles.coverageUnknown'];
   if (status.mode !== 'whole' && !bubble.enabled) return ['off', 'bubbles.coverageDisabled'];
   if (ruleEvidence(status).state !== 'ok') return ['unknown', 'bubbles.coverageUnknown'];
-  if (status.mode === 'whole') return status.rules?.filters ? ['on', 'bubbles.coverageWhole'] : ['unknown', 'bubbles.coverageUnknown'];
+  if (status.mode === 'whole') {
+    if (status.state === 'LOCKDOWN' && status.rules.set === 'lockdown') return ['on', 'bubbles.coverageLockdown'];
+    return isProtected(verdict({...store,status})) ? ['on', 'bubbles.coverageWhole'] : ['unknown', 'bubbles.coverageUnknown'];
+  }
   if (status.state === 'OK' && !exactCoverageContext(store)) return ['unknown', 'bubbles.coverageUnknown'];
   if (status.rules?.set === 'normal') {
     if (status.bubbleServers?.[bubble.id] === false) return ['unknown', 'bubbles.vpnWaiting'];

@@ -6,6 +6,8 @@
 
 - Coverage reporting: all 240 UI tests passed after adding regression coverage for missing, malformed and out-of-policy reservation snapshots. Positive fixtures match the service contract (one reservation array per bubble, including disabled ones); malformed fixtures remain indeterminate. This verifies presentation, not VPN routing.
 
+- Whole PC: the old code reported active for missing live/check/freshness flags and compatible for an empty tunnel. The backport requires explicit current evidence; 241/241 UI tests passed, including positive Happ and compatible adapter controls plus absent, mistyped and stale evidence.
+
 ## Historical 1.12.0 evidence
 
 # Проверка локального кандидата 1.12.0 / Local candidate 1.12.0 checks
