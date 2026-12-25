@@ -1985,7 +1985,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "m0-probe"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "nullora-wfp",
  "nullora-win",
@@ -2123,7 +2123,7 @@ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
 name = "nlr"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "nullora-install",
  "nullora-policy",
@@ -2134,7 +2134,7 @@ dependencies = [
 
 [[package]]
 name = "nullora-core"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "nullora-policy",
  "serde",
@@ -2144,7 +2144,7 @@ dependencies = [
 
 [[package]]
 name = "nullora-install"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "flate2",
  "nullora-wfp",
@@ -2155,7 +2155,7 @@ dependencies = [
 
 [[package]]
 name = "nullora-policy"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -2164,7 +2164,7 @@ dependencies = [
 
 [[package]]
 name = "nullora-setup"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "nullora-install",
  "nullora-win",
@@ -2176,7 +2176,7 @@ dependencies = [
 
 [[package]]
 name = "nullora-svc"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "nullora-core",
  "nullora-policy",
@@ -2188,7 +2188,7 @@ dependencies = [
 
 [[package]]
 name = "nullora-ui"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "nullora-policy",
  "nullora-svc",
@@ -2205,7 +2205,7 @@ dependencies = [
 
 [[package]]
 name = "nullora-wfp"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "thiserror 2.0.21",
  "windows-sys 0.101.0",
@@ -2213,7 +2213,7 @@ dependencies = [
 
 [[package]]
 name = "nullora-win"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "windows-sys 0.101.0",
 ]

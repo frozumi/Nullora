@@ -167,6 +167,11 @@ class FlatHelpTests(unittest.TestCase):
             release["stage_flat_help"](source, out)
             self.assertTrue((out / "NLR-HELP-APP_ICONS.md").is_file())
             self.assertTrue((out / "NLR-HELP-FONTS.md").is_file())
+            # Linked local guides must ship in the installer, not just in the ZIP.
+            layout = (root / "crates/nullora-install/src/layout.rs").read_text(encoding="utf-8")
+            payload = set(re.findall(r'"([^"]+)"', layout.split("pub const SHIPPED_FILES:", 1)[1].split("];", 1)[0]))
+            for guide in ('NLR-HELP-APP_ICONS.md', 'NLR-HELP-FONTS.md'):
+                self.assertIn(guide, payload)
             self.assertIn("NLR-HELP-APP_ICONS.md", (out / "NLR-HELP-TEST_RESULTS.md").read_text(encoding="utf-8"))
             self.assertTrue((source / ".gitattributes").is_file())
 

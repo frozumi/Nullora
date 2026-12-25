@@ -1,5 +1,10 @@
 # Изменения
 
+## 1.11.1 · Windows Setup
+
+- Fixed the blank installer window on startup. The build now verifies transitive setup JavaScript imports before embedding the frontend.
+- Restored the local help pages referenced by the installed guides. Existing protection and routing behavior is unchanged.
+
 ## 1.11.0 - локальный кандидат
 
 ### Typography Lab
