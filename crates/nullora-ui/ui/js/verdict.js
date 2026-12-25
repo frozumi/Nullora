@@ -14,7 +14,8 @@ export function compatOf(text) {
 // A non-zero filter count describes intent, not verified scope or integrity.
 export function ruleEvidence(status) {
   const rules = status?.rules;
-  if (status?.dryRun) return { state: 'warn', note: 'dry' };
+  if (status?.dryRun === true) return { state: 'warn', note: 'dry' };
+  if (status?.dryRun !== false) return { state: 'unknown', note: 'unverified' };
   if (status?.canary?.leaked || status?.lastFailure) return { state: 'bad', note: 'unverified' };
   if (!rules || !['normal', 'lockdown', 'portal', 'off'].includes(rules.set))
     return { state: 'unknown', note: 'unverified' };
@@ -32,8 +33,8 @@ function evidence(status, enabledApps) {
   return [
     {
       id: 'service',
-      state: status.dryRun === false ? 'ok' : 'warn',
-      note: status.dryRun ? 'dry' : '',
+      state: status.dryRun === true ? 'warn' : status.dryRun === false ? 'ok' : 'unknown',
+      note: status.dryRun === true ? 'dry' : '',
     },
     {
       id: 'tunnel',
@@ -144,7 +145,7 @@ export function verdict({ status, offline = false, forbidden = false, policy = n
     return build(recovering ? 'recovering' : 'down', rows, extra);
   }
   if (st === 'OK') {
-    if (status.dryRun) return build('dry', rows, extra);
+    if (status.dryRun === true) return build('dry', rows, extra);
     const problems = rows.filter((r) => r.state !== 'ok').map((r) => r.id);
     const noApps = !scopePending && !whole && !enabledApps;
     if (scopePending || problems.length || noApps || waitingServers || status.lastFailure) {

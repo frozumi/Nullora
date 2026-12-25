@@ -5,7 +5,7 @@ import { icon } from '../icons.js';
 import { feed } from '../scene.js';
 import { Stage } from '../stage.js';
 import { command, loadPolicy, on, refresh, savePolicy, store } from '../store.js';
-import { ruleEvidence, scopeUnconfirmed, verdict } from '../verdict.js';
+import { isProtected, ruleEvidence, scopeUnconfirmed, verdict } from '../verdict.js';
 import { dialog, el, esc, menu, toast } from '../ui.js';
 import { startOnboarding } from './onboarding.js';
 import { confirmRecovery } from './recovery.js';
@@ -46,13 +46,13 @@ function wholePcStatus(status) {
   if (!status || store.forbidden) return 'home.whole.unavailable';
   if (scopeUnconfirmed({ ...store, status })) return 'home.whole.unconfirmed';
   if (status.mode !== 'whole') return 'home.whole.configure';
-  if (status.dryRun) return 'home.whole.test';
+  if (status.dryRun === true) return 'home.whole.test';
   if (status.state === 'PAUSED' || status.state === 'PORTAL') return 'home.whole.paused';
   if (status.lastFailure || status.canary?.leaked) return 'home.whole.unconfirmed';
   const rules = ruleEvidence(status);
   if (rules.state !== 'ok') return rules.note === 'off' ? 'home.whole.off' : 'home.whole.unconfirmed';
   if (status.state === 'LOCKDOWN' && status.rules.set === 'lockdown') return 'home.whole.quarantine';
-  return status.rules.set === 'normal' ? 'home.whole.on' : 'home.whole.unconfirmed';
+  return isProtected(verdict({...store,status})) ? 'home.whole.on' : 'home.whole.unconfirmed';
 }
 
 async function openWholePc(button) {
@@ -271,6 +271,7 @@ async function run(id, button) {
 function proofLabel(r) {
   switch (r.id) {
     case 'service':
+      if (r.state === 'unknown') return t('report.unavailable');
       return t(r.state === 'ok' ? 'ev.service.ok' : 'ev.service.dry');
     case 'tunnel':
       return r.state === 'ok' ? t('ev.tunnel.ok', { v: r.value }) : t('ev.tunnel.bad');

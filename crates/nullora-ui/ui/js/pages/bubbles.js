@@ -3,7 +3,7 @@ import { GROUPS, PRESETS, slug } from '../catalog.js';
 import { processes, programs, t } from '../i18n.js';
 import { appIcon, icon } from '../icons.js';
 import { Stage } from '../stage.js';
-import { hasSelector, ruleEvidence, scopeUnconfirmed, validMembership, verdict } from '../verdict.js';
+import { hasSelector, isProtected, ruleEvidence, scopeUnconfirmed, validMembership, verdict } from '../verdict.js';
 import { visibleProcesses, bubbleProcesses, knownPath, on, savePolicy, store } from '../store.js';
 import { animateSwitch, dialog, el, esc, keepFocus, menu, switchEl, toast } from '../ui.js';
 import { openPicker } from './picker.js';
@@ -101,13 +101,16 @@ async function chooseServer(bubble) {
 function commonCoverage(bubble,shapeOK) {
   const status = store.offline ? null : store.status;
   if (!status || status.lastFailure || status.canary?.leaked) return ['unknown', 'bubbles.coverageUnknown'];
-  if (status.dryRun) return ['unknown', 'bubbles.coverageTest'];
+  if (status.dryRun === true) return ['unknown', 'bubbles.coverageTest'];
   if (status.rules?.set === 'off') return ['off', 'bubbles.coverageOff'];
   if (scopeUnconfirmed({ ...store, status })) return ['unknown', 'bubbles.coverageUnknown'];
   if (status.mode !== 'whole' && !shapeOK) return ['unknown', 'bubbles.coverageUnknown'];
   if (status.mode !== 'whole' && !bubble.enabled) return ['off', 'bubbles.coverageDisabled'];
   if (ruleEvidence(status).state !== 'ok') return ['unknown', 'bubbles.coverageUnknown'];
-  if (status.mode === 'whole') return status.rules?.filters ? ['on', 'bubbles.coverageWhole'] : ['unknown', 'bubbles.coverageUnknown'];
+  if (status.mode === 'whole') {
+    if (status.state === 'LOCKDOWN' && status.rules.set === 'lockdown') return ['on', 'bubbles.coverageLockdown'];
+    return isProtected(verdict({...store,status})) ? ['on', 'bubbles.coverageWhole'] : ['unknown', 'bubbles.coverageUnknown'];
+  }
   if (status.bubbleServers?.[bubble.id] === false && status.rules?.set === 'normal') {
     return ['unknown', 'bubbles.vpnWaiting'];
   }
