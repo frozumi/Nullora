@@ -15,7 +15,8 @@ export function compatOf(text) {
 // A non-zero filter count describes intent, not verified scope or integrity.
 export function ruleEvidence(status) {
   const rules = status?.rules;
-  if (status?.dryRun) return { state: 'warn', note: 'dry' };
+  if (status?.dryRun === true) return { state: 'warn', note: 'dry' };
+  if (status?.dryRun !== false) return { state: 'unknown', note: 'unverified' };
   if (status?.canary?.leaked || status?.lastFailure) return { state: 'bad', note: 'unverified' };
   if (!rules || !['normal', 'lockdown', 'portal', 'off'].includes(rules.set))
     return { state: 'unknown', note: 'unverified' };
@@ -33,17 +34,17 @@ function evidence(status, enabledApps) {
   return [
     {
       id: 'service',
-      state: status.dryRun ? 'warn' : 'ok',
-      note: status.dryRun ? 'dry' : '',
+      state: status.dryRun === true ? 'warn' : status.dryRun === false ? 'ok' : 'unknown',
+      note: status.dryRun === true ? 'dry' : '',
     },
     {
       id: 'tunnel',
-      state: status.tunnel ? 'ok' : 'bad',
+      state: typeof status.tunnel?.alias === 'string' && status.tunnel.alias.trim() ? 'ok' : 'bad',
       value: status.tunnel?.alias || '',
     },
     {
       id: 'check',
-      state: status.checksEnabled === false || !check || !validAge ? 'unknown' : check.ok !== true || check.viaTunnel !== true ? 'bad' : check.agoS > FRESH_CHECK_S ? 'warn' : 'ok',
+      state: status.checksEnabled !== true || !check || !validAge ? 'unknown' : check.ok !== true || check.viaTunnel !== true ? 'bad' : check.agoS > FRESH_CHECK_S ? 'warn' : 'ok',
       value: check && validAge ? { ms: check.ms, ago: check.agoS } : null,
       note: status.checksEnabled === false ? 'disabled' : '',
     },
@@ -58,7 +59,7 @@ function evidence(status, enabledApps) {
 // A service OK can refer to the prior policy while a new scope is being applied.
 // Missing or inconsistent scope is not confirmation of the selected settings.
 export function scopeUnconfirmed({ status, policy, policyPending = false, policyFresh }) {
-  return policyPending === true || policyFresh === false || Boolean(status?.busy) || !policy ||
+  return policyPending === true || policyFresh !== true || Boolean(status?.busy) || !Array.isArray(policy?.bubbles) ||
     !['bubble', 'whole'].includes(status?.mode) ||
     policy.mode !== status.mode;
 }
@@ -100,7 +101,7 @@ export function verdict({ status, offline = false, forbidden = false, policy = n
     return build(recovering ? 'recovering' : 'down', rows, extra);
   }
   if (st === 'OK') {
-    if (status.dryRun) return build('dry', rows, extra);
+    if (status.dryRun === true) return build('dry', rows, extra);
     const problems = rows.filter((r) => r.state !== 'ok').map((r) => r.id);
     const noApps = !scopePending && !whole && !enabledApps;
     if (scopePending || problems.length || noApps || waitingServers || status.lastFailure) {
