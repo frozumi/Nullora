@@ -33,3 +33,10 @@ Review these cases during first setup and after updates. If you encounter a simi
 ## Matching your case
 
 If Check shows a tunnel and a particular app cannot connect, review its bubble and version. If connectivity disappeared after waking the computer, check again when the VPN restores its tunnel. For a repeatable case, record the versions and the last changes before contacting support. [How to describe a problem](../SUPPORT.md).
+
+
+## Recovery and history in this maintenance line
+
+Reopening closed apps checks selected paths against the current outage list. The displayed count can include an already-running application; it does not confirm when every individual launch succeeded or when its outage entry was cleared. Use the running app itself to verify that it reopened. The history retention preference is not proof that older native journal entries were removed from disk.
+
+Повторный запуск приложений: итоговое число может учитывать уже работающие программы. Срок хранения в настройках не подтверждает автоматическое удаление старых строк нативного журнала.

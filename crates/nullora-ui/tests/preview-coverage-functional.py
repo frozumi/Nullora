@@ -126,7 +126,19 @@ def unknown_and_compact(page,errors):
     print('Synthetic QA screenshots:',folder,flush=True)
     assert not errors,errors
 
-CASES=[exact_and_stale,reserved_peer_process,unknown_and_compact]
+def incomplete_reservations(page,errors):
+    rules={**BASE['rules'],'coveredApps':{'a':[A],'b':[B]}}
+    fixture(page,{'rules':rules})
+    expect(page.locator('.state-title')).to_have_text('Protection is on')
+    for reserved in [None, {}, {'a':[]}, {'a':[],'b':'invalid'}, {'a':[42],'b':[]}, {'a':[],'b':[],'foreign':None}]:
+        fixture(page,{'rules':{**rules,'reservedApps':reserved}})
+        expect(page.locator('.state-title')).to_have_text('Protection is only partly on')
+        expect(page.locator('.home-bubbles[data-coverage-target]')).to_have_count(0)
+    fixture(page,{'rules':rules})
+    expect(page.locator('.state-title')).to_have_text('Protection is on')
+    assert not errors,errors
+
+CASES=[exact_and_stale,reserved_peer_process,unknown_and_compact,incomplete_reservations]
 if __name__=='__main__':
     selected=CASES if len(sys.argv)==1 else [case for case in CASES if case.__name__ in sys.argv[1:]]
     assert selected, 'Unknown case'

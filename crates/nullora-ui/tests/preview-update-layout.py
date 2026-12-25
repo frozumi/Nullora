@@ -30,9 +30,9 @@ LONG_NOTES = chr(10).join([
     "END_OF_SYNTHETIC_RELEASE_NOTES",
 ])
 def reply(status):
-    data={"status":status,"currentVersion":"1.9.0","repository":REPO,"checkedAt":NOW}
+    data={"status":status,"currentVersion":"1.9.1","repository":REPO,"checkedAt":NOW}
     if status in ("available","current","ahead"):
-        version={"available":"1234567890.1234567890.1234567890","current":"1.9.0","ahead":"1.8.0"}[status]
+        version={"available":"1234567890.1234567890.1234567890","current":"1.9.1","ahead":"1.8.0"}[status]
         tag="v"+version
         data.update(tag=tag,latestVersion=version,name="Synthetic release " + ("ОченьДлинноеНазвание"*12 if status=="available" else version),
                     publishedAt="2026-12-24T12:00:00Z",notes=LONG_NOTES if status=="available" else "Ordinary notes",
@@ -191,7 +191,7 @@ def run():
                     page.wait_for_function("document.querySelector('.update-center')?.dataset.updateState==='available'")
                     ordinary=metric(page);records.append({"case":key,"state":"preview-available","metrics":ordinary})
                     assert_layout(ordinary,key+" preview-available",failures)
-                    if section.locator("[data-update-latest]").inner_text()!="1.9.1": failures.append(key+": default mock version mismatch")
+                    if section.locator("[data-update-latest]").inner_text()!="1.9.2": failures.append(key+": default mock version mismatch")
                     # No more open clicks. Screenshot the representative fixture, clearly synthetic.
                     if a.output:
                         section.evaluate("e=>e.scrollIntoView({block:'start'})")
