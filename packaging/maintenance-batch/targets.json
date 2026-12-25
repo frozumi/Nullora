@@ -1,30 +1,30 @@
 [
   {
     "version": "1.12.1",
-    "sha": "120292f5b5d21e846d05c620592cfedd517dbe97"
+    "sha": "a94fc3e00e1e4fb3def9ed135603fa63cdda2599"
   },
   {
     "version": "1.11.1",
-    "sha": "b7d4522688fd64ab5909d2a9c2e7e90b20a54519"
+    "sha": "6ebb1cbb1acb6e01ecba28e0be60d727a757873b"
   },
   {
     "version": "1.10.1",
-    "sha": "ba9f4bb34dd352ee5abcb05ae46cca59e5ea68f6"
+    "sha": "f9776b780b0b9b0c9e18f7aae438e4b0be35b383"
   },
   {
     "version": "1.9.1",
-    "sha": "99a8b8e35b626996b7dd3102e722de70e42ba652"
+    "sha": "8312a691876ead43a8f0cf85d099ac39e1d75d9f"
   },
   {
     "version": "1.8.1",
-    "sha": "e72811fb298fff7a208b9cbcf8f6aaf0e3859a77"
+    "sha": "9d0fa2b285231ce2068e7ba13deb2008f12a3e07"
   },
   {
     "version": "1.7.1",
-    "sha": "037c38fe35743617f9a6975902d95acae63be7dd"
+    "sha": "1c8a8bad9ea8c4ccc8aee5aeac38ff97e847dbc1"
   },
   {
     "version": "1.6.1",
-    "sha": "041ecf3c7a30d245c0a33fd2c2e8acb7c77689ff"
+    "sha": "6b4c42b54e0f1ef1c679045f49c5923d0a73d987"
   }
 ]
