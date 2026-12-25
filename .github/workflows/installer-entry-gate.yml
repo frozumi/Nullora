@@ -1,0 +1,27 @@
+name: Verify packaged installer entry
+on:
+  push:
+    branches: [qa/installer-entry-20261225]
+    paths:
+      - '.github/workflows/installer-entry-gate.yml'
+      - 'packaging/installer-entry/*'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows:
+    if: github.repository == 'frozumi/Nullora'
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Fetch an immutable package from the official build
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./packaging/installer-entry/fetch.ps1
+      - name: Run Welcome, License and Cancel in the isolated Windows VM
+        shell: pwsh
+        run: ./packaging/installer-entry/preflight.ps1
