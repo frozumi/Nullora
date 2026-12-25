@@ -32,17 +32,17 @@ function evidence(status, enabledApps) {
   return [
     {
       id: 'service',
-      state: status.dryRun ? 'warn' : 'ok',
+      state: status.dryRun === false ? 'ok' : 'warn',
       note: status.dryRun ? 'dry' : '',
     },
     {
       id: 'tunnel',
-      state: status.tunnel ? 'ok' : 'bad',
+      state: text(status.tunnel?.alias) ? 'ok' : 'bad',
       value: status.tunnel?.alias || '',
     },
     {
       id: 'check',
-      state: status.checksEnabled === false || !check || !validAge ? 'unknown' : check.ok !== true || check.viaTunnel !== true ? 'bad' : check.agoS > FRESH_CHECK_S ? 'warn' : 'ok',
+      state: status.checksEnabled !== true || !check || !validAge ? 'unknown' : check.ok !== true || check.viaTunnel !== true ? 'bad' : check.agoS > FRESH_CHECK_S ? 'warn' : 'ok',
       value: check && validAge ? { ms: check.ms, ago: check.agoS } : null,
       note: status.checksEnabled === false ? 'disabled' : '',
     },
@@ -54,37 +54,75 @@ function evidence(status, enabledApps) {
   ];
 }
 
-// A service OK can refer to the prior policy while a new scope is being applied.
-// Missing or inconsistent scope is not confirmation of the selected settings.
-export function scopeUnconfirmed({ status, policy, policyPending = false }) {
-  return policyPending === true || status?.busy === true || !policy ||
-    !['bubble', 'whole'].includes(status?.mode) ||
-    policy.mode !== status.mode;
+const record = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const text = v => typeof v === 'string' && v.trim().length > 0;
+const pid = v => Number.isSafeInteger(v) && v > 0;
+const validSelectors = v => Array.isArray(v) && v.every(text);
+const own = (o,k) => record(o) && Object.hasOwn(o,k);
+export const hasSelector = (map,id,path) => own(map,id) && validSelectors(map[id]) && map[id].includes(path);
+
+function validPolicy(p) {
+  return Array.isArray(p?.bubbles) && p.bubbles.every(b => record(b) && text(b.id) &&
+    typeof b.enabled === 'boolean' && Array.isArray(b.apps) && b.apps.every(a => record(a) && text(a.path))) &&
+    new Set(p.bubbles.map(b => b.id)).size === p.bubbles.length;
 }
 
-export function verdict({ status, offline = false, policy = null, policyPending = false }) {
-  if (offline || !status) return build('unknown', [], {});
+// The native service emits an array of exact selectors for each reserved group;
+// an invalid string must never be interpreted using String.includes().
+export function validMembership(s,p) {
+  if (!s || !validPolicy(p)) return false;
+  const groups = new Map(p.bubbles.map(b => [b.id,b]));
+  const r = s?.rules;
+  for (const [map,enabledOnly] of [[r?.coveredApps,true],[r?.reservedApps,false]]) {
+    if (!record(map)) return false;
+    for (const [id,paths] of Object.entries(map)) {
+      const b = groups.get(id);
+      if (!b || (enabledOnly && !b.enabled) || !validSelectors(paths)) return false;
+      const selected = new Set(b.apps.map(a => a.path));
+      if (paths.some(path => !selected.has(path))) return false;
+    }
+  }
+  if (!p.bubbles.every(b => own(r.reservedApps,b.id) &&
+      !r.reservedApps[b.id].some(path => hasSelector(r.coveredApps,b.id,path)))) return false;
+  const procs=s.bubble?.processes, covered=s.bubble?.coveredProcesses;
+  if (!Array.isArray(procs) || !Array.isArray(covered) || !covered.every(pid)) return false;
+  const owner = new Map();
+  for (const proc of procs) {
+    if (!record(proc) || !pid(proc.pid) || !groups.get(proc.bubble)?.enabled ||
+      (owner.has(proc.pid) && owner.get(proc.pid)!==proc.bubble)) return false;
+    owner.set(proc.pid,proc.bubble);
+  }
+  return covered.every(id => owner.has(id));
+}
+
+export function scopeUnconfirmed({ status, policy, policyPending = false, policyFresh, forbidden = false, offline = false }) {
+  return offline || forbidden || policyPending || policyFresh !== true || Boolean(status?.busy) || !validPolicy(policy) ||
+    !['bubble', 'whole'].includes(status?.mode) || policy.mode !== status.mode;
+}
+
+export function verdict({ status, offline = false, forbidden = false, policy = null, policyPending = false, policyFresh }) {
+  if (offline || forbidden || !status) return build('unknown', [], {});
   const st = status.state;
-  const bubbles = (policy?.bubbles || []).filter((b) => b.enabled);
+  const bubbles = validPolicy(policy) ? policy.bubbles.filter(b => b.enabled) : [];
   const enabledApps = bubbles.reduce((n, b) => n + b.apps.length, 0);
   const rows = evidence(status, enabledApps);
-  const scopePending = scopeUnconfirmed({ status, policy, policyPending });
+  const scopePending = scopeUnconfirmed({ status, policy, policyPending, policyFresh, forbidden, offline });
   const compat = compatOf(`${status.tunnel?.alias || ''} ${status.tunnel?.description || ''}`);
   const whole = status.mode === 'whole';
   const waitingServers = !scopePending && !whole && (Object.values(status.bubbleServers || {}).includes(false) ||
-    bubbles.some((b) => b.vpnServer && status.bubbleServers?.[b.id] !== true));
-  const unconfirmedApps = !whole && bubbles.some((bubble) =>
-    bubble.apps.some((app) => !status.rules?.coveredApps?.[bubble.id]?.includes(app.path)));
-  const enabledIds = new Set(bubbles.map((b) => b.id));
-  const observed = status.bubble?.processes;
-  const tracked = (observed || []).filter((p) => enabledIds.has(p.bubble));
-  const covered = new Set(status.bubble?.coveredProcesses || []);
-  const unconfirmedProcesses = !whole && (!Array.isArray(observed) || tracked.some((p) => !covered.has(p.pid)));
+    bubbles.some(b => b.vpnServer && status.bubbleServers?.[b.id] !== true));
+  const complete = !whole && validMembership(status,policy);
+  const unconfirmedApps = !whole && (!complete || bubbles.some(b => b.apps.some(a =>
+    !hasSelector(status.rules.coveredApps,b.id,a.path) || hasSelector(status.rules.reservedApps,b.id,a.path))));
+  const unconfirmedProcesses = !whole && (!complete || (() => {
+    const covered = new Set(status.bubble.coveredProcesses);
+    return status.bubble.processes.some(p => !covered.has(p.pid));
+  })());
   if ((unconfirmedApps || unconfirmedProcesses) && rows[3].state === 'ok') {
     rows[3].state = 'warn';
     rows[3].note = 'coverage';
   }
-  if (scopePending && rows[3].state === 'ok') {
+  if (scopePending && ['ok','warn'].includes(rows[3].state) && rows[3].note !== 'dry') {
     rows[3].state = 'warn';
     rows[3].note = 'unverified';
   }

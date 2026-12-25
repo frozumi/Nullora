@@ -364,3 +364,19 @@ test('access lost during review cancels a confirm and reloads without a second w
   assert.equal(store.policy,null);
   assert.equal(requests.filter(r=>r.req.cmd==='policySet').length,1);
 });
+
+test('failed policyGet keeps display copy but removes authority until an idle same-pipe reread', async () => {
+  await reset();
+  const p={...policy('a'),mode:'bubble'};
+  const initial=loadPolicy(); take('policyGet').resolve(policyReply(p)); await initial;
+  assert.equal(store.policyFresh,true);
+  const fail=loadPolicy(); take('policyGet').reject(new Error('retry later')); await fail;
+  assert.deepEqual(store.policy,p); assert.equal(store.policyFresh,false);
+  const busy=refresh(); take('status').resolve(status('OK',{busy:'rules'})); await busy;
+  assert.equal(store.policyFresh,false);
+  const idle=refresh(); take('status').resolve(status('OK',{busy:null}));
+  (await waitFor('policyGet')).resolve(policyReply(p)); await idle;
+  assert.equal(store.policyFresh,true);
+  const lost=refresh(); take('status').reject(new Error('offline')); await lost;
+  assert.equal(store.policyFresh,false);
+});

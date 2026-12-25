@@ -304,7 +304,7 @@ function setText(node, text) {
 
 function showDetails() {
   const status = store.offline ? null : store.status;
-  const v = verdict({ status, offline: store.offline, policy: store.policy, policyPending: store.policyPending });
+  const v = verdict({ status, offline: store.offline, policy: store.policy, policyPending: store.policyPending, policyFresh: store.policyFresh, forbidden: store.forbidden });
   const body = el(`<div class="proof">${v.evidence.map((row) => `<div class="proof-row ${row.state}">
     <span class="glyph" aria-hidden="true">${GLYPH[row.state] ? icon(GLYPH[row.state]) : ''}</span>
     <span class="label">${esc(proofLabel(row))}</span><span class="when">${esc(proofWhen(row))}</span></div>`).join('')}</div>`);
@@ -429,7 +429,7 @@ export function mount(root, params = {}) {
 
   const update = () => {
     const s = store.offline ? null : store.status;
-    const v = verdict({ status: s, offline: store.offline, policy: store.policy, policyPending: store.policyPending });
+    const v = verdict({ status: s, offline: store.offline, policy: store.policy, policyPending: store.policyPending, policyFresh: store.policyFresh, forbidden: store.forbidden });
     const list = store.policy?.bubbles || [];
     const left = s?.pauseLeftS ?? s?.portalLeftS ?? null;
     pauseTotal = left == null ? 0 : Math.max(pauseTotal, left);

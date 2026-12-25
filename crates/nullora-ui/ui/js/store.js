@@ -27,6 +27,7 @@ function loadPrefs() {
 export const store = {
   status: null,
   policy: null,
+  policyFresh: false,
   policyPending: false,
   pipe: null,
   offline: false,
@@ -113,6 +114,11 @@ let savingPolicy = false;
 let reloadPolicy = false;
 let policyPipe = null;
 
+function stalePolicy() {
+  if (!store.policyFresh) return;
+  store.policyFresh = false;
+  emit('policy');
+}
 const denied = error => String(error).includes('access denied:');
 const startStatus = () => ({ epoch: ++statusEpoch, connection: connectionEpoch, serial: ++requestSerial });
 const currentStatus = stamp => stamp.epoch === statusEpoch && stamp.connection === connectionEpoch
@@ -131,11 +137,13 @@ function connectionFailed(error, serial) {
   logRevision++;
   reloadPolicy = true;
   store.offline = true;
+  stalePolicy();
   store.forbidden = forbidden;
   if (forbidden && changed) {
     policyPipe = null;
     store.status = null;
     store.policy = null;
+    store.policyFresh = false;
     store.policyPending = false;
     resetLog();
     emit('policy');
@@ -156,9 +164,15 @@ function acceptStatus(reply, stamp) {
     reloadPolicy = true;
     policyPipe = null;
     store.policy = null;
+    store.policyFresh = false;
     store.policyPending = false;
     resetLog(reply.data.logClearedAt ?? 0);
     policyChanged = true;
+  }
+  if (reply.data.busy) {
+    policyEpoch++;
+    reloadPolicy = true;
+    stalePolicy();
   }
   store.status = reply.data;
   if (reply.pipe != null) store.pipe = reply.pipe;
@@ -213,7 +227,7 @@ async function pullLog(latest) {
 export async function loadPolicy() {
   // A staged candidate must not be replaced by an old policyGet. The first
   // accepted idle status after the pending command triggers a new read instead.
-  if (savingPolicy || store.policyPending || store.forbidden) return store.policy;
+  if (savingPolicy || store.policyPending || store.status?.busy || store.forbidden) return store.policy;
   const epoch = ++policyEpoch;
   const connection = connectionEpoch;
   const serial = ++requestSerial;
@@ -223,10 +237,12 @@ export async function loadPolicy() {
     const reply = await withTimeout(svc({ cmd: 'policyGet' }), STATUS_TIMEOUT_MS);
     if (!current()) return store.policy;
     if (differentPipe(reply) || !policyData(reply?.data)) {
+      stalePolicy();
       reloadPolicy = true;
       return store.policy;
     }
     store.policy = reply.data;
+    store.policyFresh = !store.offline && !store.status?.busy && samePolicy(reply.data,reply.data);
     policyPipe = reply.pipe ?? store.pipe ?? policyPipe;
     reloadPolicy = false;
     emit('policy');
@@ -235,7 +251,7 @@ export async function loadPolicy() {
       // A routine failed read does not destroy the last confirmed settings.
       // An authoritative access denial clears all protected state.
       if (denied(error)) connectionFailed(error, serial);
-      else reloadPolicy = true;
+      else { stalePolicy(); reloadPolicy = true; }
     }
   }
   return store.policy;
@@ -315,6 +331,8 @@ export async function savePolicy(next, { quiet = false, confirmed = false } = {}
   const baseline = store.policy == null ? null : structuredClone(store.policy);
   next = structuredClone(next);
   savingPolicy = true;
+  reloadPolicy = true;
+  stalePolicy();
   policyEpoch++;
   const connection = connectionEpoch;
   const unchangedConnection = () => connection === connectionEpoch && !store.offline && !store.forbidden;
@@ -423,15 +441,22 @@ export async function savePolicy(next, { quiet = false, confirmed = false } = {}
   return connection === connectionEpoch && !store.forbidden;
 }
 
+export function visibleProcesses() {
+  const all = store.status?.bubble?.processes;
+  return Array.isArray(all) ? all.filter(p => p && Number.isSafeInteger(p.pid) && p.pid > 0 &&
+    typeof p.bubble === 'string' && typeof p.name === 'string' && p.name &&
+    (p.path == null || typeof p.path === 'string')) : [];
+}
+
 export function bubbleProcesses(id) {
-  return (store.status?.bubble?.processes || []).filter((p) => p.bubble === id);
+  return visibleProcesses().filter((p) => p.bubble === id);
 }
 
 export function knownPath(exe) {
   const name = String(exe || '').toLowerCase();
   const all = [
-    ...(store.status?.bubble?.processes || []).map((p) => p.path).filter(Boolean),
-    ...(store.status?.rules?.paths || []),
+    ...visibleProcesses().map((p) => p.path).filter(Boolean),
+    ...(Array.isArray(store.status?.rules?.paths) ? store.status.rules.paths.filter(p => typeof p === 'string') : []),
   ];
   return all.find((p) => p.toLowerCase().endsWith(`\\${name}`)) || (/[\\/]/.test(exe) ? exe : null);
 }
