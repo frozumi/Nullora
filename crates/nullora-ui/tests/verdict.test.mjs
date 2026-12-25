@@ -11,7 +11,7 @@ const base = {
   setupReason: null,
   tunnel: { alias: 'happ-xray', description: 'Happ Tunnel' },
   lastCheck: { ok: true, ms: 80, agoS: 4, viaTunnel: true },
-  rules: { set: 'normal', filters: 20, verified: true, coveredApps: { claude: ['Claude.exe'] } },
+  rules: { set: 'normal', filters: 20, verified: true, reservedApps: { claude: [] }, coveredApps: { claude: ['Claude.exe'] } },
 };
 const ask = (patch, p = policy) => verdict({ status: { ...base, ...patch }, policy: p }).id;
 
