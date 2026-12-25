@@ -19,6 +19,7 @@ Get-FileHash -LiteralPath '.\Nullora-1.3.1-Setup-x64.exe' -Algorithm SHA256
 | Файл с суффиксом `Setup-x64.exe` | Для установки и обновления на Windows x64 |
 | Архив `windows-x64.zip` | Для просмотра полного комплекта программы и руководств до установки |
 | `SHA256SUMS.txt` и `BUILD-INFO.json` | Чтобы сверить загрузку и узнать, какими инструментами собрана версия |
+| `RELEASE-MANIFEST.json` | Чтобы сверить весь комплект, увидеть коммит сборки и проверить привязку к тегу, если он есть |
 | Архив исходников, перечень компонентов и архив лицензий | Чтобы изучить состав, собрать версию и соблюдать условия распространения |
 
 Если сумма файла отличается, сохраните его имя и проверьте версию архива. Для сообщения об отличии укажите источник и результат проверки. [Поддержка](../SUPPORT.md).
@@ -27,9 +28,13 @@ Get-FileHash -LiteralPath '.\Nullora-1.3.1-Setup-x64.exe' -Algorithm SHA256
 
 Для кнопки проверки обновлений задайте `NULLORA_RELEASE_REPO=frozumi/Nullora` перед сборкой. Ручная проверка читает сведения о последнем стабильном выпуске. [Документация GitHub](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)
 
-1. Запишите изменения и выполните [проверки сборки](BUILD.md). Соберите пакет командой `./packaging/build-release.ps1 -Public -OutputDirectory ./dist/1.3.1`. Ключ `-Public` запускает проверку зависимостей и поиск секретов в публикуемых материалах. Для сборки без подписи сертификат и SignTool не требуются.
+1. Зафиксируйте проверенный коммит и выполните [проверки сборки](BUILD.md). Для выпуска привяжите к коммиту соответствующий тег версии. Соберите пакет командой `./packaging/build-release.ps1 -Public -OutputDirectory ./dist/<версия>`. Ключ `-Public` проверяет зависимости, исходное состояние Git и публикуемые материалы. Укажите новую папку для каждого прогона.
 2. Сверьте SHA-256 и результат сценариев из [TESTING.md](TESTING.md). В описании выпуска укажите, какие Windows, режимы подключения и VPN-клиенты проверены.
-3. Привяжите Git-тег версии, например `v1.3.1`, к исходникам сборки. В GitHub Releases разместите установщик, архив программы, соответствующие исходники, лицензии, список компонентов, `SHA256SUMS.txt`, `BUILD-INFO.json` и результаты испытаний. Включите приватные сообщения об уязвимостях в настройках репозитория.
+3. Проверьте комплект командой `python packaging/release-assets.py verify ./dist/<версия> <версия>`. Сравните артефакты двух чистых сборок при совпадающем наборе инструментов. При публикации приложите манифест вместе с архивами, SHA-256, сведениями о сборке и отчётом по точной версии.
+
+Если для файла опубликовано подтверждение происхождения GitHub, его можно проверить через `gh attestation verify <файл> --repo frozumi/Nullora`. Подлинность издателя Windows проверяется отдельно через Authenticode. [Документация GitHub](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations).
+
+Вручную запущенный workflow **Prepare release files** требует тег версии и успешный CI для этого коммита. Он собирает и проверяет пакет на Windows и оставляет файлы в результатах GitHub Actions для приёмки. Публикация через Releases проходит отдельным действием владельца после испытаний.
 
 ---
 
@@ -54,6 +59,7 @@ The Safety page shows the SHA-256 of installed `Nullora.exe`, which is separate 
 | Filename ending in `Setup-x64.exe` | Install or update on Windows x64 |
 | `windows-x64.zip` archive | Inspect the full set of program files and guides before installation |
 | `SHA256SUMS.txt` and `BUILD-INFO.json` | Verify a download and see the tools used to build the version |
+| `RELEASE-MANIFEST.json` | Verify the whole bundle, see its source commit and check the matching tag when available |
 | Source archive, component inventory and notices archive | Inspect contents, rebuild the version and meet redistribution requirements |
 
 If a file's hash differs, keep its name and check the archive version. For a report, include the source of the download and the result of your check. [Support](../SUPPORT.md).
@@ -62,6 +68,10 @@ If a file's hash differs, keep its name and check the archive version. For a rep
 
 Set `NULLORA_RELEASE_REPO=frozumi/Nullora` before building to enable Check for updates. The manual check reads the latest stable release metadata. [GitHub release API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)
 
-1. Record changes and run the [build checks](BUILD.md). Run `./packaging/build-release.ps1 -Public -OutputDirectory ./dist/1.3.1` to package the release. The `-Public` switch checks dependencies and scans the published materials for secrets. An unsigned build needs neither a certificate nor SignTool.
+1. Record the verified commit and run the [build checks](BUILD.md). For a release, tag that commit with the corresponding version. Run `./packaging/build-release.ps1 -Public -OutputDirectory ./dist/<version>`. The `-Public` switch checks dependencies, source tree state and the materials intended for publication. Use a fresh directory for each run.
 2. Verify the SHA-256 checksums and the scenarios in [TESTING.md](TESTING.md). List the Windows versions, connection modes and VPN clients covered in the release notes.
-3. Tag the exact source used for the build, for example `v1.3.1`. Attach setup, the app archive, corresponding source, licenses, the component inventory, `SHA256SUMS.txt`, `BUILD-INFO.json` and test results in GitHub Releases. Enable private vulnerability reporting in the repository settings.
+3. Verify the bundle with `python packaging/release-assets.py verify ./dist/<version> <version>`. Compare two clean builds with the same tools. When publishing, include the manifest alongside the archives, SHA-256 checksums, build metadata and test results for that exact version.
+
+If GitHub provenance is available for a file, check it with `gh attestation verify <file> --repo frozumi/Nullora`. Verify the Windows publisher separately with Authenticode. [GitHub documentation](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations).
+
+Run **Prepare release files** manually for a version tag with successful CI. The workflow builds and verifies the Windows bundle and keeps the files as GitHub Actions artifacts for acceptance testing. The owner publishes through Releases separately after acceptance.

@@ -24,6 +24,8 @@ pub enum WfpError {
     Call { op: &'static str, code: u32 },
     #[error("FwpmGetAppIdFromFileName0 could not find a program file")]
     MissingAppPath(PathBuf),
+    #[error("invalid address prefix in filter")]
+    InvalidPrefix,
 }
 
 pub type Result<T> = std::result::Result<T, WfpError>;
@@ -37,6 +39,10 @@ fn check(op: &'static str, code: u32) -> Result<()> {
 
 fn is(code: u32, err: i32) -> bool {
     code == err as u32
+}
+
+fn same_key(a: GUID, b: GUID) -> bool {
+    (a.data1, a.data2, a.data3, a.data4) == (b.data1, b.data2, b.data3, b.data4)
 }
 
 fn wide(s: &str) -> Vec<u16> {
@@ -205,6 +211,36 @@ impl Engine {
 
     fn filter_ids(&self, flags: u32) -> Result<Vec<u64>> {
         let mut ids = Vec::new();
+        self.visit_owned_filters(flags, |filter| {
+            ids.push(filter.filterId);
+            Ok(())
+        })?;
+        Ok(ids)
+    }
+
+    pub fn active_filters_match(&self, ids: &[u64], plan: &[FilterSpec]) -> Result<bool> {
+        let mut expected: HashMap<_, _> = ids.iter().copied().zip(plan).collect();
+        if ids.len() != plan.len() || expected.len() != plan.len() {
+            return Ok(false);
+        }
+        let mut matched = true;
+        let mut apps = HashMap::new();
+        self.visit_owned_filters(0, |filter| {
+            let Some(spec) = expected.remove(&filter.filterId) else {
+                matched = false;
+                return Ok(());
+            };
+            matched &= filter_matches(filter, spec, self.persistent(), &mut apps)?;
+            Ok(())
+        })?;
+        Ok(matched && expected.is_empty())
+    }
+
+    fn visit_owned_filters(
+        &self,
+        flags: u32,
+        mut visit: impl FnMut(&FWPM_FILTER0) -> Result<()>,
+    ) -> Result<()> {
         for layer in Layer::ALL {
             let mut provider_key = PROVIDER_KEY;
             let mut t: FWPM_FILTER_ENUM_TEMPLATE0 = unsafe { std::mem::zeroed() };
@@ -217,14 +253,18 @@ impl Engine {
             check("FwpmFilterCreateEnumHandle0", unsafe {
                 FwpmFilterCreateEnumHandle0(self.handle, &t, &mut eh)
             })?;
-            let page = self.enum_all(eh, &mut ids);
+            let page = self.enum_all(eh, &mut visit);
             unsafe { FwpmFilterDestroyEnumHandle0(self.handle, eh) };
             page?;
         }
-        Ok(ids)
+        Ok(())
     }
 
-    fn enum_all(&self, eh: HANDLE, ids: &mut Vec<u64>) -> Result<()> {
+    fn enum_all(
+        &self,
+        eh: HANDLE,
+        visit: &mut impl FnMut(&FWPM_FILTER0) -> Result<()>,
+    ) -> Result<()> {
         loop {
             let mut entries: *mut *mut FWPM_FILTER0 = null_mut();
             let mut n = 0u32;
@@ -232,10 +272,18 @@ impl Engine {
                 FwpmFilterEnum0(self.handle, eh, ENUM_PAGE, &mut entries, &mut n)
             })?;
             if !entries.is_null() {
-                for i in 0..n as usize {
-                    ids.push(unsafe { (**entries.add(i)).filterId });
-                }
+                // SAFETY: WFP owns the array and records until FwpmFreeMemory0 below.
+                let page = unsafe { std::slice::from_raw_parts(entries, n as usize) };
+                let result = page.iter().try_for_each(|&entry| {
+                    if let Some(filter) = unsafe { entry.as_ref() } {
+                        if same_key(filter.subLayerKey, SUBLAYER_KEY) {
+                            visit(filter)?;
+                        }
+                    }
+                    Ok(())
+                });
                 unsafe { FwpmFreeMemory0(&mut entries as *mut _ as *mut *mut c_void) };
+                result?;
             }
             if n < ENUM_PAGE {
                 return Ok(());
@@ -300,6 +348,110 @@ fn layer_key(layer: Layer) -> GUID {
     }
 }
 
+fn filter_matches<'a>(
+    filter: &FWPM_FILTER0,
+    spec: &'a FilterSpec,
+    persistent: bool,
+    apps: &mut HashMap<&'a Path, AppId>,
+) -> Result<bool> {
+    let action = match spec.action {
+        Action::Permit => FWP_ACTION_PERMIT,
+        Action::Block => FWP_ACTION_BLOCK,
+    };
+    let flags = FWPM_FILTER_FLAG_PERSISTENT
+        | FWPM_FILTER_FLAG_BOOTTIME
+        | FWPM_FILTER_FLAG_DISABLED
+        | FWPM_FILTER_FLAG_CLEAR_ACTION_RIGHT;
+    let expected_flags = u32::from(persistent) * FWPM_FILTER_FLAG_PERSISTENT;
+    // SAFETY: only read the union member selected by the reported weight type.
+    if !same_key(filter.layerKey, layer_key(spec.layer))
+        || filter.action.r#type != action
+        || filter.flags & flags != expected_flags
+        || filter.weight.r#type != FWP_UINT8
+        || unsafe { filter.weight.Anonymous.uint8 } != spec.weight
+        || filter.numFilterConditions as usize != spec.conds.len()
+    {
+        return Ok(false);
+    }
+    if spec.conds.is_empty() {
+        return Ok(true);
+    }
+    if filter.filterCondition.is_null() {
+        return Ok(false);
+    }
+    // SAFETY: the count and buffer belong to the live WFP enumeration record.
+    let actual = unsafe { std::slice::from_raw_parts(filter.filterCondition, spec.conds.len()) };
+    let mut store = CondStore::default();
+    // Ordering can differ on readback. Each expected condition must consume
+    // its own record; one match cannot stand in for two conditions.
+    let mut unmatched = spec
+        .conds
+        .iter()
+        .map(|condition| store.condition(condition, apps))
+        .collect::<Result<Vec<_>>>()?;
+    for condition in actual {
+        let Some(index) = unmatched
+            .iter()
+            .position(|expected| conditions_match(condition, expected))
+        else {
+            return Ok(false);
+        };
+        unmatched.swap_remove(index);
+    }
+    Ok(true)
+}
+
+fn conditions_match(actual: &FWPM_FILTER_CONDITION0, expected: &FWPM_FILTER_CONDITION0) -> bool {
+    let a = &actual.conditionValue;
+    let b = &expected.conditionValue;
+    if !same_key(actual.fieldKey, expected.fieldKey)
+        || actual.matchType != expected.matchType
+        || a.r#type != b.r#type
+    {
+        return false;
+    }
+    // SAFETY: matching type tags select the union members. Their pointees are
+    // kept alive by the current WFP page or the expected condition's backing store.
+    unsafe {
+        match a.r#type {
+            FWP_UINT8 => a.Anonymous.uint8 == b.Anonymous.uint8,
+            FWP_UINT16 => a.Anonymous.uint16 == b.Anonymous.uint16,
+            FWP_UINT32 => a.Anonymous.uint32 == b.Anonymous.uint32,
+            FWP_UINT64 => a
+                .Anonymous
+                .uint64
+                .as_ref()
+                .zip(b.Anonymous.uint64.as_ref())
+                .is_some_and(|(a, b)| a == b),
+            FWP_V4_ADDR_MASK => a
+                .Anonymous
+                .v4AddrMask
+                .as_ref()
+                .zip(b.Anonymous.v4AddrMask.as_ref())
+                .is_some_and(|(a, b)| a.addr == b.addr && a.mask == b.mask),
+            FWP_V6_ADDR_MASK => a
+                .Anonymous
+                .v6AddrMask
+                .as_ref()
+                .zip(b.Anonymous.v6AddrMask.as_ref())
+                .is_some_and(|(a, b)| a.addr == b.addr && a.prefixLength == b.prefixLength),
+            FWP_BYTE_BLOB_TYPE => a
+                .Anonymous
+                .byteBlob
+                .as_ref()
+                .zip(b.Anonymous.byteBlob.as_ref())
+                .is_some_and(|(a, b)| {
+                    if a.size != b.size || a.size == 0 || a.data.is_null() || b.data.is_null() {
+                        return false;
+                    }
+                    std::slice::from_raw_parts(a.data, a.size as usize)
+                        == std::slice::from_raw_parts(b.data, b.size as usize)
+                }),
+            _ => false,
+        }
+    }
+}
+
 #[derive(Default)]
 #[allow(clippy::vec_box)]
 struct CondStore {
@@ -354,6 +506,9 @@ impl CondStore {
                 v.Anonymous.uint16 = *port;
             }
             Cond::RemoteNet((IpAddr::V4(ip), prefix)) => {
+                if *prefix > 32 {
+                    return Err(WfpError::InvalidPrefix);
+                }
                 let mut b = Box::new(FWP_V4_ADDR_AND_MASK {
                     addr: u32::from(*ip),
                     mask: crate::plan::v4_mask(*prefix),
@@ -364,9 +519,12 @@ impl CondStore {
                 self.v4.push(b);
             }
             Cond::RemoteNet((IpAddr::V6(ip), prefix)) => {
+                if *prefix > 128 {
+                    return Err(WfpError::InvalidPrefix);
+                }
                 let mut b = Box::new(FWP_V6_ADDR_AND_MASK {
                     addr: ip.octets(),
-                    prefixLength: (*prefix).min(128),
+                    prefixLength: *prefix,
                 });
                 fc.fieldKey = FWPM_CONDITION_IP_REMOTE_ADDRESS;
                 v.r#type = FWP_V6_ADDR_MASK;
@@ -396,5 +554,84 @@ impl AppId {
 impl Drop for AppId {
     fn drop(&mut self) {
         unsafe { FwpmFreeMemory0(&mut self.0 as *mut _ as *mut *mut c_void) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn readback_checks_conditions_even_when_counts_match() {
+        let mut store = CondStore::default();
+        let mut apps = HashMap::new();
+        let original = Cond::LocalInterface(7);
+        let different = Cond::LocalInterface(8);
+        let mut actual = store.condition(&original, &mut apps).unwrap();
+        let mut filter = FWPM_FILTER0 {
+            layerKey: layer_key(Layer::ConnectV4),
+            flags: FWPM_FILTER_FLAG_PERSISTENT,
+            numFilterConditions: 1,
+            filterCondition: &mut actual,
+            ..Default::default()
+        };
+        filter.action.r#type = FWP_ACTION_PERMIT;
+        filter.weight.r#type = FWP_UINT8;
+        filter.weight.Anonymous.uint8 = 15;
+        let mut spec = FilterSpec {
+            name: "test interface",
+            layer: Layer::ConnectV4,
+            weight: 15,
+            action: Action::Permit,
+            conds: vec![original],
+        };
+        assert!(filter_matches(&filter, &spec, true, &mut HashMap::new()).unwrap());
+        spec.conds[0] = different;
+        assert!(!filter_matches(&filter, &spec, true, &mut HashMap::new()).unwrap());
+    }
+
+    #[test]
+    fn invalid_address_prefixes_are_rejected_before_registration() {
+        let mut store = CondStore::default();
+        for condition in [
+            Cond::RemoteNet(("192.0.2.0".parse().unwrap(), 33)),
+            Cond::RemoteNet(("2001:db8::".parse().unwrap(), 129)),
+        ] {
+            assert!(matches!(
+                store.condition(&condition, &mut HashMap::new()),
+                Err(WfpError::InvalidPrefix)
+            ));
+        }
+    }
+
+    #[test]
+    fn readback_requires_one_distinct_record_for_each_expected_condition() {
+        let port = Cond::RemotePort(443);
+        let protocol = Cond::Protocol(6);
+        let mut store = CondStore::default();
+        let mut apps = HashMap::new();
+        let mut conditions = [
+            store.condition(&protocol, &mut apps).unwrap(),
+            store.condition(&port, &mut apps).unwrap(),
+        ];
+        let mut filter = FWPM_FILTER0 {
+            layerKey: layer_key(Layer::ConnectV4),
+            numFilterConditions: 2,
+            filterCondition: conditions.as_mut_ptr(),
+            ..Default::default()
+        };
+        filter.action.r#type = FWP_ACTION_BLOCK;
+        filter.weight.r#type = FWP_UINT8;
+        filter.weight.Anonymous.uint8 = 10;
+        let mut spec = FilterSpec {
+            name: "test readback",
+            layer: Layer::ConnectV4,
+            action: Action::Block,
+            weight: 10,
+            conds: vec![port.clone(), protocol],
+        };
+        assert!(filter_matches(&filter, &spec, false, &mut HashMap::new()).unwrap());
+        spec.conds[1] = port;
+        assert!(!filter_matches(&filter, &spec, false, &mut HashMap::new()).unwrap());
     }
 }

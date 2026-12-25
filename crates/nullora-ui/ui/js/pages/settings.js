@@ -5,6 +5,7 @@ import { icon } from '../icons.js';
 import { copyHistory, customColor, loadPolicy, on, resetPrefs, savePolicy, setPref, setPrefs, store } from '../store.js';
 import { dialog, el, esc, switchEl, toast } from '../ui.js';
 import { applyColors, applyPrefs, changeWindowSize, go, legalFooter, SIZES } from '../main.js';
+import { openReport } from './report.js';
 import { fxPicker } from './fxpicker.js';
 import { startOnboarding } from './onboarding.js';
 import { configureWholePc } from './wholepc.js';
@@ -217,19 +218,6 @@ function control(kind, spec) {
 }
 
 const copy = (text) => navigator.clipboard.writeText(text).then(() => toast(t('set.copied'), 'ok'));
-async function report() {
-  const status = store.offline ? null : store.status;
-  return JSON.stringify({
-    version: status?.version ?? null,
-    testMode: status?.dryRun ?? null,
-    protection: status?.state ?? null,
-    tunnelDetected: Boolean(status?.tunnel),
-    checksEnabled: status?.checksEnabled ?? null,
-    rulesApplied: Boolean(status?.rules?.filters),
-    checkPassed: status?.lastCheck?.ok ?? null,
-  }, null, 2);
-}
-
 const SEARCH_DEBOUNCE_MS = 140;
 
 function colorControl(key, label, baseColor) {
@@ -524,7 +512,7 @@ export function mount(root, { section } = {}) {
     ];
     out.diag = [
       row(t('set.diagRun'), t('set.diagRunDesc'), control('btn', { label: t('act.checkAll'), icon: 'check', on: () => go('check', { autorun: true }) }), { keys: 'check diagnostics проверка' }),
-      row(t('set.diagReport'), t('set.diagReportDesc'), control('btn', { label: t('set.copy'), icon: 'copy', on: async () => copy(await report()) }), { lvl: 1, keys: 'report отчёт' }),
+      row(t('set.diagReport'), t('report.lead'), control('btn', { label: t('report.preview'), icon: 'file', on: openReport }), { lvl: 1, keys: 'report отчёт' }),
     ];
     const way = (n, cmd) => row(t(`ob.rec.w${n}`), t(`ob.rec.w${n}d`), cmd ? control('btn', { label: t('set.copy'), icon: 'copy', on: () => copy(cmd) }) : null, { keys: 'emergency recovery аварийное восстановление panic' });
     out.emergency = [releaseRow(), way(2, 'nlr panic-release --confirm'), way(3), way(4)];

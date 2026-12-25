@@ -27,9 +27,9 @@ const text = {
     stepReview: 'Подтверждение',
     stepWorking: 'Выполнение',
     stepDone: 'Готово',
-    licenseTitle: 'Лицензия и согласие',
-    licenseText: 'Код Nullora выпускается по GNU GPL версии 3 или более поздней (GPL-3.0-or-later). Здесь можно прочитать лицензию и узнать, как приложение обращается с данными.',
-    agreement: 'Я ознакомился с лицензией GNU GPL и подтверждаю, что хочу продолжить.',
+    licenseTitle: 'Лицензия и предупреждение',
+    licenseText: 'Код Nullora доступен по GNU GPL версии 3 или более поздней (GPL-3.0-or-later). Сетевые ограничения могут прервать связь при обрыве VPN. Сохраните работу перед установкой.',
+    agreement: 'Я прочитал предупреждение и хочу продолжить установку.',
     installOptions: 'Параметры установки',
     updateOptions: 'Параметры обновления',
     uninstallOptions: 'Параметры удаления',
@@ -97,6 +97,9 @@ const text = {
     service: 'Не удалось изменить состояние службы Nullora.',
     register: 'Не удалось обновить список установленных приложений Windows.',
     links: 'Не удалось обновить ярлыки Nullora.',
+    installedRegister: 'Файлы установлены, служба запущена. Не удалось завершить регистрацию в списке приложений Windows. Повторите установку этим же установщиком. Удалять файлы вручную не нужно.',
+    installedLinks: 'Файлы установлены, служба запущена. Не все ярлыки готовы. Повторите установку этим же установщиком или откройте Nullora.exe из папки приложения.',
+    retry: 'Повторить установку',
     rules: 'Не удалось снять правила Nullora. Повторите удаление.',
     internal: 'Windows прервала операцию. Попробуйте ещё раз.',
     openError: 'Не удалось открыть Nullora. Попробуйте запустить её из меню «Пуск».',
@@ -124,9 +127,9 @@ const text = {
     stepReview: 'Confirmation',
     stepWorking: 'Working',
     stepDone: 'Done',
-    licenseTitle: 'License and consent',
-    licenseText: 'Nullora code is available under GNU GPL version 3 or later (GPL-3.0-or-later). You can read the license and see how the app handles data here.',
-    agreement: 'I have reviewed the GNU GPL license and confirm that I want to continue.',
+    licenseTitle: 'License and network warning',
+    licenseText: 'Nullora code is available under GNU GPL version 3 or later (GPL-3.0-or-later). Network restrictions can interrupt connectivity if the VPN disconnects. Save your work before installing.',
+    agreement: 'I have read the warning and want to continue installing.',
     installOptions: 'Installation options',
     updateOptions: 'Update options',
     uninstallOptions: 'Removal options',
@@ -194,6 +197,9 @@ const text = {
     service: 'Could not change the Nullora service state.',
     register: 'Could not update the Windows installed apps list.',
     links: 'Could not update the Nullora shortcuts.',
+    installedRegister: 'The files were installed and the service started. Windows app registration did not finish. Retry with this installer; there is no need to delete any files.',
+    installedLinks: 'The files were installed and the service started. Some shortcuts could not be updated. Retry with this installer or open Nullora.exe from the application folder.',
+    retry: 'Retry installation',
     rules: 'Could not remove the Nullora rules. Try uninstalling again.',
     internal: 'Windows interrupted the operation. Please try again.',
     openError: 'Could not open Nullora. Try launching it from the Start menu.',
@@ -328,7 +334,8 @@ function render() {
   cancel.disabled = working;
   back.textContent = words.back;
   back.hidden = index === 0 || working || done;
-  action.textContent = words[review ? operation : done ? 'open' : 'next'];
+  const partialInstall = review && (reason === 'installedRegister' || reason === 'installedLinks');
+  action.textContent = words[partialInstall ? 'retry' : review ? operation : done ? 'open' : 'next'];
   action.disabled = !info?.package_valid || (license && !accepted.checked) || working;
   action.hidden = working || (done && (removing || !info.webview2));
   documentButtons.forEach((button) => { button.textContent = words[button.dataset.document]; });

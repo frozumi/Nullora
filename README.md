@@ -4,7 +4,7 @@
 
 <h1 align="center">Nullora</h1>
 
-<p align="center"><strong>VPN-only access for the Windows apps you choose.</strong></p>
+<p align="center"><strong>Set VPN access rules for the Windows apps you choose.</strong></p>
 <p align="center">Group apps into bubbles and see what happens to their network access when the VPN drops.</p>
 
 <p align="center">
@@ -32,12 +32,12 @@ If the app has several components, check which ones open connections. After the 
 
 ## Installation and first launch
 
+Nullora targets Windows 10 and 11 x64. Both setup and the application require the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) to be installed and registered for the current Windows user or the machine **before either is opened**. A runtime folder or Microsoft Edge alone does not establish that the runtime is available. If Windows lacks it, obtain Microsoft’s free Evergreen Standalone Installer (x64) for offline installation; Nullora does not download or install the runtime automatically. See [compatibility](docs/COMPATIBILITY.md) for the scope of testing.
+
 1. Download `Nullora-<version>-Setup-x64.exe` from **Releases** in the official repository and check its SHA-256 using the [verification guide](docs/RELEASE.md).
 2. Open setup and read the GNU GPL license. Check the box if you want to continue. Choose whether to add a desktop shortcut and start with Windows. Review your choices and select Install. Approve the Windows permission prompt if it appears. Updates keep your authorized Windows account, settings and history.
 3. Connect your VPN in system tunnel mode. Open Nullora and run its wizard to select apps and inspect your connection.
 4. Read the [emergency recovery guide](docs/RECOVERY.md). Start with a single test program that has no unsaved work on your first device.
-
-Nullora targets Windows 10 and 11 x64. The window needs the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). See [compatibility](docs/COMPATIBILITY.md) for configurations and the scope of testing.
 
 Start with one bubble and one app. Search the selection screen by app name or executable. When setup finishes, open Check and see which adapter was found. If connectivity is missing, use the displayed result to find the section that matches your setup. [Frequently asked questions](docs/FAQ.md).
 
@@ -51,7 +51,7 @@ The app and installer open in English and match the Windows light or dark theme 
 
 Open Whole PC in the action panel at the bottom of Home. Enter the path to your VPN client, the server IP address, port and protocol. If the VPN is already connected, Nullora can show active TCP connections. Compare suggestions with your VPN settings and add any other servers manually. Use Check settings before enabling protection to see whether Nullora detects the tunnel and can find the executables you entered.
 
-While protection is active, direct IPv4 and IPv6 internet access is blocked for Windows services and apps. If the VPN drops, this PC stays offline until the tunnel returns. The VPN can reach its configured servers, and local network control traffic helps Windows keep its connection. Direct access to local devices and internet sharing from this PC are restricted. See [emergency recovery](docs/RECOVERY.md) if you need to restore the normal connection.
+Whole PC mode asks Windows to block direct IPv4 and IPv6 connections outside the tunnel, except for the configured VPN endpoints and local control traffic. It can also restrict access to local devices and internet sharing. A tunnel indicator is not proof that the block held during a disconnect. Check the [tested configurations](docs/COMPATIBILITY.md) before relying on it; use [emergency recovery](docs/RECOVERY.md) to release Nullora’s rules.
 
 ## Understanding Home
 
@@ -119,12 +119,12 @@ Nullora ограничивает сетевой доступ в Windows. Мож�
 
 ## Установка и первый запуск
 
+Приложение рассчитано на Windows 10 и 11 x64. **До запуска установщика или Nullora** [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) должен быть установлен и зарегистрирован для текущего пользователя Windows или всей системы. Наличие папки runtime или браузера Microsoft Edge ещё не означает, что среда доступна. При её отсутствии воспользуйтесь бесплатным автономным установщиком Microsoft Evergreen Standalone Installer (x64); Nullora сама не скачивает и не устанавливает runtime. Подходящие конфигурации и степень их проверки описаны в [таблице совместимости](docs/COMPATIBILITY.md).
+
 1. Скачайте `Nullora-<версия>-Setup-x64.exe` из раздела **Releases** официального репозитория и сравните SHA-256 по [инструкции проверки](docs/RELEASE.md).
 2. Откройте установщик и прочитайте лицензию GNU GPL. Отметьте галочку, если хотите продолжить. Выберите ярлык и автозапуск, проверьте параметры и нажмите «Установить». Подтвердите запрос Windows, если появится окно с разрешением. Обновление сохраняет вашу учётную запись для управления Nullora, настройки и журнал.
 3. Подключите VPN в режиме системного туннеля. Откройте Nullora и пройдите мастер, чтобы выбрать программы и проверить состояние подключения.
 4. Изучите [аварийный выход](docs/RECOVERY.md). На первом устройстве начните с одной тестовой программы, в которой нет несохранённой работы.
-
-Приложение рассчитано на Windows 10 и 11 x64. Для окна требуется [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Подходящие конфигурации и степень их проверки описаны в [таблице совместимости](docs/COMPATIBILITY.md).
 
 Для первого опыта удобно оставить один пузырь и одну программу. На шаге выбора найдите её по имени или файлу. После завершения мастера откройте «Проверку» и посмотрите, какой адаптер обнаружен. Если связь отсутствует, сопоставьте ответ в окне с разделом о вашей конфигурации. [Частые вопросы](docs/FAQ.md).
 
@@ -138,7 +138,7 @@ Nullora ограничивает сетевой доступ в Windows. Мож�
 
 Откройте «Весь ПК» в блоке действий внизу главной. Добавьте полный путь к файлу VPN-клиента, IP-адрес его сервера, порт и протокол. Если VPN уже подключён, Nullora может показать текущие TCP-подключения. Сверьте предложенный адрес со своим VPN и при необходимости добавьте остальные серверы вручную. Перед включением нажмите «Проверить настройки», чтобы увидеть, найден ли туннель и доступны ли указанные файлы.
 
-При включённой защите прямой интернет для приложений и служб Windows блокируется как по IPv4, так и по IPv6. При обрыве VPN компьютер остаётся без прямого доступа до восстановления туннеля. Для подключений самого VPN сохраняются указанные адреса, а локальные служебные подключения помогают Windows поддерживать сеть. Доступ к устройствам в локальной сети и раздача интернета с этого ПК ограничены. Если нужно вернуть обычное подключение, воспользуйтесь [аварийным восстановлением](docs/RECOVERY.md).
+В режиме «Весь ПК» Nullora задаёт в Windows правила, которые должны блокировать прямые подключения IPv4 и IPv6 вне туннеля. Для заданных адресов VPN и локального служебного трафика предусмотрены исключения. Доступ к локальным устройствам и раздача интернета тоже могут быть ограничены. Индикатор туннеля не показывает, удержалась ли блокировка в момент обрыва. Сверьтесь с [проверенными конфигурациями](docs/COMPATIBILITY.md); чтобы снять правила Nullora, используйте [аварийное восстановление](docs/RECOVERY.md).
 
 ## Что показывает главный экран
 

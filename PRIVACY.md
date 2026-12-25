@@ -1,6 +1,6 @@
 # Политика конфиденциальности Nullora
 
-Редакция от 17 декабря 2026 г. для Nullora 1.3.1.
+Редакция от 22 декабря 2026 г. для локальной сборки Nullora 1.4.1.
 
 В «Безопасности» можно посмотреть адрес последней проверки и управлять локальным журналом. Для выбора адресов и отключения запросов откройте «Настройки», затем «Подключение». Сведения о том, что может увидеть получатель запроса, приведены ниже.
 
@@ -12,11 +12,11 @@
 
 Кнопка «Проверить обновления» обращается к GitHub, если для сборки указан источник выпусков. GitHub получает данные обычного HTTPS-запроса, включая видимый ему IP-адрес и время запроса. Для проверки не передаются настройки, список программ или история. Приложение показывает доступную версию, а скачивание вы запускаете сами. [Конфиденциальность на GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
-Для проверки доступности Nullora может отправить HTTPS-запрос к адресу из настройки подключения. В комплект входят адреса Cloudflare, AWS и ipify. Можно оставить их, указать свои HTTPS-адреса или отключить проверку. На стороне выбранного сервиса могут быть видны IP-адрес, с которого пришёл запрос, время, путь запроса и название клиента проверки. Nullora не читает содержимое ответа и не отправляет cookies или учётные данные. Автоматические HTTP-перенаправления выключены.
+При одной проверке доступности Nullora может параллельно отправить HTTPS-запросы к нескольким включённым адресам. В результате отображается первый успешный ответ, если он получен; другие уже начатые запросы при этом могут завершиться позже. В комплект входят адреса Cloudflare, AWS и ipify. Можно оставить их, указать свои публичные HTTPS-адреса без параметров запроса или отключить проверку. Каждому сервису, с которым установлено соединение, могут быть видны IP-адрес, с которого пришёл запрос, время, путь запроса и название клиента проверки. Диагностика читает код ответа и сведения о соединении. Cookies, автоматическая аутентификация и HTTP-перенаправления отключены.
 
 Встроенные публичные адреса в обычном фоновом режиме проверяются с интервалом от 30 секунд. Ручная проверка, запуск и изменения сетевого состояния могут вызвать дополнительные проверки. Интервал зависит от настроек. Указанные вами сайты могут отличаться по правилам обработки запросов. [Cloudflare](https://www.cloudflare.com/privacypolicy/) · [AWS](https://aws.amazon.com/privacy/) · [ipify](https://www.ipify.org/).
 
-Для имени адреса используется настройка DNS Windows. DNS может обработать настроенный для компьютера или VPN резолвер. Перед HTTPS-пробой Nullora проверяет выбранный системой маршрут для полученных адресов. Маршрут и DNS могут измениться. Проверка не доказывает, что весь DNS-трафик компьютера проходит через VPN.
+Имя обрабатывает DNS Windows или резолвер VPN. Nullora проверяет маршрут выбранного адреса до пробы и сверяет адреса фактического HTTPS-соединения после ответа. Маршрут DNS и резкая смена сети требуют отдельной проверки. [Куда идут данные](docs/DATA_FLOW.md).
 
 Чтобы остановить проверки Nullora, откройте «Настройки», затем «Подключение» и выключите «Внешние проверки связи». Приложение продолжит показывать локальные сведения и применение правил. Результат проверки доступности через VPN будет отсутствовать. Тестовый режим тоже может обращаться к указанным адресам, пока проверки включены.
 
@@ -33,7 +33,7 @@
 | Язык, тема, масштаб и другие настройки окна | Сохранение оформления для вашего профиля Windows | Сбросить в настройках приложения |
 | Данные тестового запуска | Отдельная проверка приложения | Хранятся отдельно в профиле пользователя |
 
-Установщик даёт управлять службой учётной записи, которой предоставили доступ при установке, и администраторам с нужными правами. Папка службы с настройками и журналом доступна этой учётной записи для чтения, системным службам и администраторам для обслуживания. История в окне содержит до 500 текущих событий. Файлы журнала ротируются по размеру и занимают примерно по 4 МБ на файл. Обычное удаление сохраняет настройки защиты и журнал. Чтобы убрать их, отметьте «Удалить настройки защиты и журнал» в мастере удаления.
+Установщик даёт управлять службой учётной записи, которой предоставили доступ при установке, и администраторам с нужными правами. Папка службы с настройками и журналом доступна этой учётной записи для чтения, системным службам и администраторам для обслуживания. Окно показывает до 500 последних событий. На диске журнал хранится в текущем и одном предыдущем файле. Как только текущий файл превышает 4 МиБ, программа пытается заменить им предыдущий. Срок хранения зависит от количества и размера событий. Обычное удаление сохраняет настройки защиты и журнал. Чтобы убрать их, отметьте «Удалить настройки защиты и журнал» в мастере удаления.
 
 Чтобы убрать данные окна и мастера из своего профиля Windows, закройте Nullora и мастер удаления. Откройте `%LOCALAPPDATA%` в Проводнике и удалите папки `org.nullora.desktop` и `org.nullora.setup`, если они есть. Экспортированные копии удаляются там, где вы их сохранили.
 
@@ -57,7 +57,7 @@
 
 # Nullora privacy policy
 
-Revision dated December 17, 2026, for Nullora 1.3.1.
+Revision dated December 22, 2026, for the local Nullora 1.4.1 build.
 
 Open Safety to see the last check address and manage local history. For probe addresses or to disable the requests, open Settings and choose Connection. The sections below explain what a receiving service can see.
 
@@ -69,11 +69,11 @@ Nullora has no accounts, its own telemetry or analytics, or automatic update dow
 
 Check for updates contacts GitHub when the build has a configured release source. GitHub receives ordinary HTTPS request information, such as the visible source IP and request time. The check does not send settings, program lists or history. Nullora shows the available version and you start any download yourself. [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
-Nullora can send an HTTPS request to a configured address to check connectivity. It includes addresses operated by Cloudflare, AWS and ipify. You can keep them, enter your own HTTPS addresses or turn the checks off. The receiving service may see the source IP of the request, its time, its requested path and the check client's name. Nullora does not read the response body or send cookies or credentials. Automatic HTTP redirects are disabled.
+A single connectivity check can send HTTPS requests to several enabled addresses in parallel. The result shows the first successful response, if any; requests already in progress may finish later. It includes addresses operated by Cloudflare, AWS and ipify. You can keep them, enter your own public HTTPS addresses without query strings, or turn the checks off. Each service contacted may see the source IP of the request, its time, its requested path and the check client's name. Diagnostics reads the status code and connection information. Cookies, automatic authentication and HTTP redirects are disabled.
 
 The included public addresses are normally checked at intervals of at least 30 seconds in the background. Manual checks, startup and network changes may trigger additional checks. Timing depends on your settings. Other addresses you configure have their own data handling terms. [Cloudflare](https://www.cloudflare.com/privacypolicy/) · [AWS](https://aws.amazon.com/privacy/) · [ipify](https://www.ipify.org/).
 
-Windows resolves the check address under its DNS configuration. This may involve a resolver configured for your computer or VPN. Before the HTTPS probe, Nullora checks the system's selected route to the resolved addresses. DNS and routes can change. A check does not prove that all DNS traffic on the computer uses the VPN.
+Windows or the VPN resolver handles the name. Nullora checks the route to the selected address before sending the probe and verifies the addresses of the actual HTTPS connection after the response. DNS routing and abrupt network changes require separate testing. [Where data goes](docs/DATA_FLOW.md).
 
 To stop Nullora's probes, select Settings, Connection, then turn off External connectivity checks. The application continues showing local information and the state of applied rules. Reachability through the VPN will be unverified. Test mode can also contact configured addresses while checks are enabled.
 
@@ -90,7 +90,7 @@ The application window and setup use the Microsoft Edge WebView2 Runtime. WebVie
 | Language, theme, zoom and other window settings | Saving appearance in your Windows profile | Reset them in the app settings |
 | Test mode data | Running a separate evaluation | Stored separately in your user profile |
 
-The Windows account granted access during installation and suitably elevated administrators can control the service. That account can read the service's local settings and history. Windows system services and administrators have maintenance access. The window retains up to 500 recent events. Log files are rotated by size at approximately 4 MB per file. Ordinary removal keeps protection settings and history. Select Remove protection settings and history in the removal wizard to erase them.
+The Windows account granted access during installation and suitably elevated administrators can control the service. That account can read the service's local settings and history. Windows system services and administrators have maintenance access. The window shows up to 500 recent events. The journal keeps a current and a previous file on disk. When the current file exceeds 4 MiB, the program tries to move it in place of the previous file. Retention depends on the number and size of events. Ordinary removal keeps protection settings and history. Select Remove protection settings and history in the removal wizard to erase them.
 
 To clear data left by the window and wizard from your Windows profile, close Nullora and its removal wizard. Open `%LOCALAPPDATA%` in File Explorer and delete `org.nullora.desktop` and `org.nullora.setup` if present. Delete exported copies from the locations where you saved them.
 

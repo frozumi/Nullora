@@ -1,3 +1,4 @@
+import { holdDuration } from '../hold.js';
 import { t } from '../i18n.js';
 import { store } from '../store.js';
 import { dialog, el, esc } from '../ui.js';
@@ -9,7 +10,7 @@ export function confirmRecovery(practice = false) {
     body: el(`<p class="recovery-warning">${esc(t('home.recovery.warning'))}</p>`),
     actions: [
       { label: t('home.recovery.cancel'), value: false },
-      { label: t('home.recovery.hold'), value: true, kind: 'solid emergency-hold', hold: store.policy?.holdMs || 1000 },
+      { label: t('home.recovery.hold'), value: true, kind: 'solid emergency-hold', hold: holdDuration(store.policy?.holdMs) },
     ],
   });
 }

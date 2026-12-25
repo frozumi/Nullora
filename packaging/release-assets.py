@@ -2,9 +2,15 @@ import argparse
 import hashlib
 import json
 import os
+import platform
+import posixpath
+import re
 import shutil
+import stat
+import struct
 import subprocess
 import tomllib
+import unicodedata
 import urllib.parse
 import zipfile
 from pathlib import Path
@@ -25,6 +31,11 @@ def write_json(path, value):
 def archive(source, destination):
     with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as out:
         for file in sorted(source.rglob("*"), key=lambda p: p.relative_to(source).as_posix()):
+            info = file.lstat()
+            if stat.S_ISLNK(info.st_mode) or (
+                getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            ):
+                raise ValueError(f"Unexpected link when packaging {file.name}")
             if not file.is_file():
                 continue
             name = file.relative_to(source).as_posix()
@@ -55,6 +66,35 @@ def references(package):
     name = urllib.parse.quote(package["name"], safe="")
     version = urllib.parse.quote(package["version"], safe="")
     return f"pkg:cargo/{name}@{version}"
+
+
+def cargo_inventory(metadata, shipped, root_ref):
+    packages = {p["id"]: p for p in metadata["packages"]}
+    workspace = {packages[i]["name"]: i for i in metadata["workspace_members"]}
+    roots = [workspace[name] for name in shipped]
+    deps = {node["id"]: node["deps"] for node in metadata["resolve"]["nodes"]}
+    refs = {i: references(p) if p["source"] else f'pkg:generic/nullora/{p["name"]}@{p["version"]}'
+            for i, p in packages.items()}
+    macros = {i for i, p in packages.items() if any("proc-macro" in t["kind"] for t in p["targets"])}
+    roles, edges = {}, {}
+    pending = [(i, "normal") for i in roots]
+    while pending:
+        i, role = pending.pop()
+        if role in roles.setdefault(i, set()):
+            continue
+        roles[i].add(role)
+        children = edges.setdefault(refs[i], set())
+        for dep in deps[i]:
+            child = dep["pkg"]
+            for kind in dep["dep_kinds"]:
+                if kind["kind"] == "dev":
+                    continue
+                children.add(refs[child])
+                is_build = role == "build" or kind["kind"] == "build" or child in macros
+                pending.append((child, "build" if is_build else "normal"))
+    graph = [{"ref": root_ref, "dependsOn": sorted(refs[i] for i in roots)}]
+    graph.extend({"ref": ref, "dependsOn": sorted(children)} for ref, children in sorted(edges.items()))
+    return refs, roles, graph
 
 
 def license_expression(package):
@@ -104,18 +144,123 @@ def check_local_paths(root, executables):
             raise ValueError(f"{executable.name} contains a local build or user path")
 
 
+def check_runtime(executables):
+    for path in executables:
+        image = path.read_bytes()
+        header = struct.unpack_from("<I", image, 0x3c)[0]
+        machine, section_count, _, _, _, optional_size, _ = struct.unpack_from(
+            "<HHIIIHH", image, header + 4
+        )
+        optional = header + 24
+        if image[:2] != b"MZ" or image[header:header + 4] != b"PE\0\0" or machine != 0x8664:
+            raise ValueError(f"{path.name} is not a Windows x64 executable")
+        if optional_size < 128 or struct.unpack_from("<H", image, optional)[0] != 0x20b:
+            raise ValueError(f"Unexpected optional image header in {path.name}")
+        sections = [
+            struct.unpack_from("<IIII", image, optional + optional_size + i * 40 + 8)
+            for i in range(section_count)
+        ]
+
+        def offset(rva):
+            for _, start, size, file_offset in sections:
+                if start <= rva < start + size:
+                    return file_offset + rva - start
+            raise ValueError(f"Invalid PE import address in {path.name}")
+
+        imports_rva, imports_size = struct.unpack_from("<II", image, optional + 120)
+        if imports_rva == 0:
+            continue
+        imports = offset(imports_rva)
+        for i in range(0, imports_size, 20):
+            descriptor = struct.unpack_from("<IIIII", image, imports + i)
+            if not any(descriptor):
+                break
+            start = offset(descriptor[3])
+            end = image.index(b"\0", start, start + 260)
+            library = image[start:end].lower()
+            if library.startswith((b"vcruntime", b"msvcp", b"concrt")):
+                raise ValueError(f"{path.name} requires {library.decode('ascii')}")
+
+
+# The installer deliberately accepts only flat names. Keep the existing public
+# names and give additional pages a product-specific name in Program Files.
+LEGACY_HELP = {
+    "AUTHORS.md", "DISCLAIMER.md", "PRIVACY.md", "README.md", "SECURITY.md",
+    "THIRD_PARTY_NOTICES.md", "TRADEMARK.md", "docs/COMPATIBILITY.md",
+    "docs/DATA_FLOW.md", "docs/KNOWN_ISSUES.md", "docs/RECOVERY.md", "docs/THREAT_MODEL.md",
+}
+HELP_ART = {
+    "assets/brand/avatar/nullora-avatar-ink-1024.png": "NLR-HELP-AVATAR.png",
+    "assets/brand/screenshot-home.png": "NLR-HELP-HOME.png",
+    "assets/brand/screenshot-bubbles.png": "NLR-HELP-BUBBLES.png",
+}
+HELP_DEST = re.compile(
+    r"(?P<ticks>\x60+)[^\n]*?(?P=ticks)|(?<=\]\()(?P<md>[^()<>\s]+)(?=[)\s])"
+    r"|(?P<html>\b(?:href|src)\s*=\s*)(?P<quote>['\"])(?P<attr>[^'\"]+)(?P=quote)", re.I
+)
+REMOTE_BADGE = re.compile(r'<img src="https://img\.shields\.io/[^"<>]+" alt="([^"<>]+)"\s*/?>', re.I)
+
+
+def stage_flat_help(source, app):
+    # Source is the curated release staging tree, not the checkout or vendor/.
+    pages = sorted(p for directory in (source, source / "docs", source / "security")
+                   for p in directory.glob("*.md"))
+    targets = {"LICENSE": "LICENSE"}
+    for rel, name in HELP_ART.items():
+        if (source / rel).is_file():
+            shutil.copyfile(source / rel, app / name)
+            targets[rel] = name
+    for page in pages:
+        key = page.relative_to(source).as_posix()
+        targets[key] = page.name if key in LEGACY_HELP else "NLR-HELP-" + page.name
+    if len({s.casefold() for s in targets.values()}) != len(targets):
+        raise ValueError("Duplicate flat help name")
+
+    for page in pages:
+        key = page.relative_to(source).as_posix()
+
+        def rewrite(match):
+            ref = match["md"] or match["attr"]
+            if ref is None:
+                return match.group()
+            url = urllib.parse.urlsplit(ref)
+            if url.scheme or url.netloc or not url.path:
+                return match.group()
+            doc = posixpath.normpath(posixpath.join(posixpath.dirname(key), urllib.parse.unquote(url.path)))
+            if doc not in targets:
+                raise ValueError(f"Unshipped help target: {key}: {ref}")
+            dest = targets[doc] + ref[len(url.path):]
+            return match["html"] + match["quote"] + dest + match["quote"] if match["html"] else dest
+
+        lines, fence = [], ""
+        for line in page.read_text(encoding="utf-8").splitlines(keepends=True):
+            marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+            if marker and not fence:
+                fence = marker[1]
+            elif fence and marker and marker[1].startswith(fence) and not marker[2].strip():
+                fence = ""
+            elif not fence:
+                # A packaged README should not fetch badge images just to display link labels.
+                line = HELP_DEST.sub(rewrite, REMOTE_BADGE.sub(r"\1", line))
+            lines.append(line)
+        (app / targets[key]).write_text("".join(lines), encoding="utf-8", newline="\n")
+
+
 def prepare(root, stage, source, app, version, signed):
     metadata = json.loads(command(
         "cargo", "metadata", "--locked", "--format-version", "1",
-        "--filter-platform", TARGET, cwd=root,
+        "--filter-platform", TARGET, "--features", "nullora-ui/custom-protocol,nullora-setup/custom-protocol", cwd=root,
     ))
     lock = tomllib.loads((root / "Cargo.lock").read_text(encoding="utf-8"))
     package_info = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]
     checksums = {(p["name"], p["version"]): p["checksum"] for p in lock["package"] if "checksum" in p}
+    root_ref = f"pkg:generic/nullora@{version}"
+    refs, roles, graph = cargo_inventory(metadata, ["nullora-ui", "nullora-svc", "nlr", "nullora-setup"], root_ref)
     packages = sorted(
-        (p for p in metadata["packages"] if p["source"]),
+        metadata["packages"],
         key=lambda p: (p["name"], p["version"]),
     )
+    stage_flat_help(source, app)
     vendor = vendored_source(root, source)
     notices = stage / "notices"
     notices.mkdir()
@@ -125,14 +270,20 @@ def prepare(root, stage, source, app, version, signed):
     for package in packages:
         name, pkg_version = package["name"], package["version"]
         folder = f"{name}-{pkg_version}"
-        copy_notices(vendor / folder, supplements / folder, notices / folder, package)
-        purl = references(package)
+        if package["source"]:
+            copy_notices(vendor / folder, supplements / folder, notices / folder, package)
+        if package["id"] not in roles:
+            continue
+        purl = refs[package["id"]]
         component = {
-            "type": "library", "name": name, "version": pkg_version,
+            "type": "application" if any("bin" in t["kind"] for t in package["targets"]) and not package["source"] else "library",
+            "name": name, "version": pkg_version,
             "bom-ref": purl, "purl": purl,
             "licenses": [{"expression": license_expression(package)}],
-            "hashes": [{"alg": "SHA-256", "content": checksums[(name, pkg_version)]}],
+            "properties": [{"name": "nullora:cargo-path", "value": role} for role in sorted(roles[package["id"]])],
         }
+        if package["source"]:
+            component["hashes"] = [{"alg": "SHA-256", "content": checksums[(name, pkg_version)]}]
         source_url = package.get("repository")
         if source_url and source_url.startswith("https://"):
             component["externalReferences"] = [{"type": "vcs", "url": source_url}]
@@ -158,8 +309,9 @@ def prepare(root, stage, source, app, version, signed):
             "hashes": [{"alg": "SHA-256", "content": digest(fonts / filename)}],
             "externalReferences": [{"type": "distribution", "url": source_url}],
         })
+        graph[0]["dependsOn"].append(components[-1]["bom-ref"])
+        graph.append({"ref": components[-1]["bom-ref"], "dependsOn": []})
 
-    root_ref = f"pkg:generic/nullora@{version}"
     sbom = {
         "bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
         "metadata": {
@@ -167,25 +319,120 @@ def prepare(root, stage, source, app, version, signed):
                 "type": "application", "name": "Nullora", "version": version, "bom-ref": root_ref,
                 "purl": root_ref, "licenses": [{"expression": package_info["license"]}],
             },
-            "properties": [{"name": "nullora:target", "value": TARGET}],
+            "properties": [{"name": "nullora:target", "value": TARGET},
+                           {"name": "nullora:inventory", "value": "Resolved normal/build Cargo paths from packaged crates, plus bundled fonts. Not a binary linkage trace."}],
         },
         "components": components,
-        "dependencies": [{"ref": root_ref, "dependsOn": [p["bom-ref"] for p in components]}],
+        "dependencies": graph,
     }
     archive(notices, app / "LICENSES.zip")
     write_json(app / "SBOM.cdx.json", sbom)
     write_json(app / "BUILD-INFO.json", {
+        "schemaVersion": 1,
         "version": version, "target": TARGET, "signedRelease": signed,
         "license": package_info["license"],
         "buildDate": os.environ.get("NULLORA_BUILD_DATE"),
-        "gitCommit": os.environ.get("NULLORA_BUILD_COMMIT"),
+        "gitCommit": os.environ.get("NULLORA_BUILD_COMMIT") or None,
+        "gitTag": os.environ.get("NULLORA_BUILD_TAG") or None,
         "sourceModified": os.environ.get("NULLORA_BUILD_DIRTY") == "true",
+        "buildEnvironment": platform.platform(aliased=False, terse=True),
         "rustc": command("rustc", "--version", cwd=root),
         "cargo": command("cargo", "--version", cwd=root),
+        "python": platform.python_version(),
         "dependencyLockSHA256": digest(root / "Cargo.lock"),
     })
     for name in ("LICENSES.zip", "SBOM.cdx.json", "BUILD-INFO.json"):
         shutil.copyfile(app / name, source / name)
+
+
+def release_files(version):
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise ValueError("Invalid release version")
+    prefix = f"Nullora-{version}"
+    return [
+        f"{prefix}-Setup-x64.exe", f"{prefix}-windows-x64.zip", f"{prefix}-source.zip",
+        f"{prefix}-LICENSES.zip", f"{prefix}-SBOM.cdx.json", "BUILD-INFO.json",
+        "TEST_RESULTS.md",
+    ]
+
+
+def release_manifest(stage, version):
+    build = json.loads((stage / "BUILD-INFO.json").read_text(encoding="utf-8"))
+    if build["version"] != version:
+        raise ValueError("Build information version mismatch")
+    write_json(stage / "RELEASE-MANIFEST.json", {
+        "schemaVersion": 1,
+        "product": "Nullora",
+        "version": version,
+        "sourceCommit": build["gitCommit"],
+        "sourceTag": build["gitTag"],
+        "signature": "authenticode" if build["signedRelease"] else "unsigned",
+        "assets": [
+            {"name": name, "size": (stage / name).stat().st_size, "sha256": digest(stage / name)}
+            for name in release_files(version)
+        ],
+    })
+
+
+def check_archive_members(bundle):
+    paths = set()
+    for member in bundle.infolist():
+        name = member.orig_filename
+        parts = name.split("/")
+        if "\\" in name or any(
+            not part or part in {".", ".."} or part.endswith((".", " "))
+            or any(ord(char) < 32 or char in '<>:"|?*' for char in part)
+            for part in parts
+        ):
+            raise ValueError("Unsupported Windows archive entry")
+        key = unicodedata.normalize("NFC", name).casefold()
+        if key in paths or stat.S_ISLNK(member.external_attr >> 16):
+            raise ValueError("Duplicate or linked archive entry")
+        paths.add(key)
+    if bundle.testzip() is not None:
+        raise ValueError("Archive content failed the CRC check")
+
+
+def verify_release(stage, version):
+    files = release_files(version)
+    manifest = json.loads((stage / "RELEASE-MANIFEST.json").read_text(encoding="utf-8"))
+    if manifest["schemaVersion"] != 1 or manifest["product"] != "Nullora" or manifest["version"] != version:
+        raise ValueError("Unsupported release manifest")
+    if [asset["name"] for asset in manifest["assets"]] != files:
+        raise ValueError("Unexpected release asset list")
+    for asset in manifest["assets"]:
+        path = stage / asset["name"]
+        if path.stat().st_size != asset["size"] or digest(path) != asset["sha256"]:
+            raise ValueError(f"Release asset verification failed: {path.name}")
+        if path.suffix == ".zip":
+            with zipfile.ZipFile(path) as bundle:
+                check_archive_members(bundle)
+    expected_checksums = [
+        f"{digest(stage / file)}  {file}" for file in [*files, "RELEASE-MANIFEST.json"]
+    ]
+    actual_checksums = (stage / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines()
+    if actual_checksums != expected_checksums:
+        raise ValueError("SHA256SUMS.txt does not match the release")
+    build = json.loads((stage / "BUILD-INFO.json").read_text(encoding="utf-8"))
+    if (build["schemaVersion"] != 1 or build["version"] != version or build["target"] != TARGET
+            or type(build["signedRelease"]) is not bool
+            or manifest["sourceCommit"] != build["gitCommit"] or manifest["sourceTag"] != build["gitTag"]
+            or manifest["signature"] != ("authenticode" if build["signedRelease"] else "unsigned")):
+        raise ValueError("Release manifest and build information disagree")
+    evidence = dict(zip(("LICENSES.zip", "SBOM.cdx.json", "BUILD-INFO.json", "security/TEST_RESULTS.md"),
+                        files[3:], strict=True))
+    for package in files[1:3]:
+        with zipfile.ZipFile(stage / package) as bundle:
+            for entry, standalone in evidence.items():
+                with bundle.open(entry) as stream:
+                    if hashlib.file_digest(stream, "sha256").hexdigest() != digest(stage / standalone):
+                        raise ValueError(f"{package}: {entry} differs from {standalone}")
+    with zipfile.ZipFile(stage / files[1]) as app:
+        if hashlib.sha256(app.read("NulloraSetup.exe")).hexdigest() != digest(stage / files[0]):
+            raise ValueError("The installer inside the app archive differs from the release installer")
+    with zipfile.ZipFile(stage / files[2]) as source:
+        if hashlib.sha256(source.read("Cargo.lock")).hexdigest() != build["dependencyLockSHA256"]:
+            raise ValueError("Packaged source lockfile does not match build metadata")
 
 
 def main():
@@ -202,13 +449,25 @@ def main():
     check = actions.add_parser("check-paths")
     check.add_argument("root", type=Path)
     check.add_argument("executables", type=Path, nargs="+")
+    runtime = actions.add_parser("check-crt")
+    runtime.add_argument("executables", type=Path, nargs="+")
+    for action in ("manifest", "verify"):
+        release = actions.add_parser(action)
+        release.add_argument("stage", type=Path)
+        release.add_argument("version")
     args = parser.parse_args()
     if args.action == "prepare":
         prepare(args.root, args.stage, args.source, args.app, args.version, args.signed)
     elif args.action == "zip":
         archive(args.source, args.destination)
-    else:
+    elif args.action == "check-paths":
         check_local_paths(args.root, args.executables)
+    elif args.action == "check-crt":
+        check_runtime(args.executables)
+    elif args.action == "manifest":
+        release_manifest(args.stage, args.version)
+    else:
+        verify_release(args.stage, args.version)
 
 
 if __name__ == "__main__":

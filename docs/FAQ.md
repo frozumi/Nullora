@@ -16,6 +16,8 @@
 
 **Почему защищаемая программа не подключается?** Проверьте найденный туннель, состояние карантина и состав пузыря. Если связь нужна без ограничений Nullora, используйте восстановление. Сохраните работу перед перезапуском приложения.
 
+**VPN после запуска Windows пишет, что подключён, но интернета нет. Что делать?** Откройте «Проверку» и посмотрите, прошла ли проверка через туннель. VPN-клиент, его транспортные процессы и сама Nullora должны оставаться вне пузырей. Если около программы появилось предложение убрать её из пузыря, сделайте это и переподключите VPN. Остальные программы продолжат работать по правилам своих пузырей. Аварийное отключение требуется только тогда, когда обычное восстановление недоступно.
+
 **Почему VPN перестал подключаться в режиме «Весь ПК»?** Проверьте, остались ли прежними файл VPN-клиента, IP-адрес сервера, порт и протокол. Обновите список в настройках подключения. Чтобы сначала вернуть обычную связь Windows, воспользуйтесь [аварийным восстановлением](RECOVERY.md).
 
 **Где взять адрес и порт для режима «Весь ПК»?** Откройте настройки этого режима на главной. Пока VPN подключён, нажмите «Найти текущие подключения VPN». Сверьте предложенный адрес и порт с настройками VPN. В подсказках видны только открытые TCP-подключения. Для UDP можно заполнить поля вручную. Нажмите «Проверить настройки», чтобы увидеть, найден ли ваш туннель и доступны ли файлы VPN.
@@ -63,6 +65,8 @@ If you already lost internet access, start with recovery. This page covers app s
 **Can I turn off connectivity probes?** Yes. Turn off External connectivity checks in connection settings. Local status remains visible. Reachability through the VPN will be unverified.
 
 **Why can my protected app no longer connect?** Check the detected tunnel, quarantine and bubble contents. Use recovery if you need access without Nullora's restrictions. Save work before restarting the app.
+
+**My VPN says it is connected after Windows starts, but there is no internet. What should I do?** Open Check and review the result of the tunnel connection check. Keep the VPN client, its transport processes and Nullora outside bubbles. If an app is marked Remove from bubble, remove it and reconnect your VPN. The other selected apps retain their bubble rules. Use emergency release when ordinary recovery is unavailable.
 
 **Why won't my VPN reconnect in Whole PC mode?** Check whether the VPN executable, server IP address, port or protocol changed. Update the connection list in Settings. Use [emergency recovery](RECOVERY.md) if you need to restore normal Windows networking first.
 

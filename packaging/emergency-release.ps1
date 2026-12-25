@@ -14,17 +14,36 @@ if (-not $Confirmed) {
     if (([string]$answer).Trim() -notin 'Д', 'Y') { exit 0 }
 }
 
-$principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
-if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    $powershell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
-    Start-Process -FilePath $powershell -Verb RunAs -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'), '-Confirmed'
-    exit
+$installDirectory = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'Nullora'
+$installedHelper = Join-Path $installDirectory 'nlr.exe'
+try {
+    $folder = Get-Item -LiteralPath $installDirectory -ErrorAction Stop
+    $helper = Get-Item -LiteralPath $installedHelper -ErrorAction Stop
+    if (!$folder.PSIsContainer -or $helper.PSIsContainer -or
+        ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+        ($helper.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Unexpected installation path.'
+    }
+} catch {
+    if ($russian) { Write-Host 'Установленная программа восстановления недоступна. См. инструкцию по восстановлению.' -ForegroundColor Red }
+    else { Write-Host 'The installed recovery tool is unavailable. See the recovery guide.' -ForegroundColor Red }
+    exit 1
 }
 
 if ($russian) { Write-Host 'Снимаем сетевые ограничения Nullora.' }
 else { Write-Host 'Removing Nullora network restrictions.' }
-& (Join-Path $PSScriptRoot 'nlr.exe') panic-release --confirm
-$result = $LASTEXITCODE
+$principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    & $installedHelper panic-release --confirm
+    $result = $LASTEXITCODE
+} else {
+    try {
+        $process = Start-Process -FilePath $installedHelper -Verb RunAs -ArgumentList 'panic-release', '--confirm' -WorkingDirectory $installDirectory -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop
+        $result = $process.ExitCode
+    } catch {
+        $result = 1
+    }
+}
 if ($result -ne 0) {
     if ($russian) { Write-Host 'Правила снять не удалось. См. инструкцию по аварийному восстановлению.' -ForegroundColor Red }
     else { Write-Host 'The rules could not be removed. See the emergency recovery guide.' -ForegroundColor Red }

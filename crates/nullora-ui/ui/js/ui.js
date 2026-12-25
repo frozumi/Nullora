@@ -1,3 +1,4 @@
+import { bindHold } from './hold.js';
 import { icon } from './icons.js';
 import { allowsMotion, fx } from './fx.js';
 import { esc } from './markdown.js';
@@ -49,80 +50,67 @@ export function toast(text, kind = 'info') {
 }
 
 const modals = [];
+let dialogSequence = 0;
 
 function syncInert() {
   const top = modals[modals.length - 1];
   for (const node of document.querySelectorAll('#nav, #page, .onboarding, #layer > .backdrop')) {
-    node.inert = Boolean(top) && node !== top;
+    node.inert = node.classList.contains('leaving') || (Boolean(top) && node !== top);
+  }
+}
+
+// Keep sequential keyboard focus inside the top dialog without disabling the
+// window controls for pointer users. Re-read controls as dialog content changes.
+function keepModalTab(event) {
+  if (event.key !== 'Tab' || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
+  const root = modals.at(-1);
+  if (!root) return;
+  const controls = [...root.querySelectorAll('button, input, select, textarea, summary, a[href], [tabindex], [contenteditable="true"]')]
+    .filter((control) => control.tabIndex >= 0 && !control.matches(':disabled') && !control.closest('[inert]') &&
+      control.getClientRects().length && getComputedStyle(control).visibility === 'visible');
+  const first = controls[0], last = controls.at(-1);
+  if (!first) {
+    event.preventDefault();
+    const surface = root.querySelector('[role="dialog"]') || root;
+    surface.tabIndex = -1;
+    surface.focus({ preventScroll: true });
+    return;
+  }
+  const active = document.activeElement;
+  if (!controls.includes(active) || active === (event.shiftKey ? first : last)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
   }
 }
 
 export function lockBackground(node) {
+  const previous = document.activeElement;
+  if (!modals.length) document.addEventListener('keydown', keepModalTab, true);
   modals.push(node);
   syncInert();
-  return () => {
+  return ({ closing = false } = {}) => {
     const at = modals.indexOf(node);
-    if (at >= 0) modals.splice(at, 1);
+    if (at < 0) return;
+    if (closing) node.classList.add('leaving');
+    modals.splice(at, 1);
+    if (!modals.length) document.removeEventListener('keydown', keepModalTab, true);
     syncInert();
-  };
-}
-
-function bindHold(button, ms, submit) {
-  let input;
-  let timer;
-  const stop = () => {
-    clearTimeout(timer);
-    input = undefined;
-    button.classList.remove('holding');
-  };
-  const start = (source) => {
-    if (input !== undefined) return;
-    input = source;
-    button.classList.add('holding');
-    timer = setTimeout(() => {
-      stop();
-      if (button.isConnected && !document.hidden) submit();
-    }, ms);
-  };
-  button.style.setProperty('--hold-time', `${ms}ms`);
-  button.addEventListener('pointerdown', (event) => {
-    if (!event.isPrimary || event.button !== 0 || input !== undefined) return;
-    button.setPointerCapture(event.pointerId);
-    start(event.pointerId);
-  });
-  button.addEventListener('pointermove', (event) => {
-    if (input !== event.pointerId) return;
-    const box = button.getBoundingClientRect();
-    if (event.clientX < box.left || event.clientX > box.right
-      || event.clientY < box.top || event.clientY > box.bottom) stop();
-  });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-    button.addEventListener(type, (event) => {
-      if (input === event.pointerId) stop();
-    });
-  }
-  button.addEventListener('keydown', (event) => {
-    if (event.key !== ' ' && event.key !== 'Enter') return;
-    event.preventDefault();
-    if (!event.repeat) start(event.key);
-  });
-  button.addEventListener('keyup', (event) => {
-    if (input === event.key) stop();
-  });
-  button.addEventListener('blur', stop);
-  window.addEventListener('blur', stop);
-  document.addEventListener('visibilitychange', stop);
-  return () => {
-    window.removeEventListener('blur', stop);
-    document.removeEventListener('visibilitychange', stop);
-    stop();
+    if (closing) {
+      node.inert = true;
+      const target = [previous, document.getElementById('page')].find((candidate) =>
+        candidate?.isConnected && !node.contains(candidate) && !candidate.closest('[inert]') &&
+        (candidate.tabIndex >= 0 || candidate.hasAttribute('tabindex')) && !candidate.matches(':disabled') &&
+        candidate.getClientRects().length && getComputedStyle(candidate).visibility === 'visible');
+      target?.focus({ preventScroll: true });
+    }
   };
 }
 
 export function dialog({ title, lead = '', body = '', wide = false, actions = [] }) {
   return new Promise((resolve) => {
-    const back = el(`<div class="backdrop"><div class="dialog ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
-      <div class="dialog-body"><h2 id="dlgTitle">${esc(title)}</h2>${lead ? `<p class="lead">${esc(lead)}</p>` : ''}<div class="dlg-content"></div></div>
+    const titleId = 'nullora-dialog-' + ++dialogSequence;
+    const back = el(`<div class="backdrop"><div class="dialog ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="${titleId}">
+      <div class="dialog-body"><h2 id="${titleId}">${esc(title)}</h2>${lead ? `<p class="lead">${esc(lead)}</p>` : ''}<div class="dlg-content"></div></div>
       <div class="dialog-actions"></div></div></div>`);
     const content = back.querySelector('.dlg-content');
     if (body instanceof Node) content.append(body);
@@ -137,6 +125,7 @@ export function dialog({ title, lead = '', body = '', wide = false, actions = []
       closed = true;
       releaseActions.forEach((release) => release());
       unlock();
+      back.inert = true;
       document.removeEventListener('keydown', onKey, true);
       if (prev && prev.focus) prev.focus();
       resolve(value);
@@ -160,8 +149,8 @@ export function dialog({ title, lead = '', body = '', wide = false, actions = []
       row.append(b);
     }
     const onKey = (e) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
+      if (e.key === 'Escape' && modals.at(-1) === back) {
+        e.stopImmediatePropagation();
         close(null);
       }
     };

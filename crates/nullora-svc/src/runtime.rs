@@ -32,6 +32,9 @@ fn is_rules_effect(e: Effect) -> bool {
         Effect::ApplyRules
             | Effect::ReapplyRules
             | Effect::ApplyLockdown
+            | Effect::LiftLockdown
+            | Effect::RemoveRules
+            | Effect::OpenPortal
             | Effect::CommitPendingRules
     )
 }
@@ -78,18 +81,27 @@ impl<H: Host> Runtime<H> {
     }
 
     pub fn feed(&mut self, now: Instant, input: Input) -> Result<(), Rejected> {
+        let previous = self.machine.clone();
         let effects = self.machine.step(input)?;
-        let mut rules_failed = false;
-        for e in effects {
-            rules_failed |= self.run(now, e).is_err() && is_rules_effect(e);
-        }
-        if rules_failed {
-            if let Ok(fx) = self
-                .machine
-                .step(Input::SetupProblem(SetupReason::RulesUnconfirmed))
-            {
-                fx.into_iter().try_for_each(|e| self.run(now, e)).ok();
+        for &effect in effects.iter().filter(|&&e| is_rules_effect(e)) {
+            if self.run(now, effect).is_err() {
+                self.machine = previous;
+                if !matches!(effect, Effect::RemoveRules | Effect::OpenPortal) {
+                    self.timers.remove(&Timer::RulesChange);
+                    if let Ok(fallback) = self
+                        .machine
+                        .step(Input::SetupProblem(SetupReason::RulesUnconfirmed))
+                    {
+                        for e in fallback {
+                            self.run(now, e).ok();
+                        }
+                    }
+                }
+                return Err(Rejected::RulesFailed);
             }
+        }
+        for effect in effects.into_iter().filter(|&e| !is_rules_effect(e)) {
+            self.run(now, effect).ok();
         }
         Ok(())
     }
@@ -276,9 +288,36 @@ mod tests {
         )
         .unwrap();
         assert_eq!(rt.state(), State::Setup);
-        rt.feed(t0, Input::SetupResolved { vpn_ok: true }).unwrap();
+        assert_eq!(
+            rt.feed(t0, Input::SetupResolved { vpn_ok: true }),
+            Err(Rejected::RulesFailed)
+        );
         assert_eq!(rt.host().failures, 1);
         assert_eq!(rt.state(), State::Setup);
+    }
+
+    #[test]
+    fn a_failed_pause_keeps_the_current_state_and_does_not_arm_a_timer() {
+        let (mut rt, now) = booted(Fake {
+            fail_rules: true,
+            ..Fake::default()
+        });
+        assert_eq!(
+            rt.feed(now, Input::Pause { minutes: Some(5) }),
+            Err(Rejected::RulesFailed)
+        );
+        assert_eq!(rt.state(), State::Ok);
+        assert_eq!(rt.timer_left(Timer::Pause, now), None);
+        assert!(!rt.host().states.contains(&State::Paused));
+    }
+
+    #[test]
+    fn repair_does_not_close_programs() {
+        let (mut rt, now) = booted(Fake::default());
+        rt.feed(now, Input::Canary { leaked: true }).unwrap();
+        assert_eq!(rt.state(), State::Breach);
+        assert!(rt.host().done.contains(&Effect::ReapplyRules));
+        assert!(!rt.host().done.contains(&Effect::KillBubble));
     }
 
     #[test]

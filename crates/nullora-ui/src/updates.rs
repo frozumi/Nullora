@@ -116,4 +116,28 @@ mod tests {
             "unpublished"
         );
     }
+
+    #[test]
+    fn update_check_rejects_malformed_release_metadata() {
+        let incomplete = br#"{"tag_name":"v1.3.2","draft":false}"#;
+        let invalid_tag = br#"{"tag_name":"v1.03.2","draft":false,"prerelease":false}"#;
+        assert_eq!(release_status("1.3.1", incomplete), Err("invalid"));
+        assert_eq!(release_status("1.3.1", invalid_tag), Err("invalid"));
+        assert_eq!(release_status("1.3.1", b"404 Not Found"), Err("invalid"));
+    }
+
+    #[test]
+    fn update_check_returns_only_the_validated_tag_and_skips_drafts() {
+        let body = br#"{"tag_name":"v1.3.2","draft":false,"prerelease":false,
+            "html_url":"https://example.invalid/another/release"}"#;
+        assert_eq!(
+            release_status("1.3.1", body).unwrap(),
+            json!({"status": "available", "tag": "v1.3.2"})
+        );
+        let draft = br#"{"tag_name":"v2.0.0","draft":true,"prerelease":false}"#;
+        assert_eq!(
+            release_status("1.3.1", draft).unwrap(),
+            json!({"status": "unpublished"})
+        );
+    }
 }

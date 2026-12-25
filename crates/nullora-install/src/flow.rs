@@ -229,6 +229,48 @@ fn write_links(host: &dyn Host, layout: &Layout, opts: &InstallOptions) -> Resul
     Ok(())
 }
 
+// Only inspect the exact entries the installer may replace/remove, never the
+// rest of the public desktop. A .lnk must be a regular file, not a directory
+// or reparse point. This does not predict locks or subsequent I/O failures.
+fn preflight_links(layout: &Layout) -> io::Result<()> {
+    let check = |path: &Path| -> io::Result<()> {
+        if layout::existing_metadata(path)?.is_some_and(|meta| !meta.is_file()) {
+            return Err(io::Error::new(
+                ErrorKind::InvalidInput,
+                "expected a shortcut file",
+            ));
+        }
+        Ok(())
+    };
+    check(layout.desktop_link().as_path())?;
+    check(layout.menu_dir.join("Nullora.lnk").as_path())?;
+    for lang in [Lang::Ru, Lang::En] {
+        let (release, uninstall) = lang.link_names();
+        for name in [release, uninstall] {
+            check(layout.menu_dir.join(name).as_path())?;
+        }
+    }
+    Ok(())
+}
+
+struct PreviousService {
+    existed: bool,
+    was_running: bool,
+}
+
+fn stop_for_setup(host: &dyn Host, layout: &Layout) -> io::Result<PreviousService> {
+    let existed = host.service_exists()?;
+    let was_running = existed && host.service_was_running()?;
+    host.stop_ui(&layout.install_dir);
+    if existed {
+        host.stop_service()?;
+    }
+    Ok(PreviousService {
+        existed,
+        was_running,
+    })
+}
+
 pub fn install(
     host: &dyn Host,
     layout: &Layout,
@@ -240,21 +282,19 @@ pub fn install(
     require_program_files(files)?;
     let mut replacement = stage(Step::Prepare, report, || {
         for dir in [&layout.install_dir, &layout.data_dir, &layout.menu_dir] {
+            layout::ensure_plain_ancestors(dir).map_err(text)?;
             layout::ensure_plain_tree(dir).map_err(text)?;
         }
+        layout::ensure_plain_ancestors(&layout.desktop_dir).map_err(text)?;
+        preflight_links(layout).map_err(text)?;
         Replacement::prepare(&layout.install_dir, files, setup_exe).map_err(text)
     })?;
     stage(Step::Data, report, || {
         std::fs::create_dir_all(&layout.data_dir).map_err(text)?;
         host.secure_data_dir(&layout.data_dir).map_err(text)
     })?;
-    let had_service = stage(Step::Stop, report, || {
-        host.stop_ui(&layout.install_dir);
-        let existed = host.service_exists().map_err(text)?;
-        if existed {
-            host.stop_service().map_err(text)?;
-        }
-        Ok(existed)
+    let previous = stage(Step::Stop, report, || {
+        stop_for_setup(host, layout).map_err(text)
     })?;
     let files_written = stage(Step::Files, report, || {
         let names = files
@@ -265,7 +305,7 @@ pub fn install(
     });
     let result = files_written.and_then(|()| {
         stage(Step::Service, report, || {
-            if !had_service {
+            if !previous.existed {
                 host.add_service(&layout.service_exe()).map_err(text)?;
             }
             host.start_service().map_err(text)
@@ -275,12 +315,12 @@ pub fn install(
         let recovery = (|| {
             if failure.step == Step::Service {
                 host.stop_service()?;
-                if !had_service {
+                if !previous.existed {
                     host.remove_service()?;
                 }
             }
             replacement.rollback()?;
-            if had_service {
+            if previous.was_running {
                 host.start_service()?;
             }
             Ok::<_, io::Error>(())
@@ -321,20 +361,17 @@ pub fn uninstall(
     opts: &UninstallOptions,
     report: Report,
 ) -> Result<(), Failure> {
-    let had_service = stage(Step::Stop, report, || {
+    let previous = stage(Step::Stop, report, || {
         for dir in [&layout.install_dir, &layout.data_dir, &layout.menu_dir] {
+            layout::ensure_plain_ancestors(dir).map_err(text)?;
             layout::ensure_plain_tree(dir).map_err(text)?;
         }
-        host.stop_ui(&layout.install_dir);
-        let existed = host.service_exists().map_err(text)?;
-        if existed {
-            host.stop_service().map_err(text)?;
-        }
-        Ok(existed)
+        layout::ensure_plain_ancestors(&layout.desktop_dir).map_err(text)?;
+        stop_for_setup(host, layout).map_err(text)
     })?;
     stage(Step::Rules, report, || {
         host.release_rules().inspect_err(|_| {
-            if had_service {
+            if previous.was_running {
                 let _ = host.start_service();
             }
         })?;

@@ -1,5 +1,46 @@
 # Изменения
 
+## 1.4.2 — исправленный кандидат
+
+- Недостоверное, неполное или устаревшее состояние больше не считается подтверждением защиты.
+- Изменение настроек или смена подключения снимает подтверждение, пока служба не вернёт актуальный снимок.
+- Индикаторы «Весь ПК» и приложений пересчитываются при истечении проверки.
+- Повторный запуск закрытых программ в этой ветке недоступен: прежний протокол не подтверждает отдельные записи.
+
+## 1.4.2 — maintenance candidate
+
+- Require typed, current service and policy evidence before a positive protection status.
+- Invalidate cached Whole PC and Bubble badges on expired or missing evidence.
+- Keep the historical closed-program list, but disable reopening because the old protocol cannot confirm individual closure records.
+
+
+## 1.4.1 — локальный кандидат
+
+- Tab и Shift+Tab остаются внутри активного диалога. При закрытии вводного экрана фокус возвращается к доступному элементу; закрывающийся слой перестаёт перехватывать управление.
+- Справка установщика и Windows-архива содержит локальные страницы и иллюстрации для автономного чтения; ссылки в поставляемых копиях учитывают их расположение. Отдельный отчёт о проверках можно читать без соседних файлов.
+
+## 1.4.0 — локальная инженерная сборка
+
+- При потере маршрута незавершённая проверка политики отменяется; старый успешный статус не восстанавливается из устаревшей пробы.
+- Просроченный запрос IPC не начинает изменение состояния. Подтверждение туннельной пробы сбрасывается при переподключении; сопоставление процессов учитывает экземпляр процесса. Повторный запуск закрытых приложений требует подтверждённой защиты.
+- Подтверждение изменения привязки пузыря и точная проверка отдельных условий WFP усилены. Удержание по умолчанию для новых профилей — две секунды.
+- Установщик отличает частичные ошибки регистрации и ярлыков, предупреждает о них и предлагает повтор. При откате сохраняет предыдущее состояние службы.
+- Статусы приложения, CLI и отчётов различают подтверждённые правила, недостаток сведений и модельный режим. Аварийное восстановление не запускает неизвестный повтор автоматически.
+- Проверка выпуска дополнительно сверяет содержимое, метаданные и цепочку исходников; документация точнее описывает ограничения. Стабильный выпуск требует приёмки на отдельной Windows.
+
+## 1.3.3 — в работе
+
+- Исправлено восстановление защиты после запуска Windows. Пузырь исключает VPN-клиенты и системные компоненты из автоматически запомненных файлов до применения правил.
+- Список вспомогательных процессов проверяется по пути и времени запуска. Посторонний процесс со старым идентификатором больше не считается дочерним процессом выбранной программы.
+- В окне видно, если выбранный файл относится к VPN или Nullora и должен оставаться вне пузыря. Подтверждение правил отдельно отражается в карточках программ.
+
+## 1.3.2 — в работе
+
+- Правила для каждого приложения формируются отдельно. Статус показывает, удалось ли сверить активные правила.
+- Диагностика проверяет адреса фактического HTTPS-соединения. Короткий результат показывает имя проверочного сервера без параметров запроса.
+- Исправлена обработка сбоев изменения защиты и сохранения настроек. Служба ограничивает время обмена с окном, а установщик проверяет, что имя службы принадлежит ожидаемой установке.
+- Пакет связывает файлы, исходный коммит и контрольные суммы в одном манифесте. Автоматическая проверка сверяет архивы и комплект перед выдачей.
+
 ## 1.3.1
 
 - Официальные выпуски доступны через GitHub Releases. Для загрузок доступны SHA-256, исходники той же версии и список лицензий.
@@ -86,6 +127,33 @@
 ---
 
 # Changes
+
+## 1.4.1 — local candidate
+
+- Tab and Shift+Tab stay within the active dialog. Closing onboarding restores focus to an available control and prevents the departing overlay from intercepting keyboard input.
+- The installer and Windows archive include offline help pages and artwork. Links in the shipped copies account for their location. The standalone test report can be read without companion files.
+
+## 1.4.0 — local engineering build
+
+- Losing the route cancels unfinished policy verification; stale probe results cannot restore the old success state.
+- Expired IPC requests do not start a state change. Reconnection invalidates sample evidence; process attribution accounts for process identity. Reopening closed apps requires confirmed protection.
+- Bubble-binding confirmation and exact WFP condition readback are hardened. New profiles use a two-second hold by default.
+- Setup distinguishes partial registration and shortcut failures, explains them and offers a retry. Rollback preserves the previous service running state.
+- App, CLI and report states distinguish verified rules, missing evidence and dry-run mode. Unknown emergency recovery outcomes do not trigger an automatic retry.
+- Release checks cross-check contents, metadata and source provenance; documentation describes limitations more accurately. A stable release requires acceptance on a separate Windows test system.
+
+## 1.3.3 — in development
+
+- Fixed protection restoration at Windows startup. VPN clients and system components are removed from automatically learned bubble files before rules are applied.
+- Helper processes are checked by executable path and creation time so reused process identifiers cannot attach older unrelated processes to a selected app.
+- The window identifies VPN or Nullora files that must stay outside a bubble. App cards also reflect whether their rules have been verified.
+
+## 1.3.2 — in development
+
+- Each app gets its own filter rules. The status shows whether the active rules could be checked.
+- Diagnostics checks the addresses of the actual HTTPS connection. The result shows the probe host without query parameters.
+- Fixed error handling for protection changes and saved settings. The service bounds client I/O, and setup checks that the registered service matches the expected installation.
+- The package links its files, source commit and checksums in one manifest. Packaging verifies the archives and release contents before delivery.
 
 ## 1.3.1
 

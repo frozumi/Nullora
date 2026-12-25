@@ -1,12 +1,12 @@
 use crate::check::{self, CheckResult};
 use crate::journal::Journal;
-use crate::recovery::{normal_path, stop_enabled_apps_with_report};
+use crate::recovery::{normal_path, selected, stop_enabled_apps_with_report, Targets};
 use crate::runtime::Host;
 use nullora_core::{Effect, LogCode, Notice, State};
 use nullora_policy::{file_name, App, Bubble, NetMode, Policy, PrivateAddr, Proto, VpnPeer};
 use nullora_wfp::{Engine, FilterSpec, Session, VpnTransport, WfpError, PRIVATE_ALL};
 use nullora_win::net::Iface;
-use nullora_win::procs::{self, Proc};
+use nullora_win::procs::{self, Proc, ProcessInfo};
 use nullora_win::service::PROTECTION_FLAG as FLAG_FILE;
 use serde::Serialize;
 use std::cell::RefCell;
@@ -17,6 +17,8 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 const MAX_LEARNED: usize = 200;
+// Same freshness window as the UI's connection-evidence verdict.
+const REOPEN_PROBE_MAX_AGE: Duration = Duration::from_secs(90);
 const EXISTS_TTL: Duration = Duration::from_secs(20);
 
 type ExistsCache = HashMap<PathBuf, (Instant, bool)>;
@@ -33,11 +35,6 @@ fn cached_file_exists(cache: &mut ExistsCache, p: &Path) -> bool {
     }
     cache.insert(p.to_path_buf(), (Instant::now(), found));
     found
-}
-
-fn filters_differ(expected: &[u64], active: Vec<u64>) -> bool {
-    let active: BTreeSet<_> = active.into_iter().collect();
-    expected.len() != active.len() || expected.iter().any(|id| !active.contains(id))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -74,7 +71,8 @@ pub struct OsHost {
     observed_servers: BTreeSet<(String, IpAddr, u16)>,
     waiting_for_server: BTreeSet<String>,
     ids: Vec<u64>,
-    planned: usize,
+    applied_plan: Vec<FilterSpec>,
+    pub rules_verified: Option<bool>,
     pub rules: RuleSet,
     pub freezing: bool,
     pub frozen: BTreeMap<u32, u64>,
@@ -142,6 +140,18 @@ const INTERPRETERS: [&str; 19] = [
     "wsl.exe",
 ];
 
+pub(crate) fn save_policy(path: &Path, policy: &Policy) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    let mut file = std::fs::File::create(&tmp)?;
+    std::io::Write::write_all(&mut file, policy.to_json().as_bytes())?;
+    file.sync_all()?;
+    drop(file);
+    std::fs::rename(&tmp, path)
+}
+
 fn in_windows_folder(p: &Path) -> bool {
     let windir = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
     let root = format!("{}\\", windir.trim_end_matches('\\').to_lowercase());
@@ -171,6 +181,19 @@ fn shared_browser(p: &Path) -> bool {
     })
 }
 
+fn prune_reserved_paths(
+    policy: &Policy,
+    learned: &mut BTreeMap<String, BTreeSet<PathBuf>>,
+) -> usize {
+    let mut removed = 0;
+    for paths in learned.values_mut() {
+        let before = paths.len();
+        paths.retain(|path| !policy.bubble_path_reserved(&path.to_string_lossy()));
+        removed += before - paths.len();
+    }
+    removed
+}
+
 impl OsHost {
     pub fn new(
         dry: bool,
@@ -186,10 +209,11 @@ impl OsHost {
             let ids = e.active_filter_ids().map_err(|e| e.to_string())?;
             (Some(e), ids)
         };
-        let learned = std::fs::read_to_string(data_dir.join("learned.json"))
+        let mut learned = std::fs::read_to_string(data_dir.join("learned.json"))
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
+        let removed = prune_reserved_paths(&policy, &mut learned);
         let mut host = Self {
             dry,
             engine,
@@ -203,7 +227,8 @@ impl OsHost {
             tun: None,
             observed_servers: BTreeSet::new(),
             waiting_for_server: BTreeSet::new(),
-            planned: ids.len(),
+            applied_plan: Vec::new(),
+            rules_verified: None,
             ids,
             rules: RuleSet::Off,
             freezing: false,
@@ -216,6 +241,16 @@ impl OsHost {
             exists: HashMap::new(),
             journal,
         };
+        if removed > 0 {
+            host.note(
+                "warn",
+                "learned.excluded",
+                format!(
+                    "removed {removed} VPN, Windows or Nullora files from saved bubble helpers"
+                ),
+            );
+            host.save_learned().ok();
+        }
         host.recompute_paths();
         Ok(host)
     }
@@ -238,7 +273,7 @@ impl OsHost {
 
     pub fn filter_count(&self) -> usize {
         if self.dry {
-            self.planned
+            self.applied_plan.len()
         } else {
             self.ids.len()
         }
@@ -269,6 +304,9 @@ impl OsHost {
                     .iter()
                     .filter_map(|app| {
                         let path = expand_env(&app.path).replace('/', "\\").to_lowercase();
+                        if self.policy.bubble_path_reserved(&path) {
+                            return None;
+                        }
                         let included = if path.contains('\\') {
                             paths.contains(&path)
                         } else {
@@ -475,8 +513,9 @@ impl OsHost {
         if let Some(result) = result {
             self.ids = result.map_err(|e| e.to_string())?;
         }
-        self.planned = plan.len();
+        self.applied_plan = plan;
         self.rules = set;
+        self.rules_verified = self.filters_changed().map(|changed| !changed);
         self.waiting_for_server = waiting;
         if set != RuleSet::Off && self.policy.mode == NetMode::Bubble {
             self.applied_paths.clone_from(&self.paths);
@@ -492,7 +531,7 @@ impl OsHost {
             "rules",
             format!(
                 "rules {set:?}: {} filters for {} programs{}",
-                plan.len(),
+                self.applied_plan.len(),
                 self.paths.len(),
                 self.dry_tag()
             ),
@@ -504,16 +543,15 @@ impl OsHost {
         let Some(next) = self.pending.take() else {
             return Ok(());
         };
-        let scope_changed = next.mode != self.policy.mode
+        let check_changed = next.check_targets != self.policy.check_targets
+            || next.mode != self.policy.mode
             || (next.mode == NetMode::Whole && next.whole_pc != self.policy.whole_pc);
         let mut removed_apps = BTreeSet::new();
-        let mut refresh_bubble = false;
+        let refresh_bubble =
+            next.bubbles != self.policy.bubbles || next.whole_pc != self.policy.whole_pc;
         for old in &self.policy.bubbles {
             let new = next.bubbles.iter().find(|bubble| bubble.id == old.id);
-            if old.enabled && new.map_or(true, |bubble| !bubble.enabled) {
-                refresh_bubble = true;
-            }
-            if new.map_or(true, |bubble| {
+            if new.is_none_or(|bubble| {
                 old.apps.iter().any(|app| {
                     !bubble
                         .apps
@@ -522,9 +560,9 @@ impl OsHost {
                 })
             }) {
                 removed_apps.insert(old.id.clone());
-                refresh_bubble = true;
             }
         }
+        let sampled_from = procs::current_file_time();
         let processes = refresh_bubble
             .then(procs::processes)
             .transpose()
@@ -533,7 +571,9 @@ impl OsHost {
         let staged = processes.map(|processes| {
             let mut learned = self.learned.clone();
             learned.retain(|id, _| !removed_apps.contains(id));
-            let bubble = self.detect_bubble(&processes, &mut learned);
+            let bubble = self.detect_bubble(&processes, sampled_from, &mut learned, |pid| {
+                procs::process_info(pid).ok().flatten()
+            });
             (std::mem::replace(&mut self.learned, learned), bubble)
         });
         let saved = if staged.is_some() {
@@ -541,13 +581,16 @@ impl OsHost {
         } else {
             Ok(())
         };
+        let set = self.rules;
+        let mut rules_updated = false;
         let applied = saved.and_then(|_| {
             self.recompute_paths();
-            if self.rules == RuleSet::Off {
-                Ok(())
-            } else {
-                self.set_rules(self.rules)
+            if set != RuleSet::Off {
+                self.set_rules(set)?;
+                rules_updated = true;
             }
+            save_policy(&self.data_dir.join("policy.json"), &self.policy)
+                .map_err(|error| error.to_string())
         });
         if let Err(error) = applied {
             self.policy = previous;
@@ -556,13 +599,21 @@ impl OsHost {
                 self.save_learned().ok();
             }
             self.recompute_paths();
+            if rules_updated {
+                if let Err(rollback) = self.set_rules(set) {
+                    self.rules_verified = None;
+                    return Err(format!(
+                        "could not save policy: {error}; could not restore rules: {rollback}"
+                    ));
+                }
+            }
             return Err(error);
         }
         if let Some((_, bubble)) = staged {
             self.bubble = bubble;
             self.thaw_frozen(true);
         }
-        if scope_changed {
+        if check_changed {
             self.last_check = None;
         }
         self.committed = true;
@@ -576,8 +627,8 @@ impl OsHost {
     pub fn filters_changed(&self) -> Option<bool> {
         match &self.engine {
             Some(e) if self.rules != RuleSet::Off && !self.ids.is_empty() => {
-                match e.active_filter_ids() {
-                    Ok(active) => Some(filters_differ(&self.ids, active)),
+                match e.active_filters_match(&self.ids, &self.applied_plan) {
+                    Ok(matches) => Some(!matches),
                     Err(err) => {
                         self.note("warn", "canary", format!("cannot list filters: {err}"));
                         None
@@ -617,6 +668,9 @@ impl OsHost {
     }
 
     fn keep_path(&self, p: &Path) -> bool {
+        if self.policy.bubble_path_reserved(&p.to_string_lossy()) {
+            return false;
+        }
         if shared_browser(p) {
             return self.policy.enabled_apps().any(|(_, app)| {
                 let configured = PathBuf::from(expand_env(&app.path));
@@ -652,7 +706,9 @@ impl OsHost {
             .enabled_apps()
             .map(|(_, app)| PathBuf::from(expand_env(&app.path)))
             .filter(|path| {
-                path.is_absolute() && (self.policy.interp_by_path || !in_windows_folder(path))
+                path.is_absolute()
+                    && !self.policy.bubble_path_reserved(&path.to_string_lossy())
+                    && (self.policy.interp_by_path || !in_windows_folder(path))
             })
             .collect::<BTreeSet<_>>();
         let mut paths = explicit
@@ -691,58 +747,37 @@ impl OsHost {
     fn detect_bubble(
         &mut self,
         procs: &[Proc],
+        sampled_from: u64,
         learned: &mut BTreeMap<String, BTreeSet<PathBuf>>,
+        inspect: impl Fn(u32) -> Option<ProcessInfo>,
     ) -> Vec<BubbleProc> {
-        let me = std::process::id();
         learned.retain(|id, _| self.policy.bubbles.iter().any(|b| &b.id == id));
+        prune_reserved_paths(&self.policy, learned);
         let mut seen = BTreeSet::new();
         let mut bubble = Vec::new();
         for b in self.policy.bubbles.iter().filter(|b| b.enabled) {
-            let wanted: Vec<(String, Option<String>)> = b
-                .apps
-                .iter()
-                .filter_map(|a| {
-                    let full = expand_env(&a.path);
-                    let name = file_name_lower(&full)?;
-                    if nullora_policy::is_system_exe(&name) {
-                        return None;
-                    }
-                    let exact = full.contains(['\\', '/']).then(|| full.to_lowercase());
-                    Some((name, exact))
-                })
-                .collect();
-            let is_root = |p: &Proc| {
-                let name = p.name.to_lowercase();
-                wanted.iter().any(|(n, exact)| {
-                    *n == name
-                        && exact.as_ref().map_or(true, |full| {
-                            procs::image_path(p.pid).is_some_and(|img| img.to_lowercase() == *full)
-                        })
-                })
-            };
-            let roots: Vec<&Proc> = procs
-                .iter()
-                .filter(|p| is_root(p) && !procs.iter().any(|q| q.pid == p.ppid && is_root(q)))
-                .collect();
+            let wanted = Targets::from_apps(b.apps.iter());
+            let members = selected(procs, &wanted, &self.policy, sampled_from, |pid| {
+                Ok(inspect(pid))
+            })
+            .unwrap_or_default();
             let set = learned.entry(b.id.clone()).or_default();
-            for p in procs::descendants(procs, &roots) {
-                if p.pid == me || !seen.insert(p.pid) {
+            for member in members {
+                let p = member.process;
+                let info = member.info;
+                let path = PathBuf::from(&info.path);
+                if self.keep_path(&path) {
+                    set.insert(path);
+                }
+                if !seen.insert(p.pid) {
                     continue;
                 }
-                let info = procs::process_info(p.pid).ok().flatten();
-                let start = info.as_ref().map(|process| process.start);
-                let path = info.map(|process| process.path);
-                if let Some(found) = &path {
-                    let pb = PathBuf::from(found);
-                    if self.keep_path(&pb) {
-                        set.insert(pb);
-                    }
-                }
+                let start = Some(info.start);
                 bubble.push(BubbleProc {
                     pid: p.pid,
                     name: p.name.clone(),
-                    path,
-                    frozen: start.is_some() && start == self.frozen.get(&p.pid).copied(),
+                    path: Some(info.path),
+                    frozen: start == self.frozen.get(&p.pid).copied(),
                     bubble: b.id.clone(),
                     start,
                 });
@@ -757,9 +792,11 @@ impl OsHost {
         bubble
     }
 
-    pub fn update_bubble(&mut self, procs: &[Proc]) -> bool {
+    pub fn update_bubble(&mut self, procs: &[Proc], sampled_from: u64) -> bool {
         let mut learned = self.learned.clone();
-        self.bubble = self.detect_bubble(procs, &mut learned);
+        self.bubble = self.detect_bubble(procs, sampled_from, &mut learned, |pid| {
+            procs::process_info(pid).ok().flatten()
+        });
         self.frozen
             .retain(|pid, _| procs.iter().any(|p| p.pid == *pid));
         if learned != self.learned {
@@ -798,6 +835,12 @@ impl OsHost {
         let mut done = 0;
         let mut attempted = 0;
         for process in &mut self.bubble {
+            if self
+                .policy
+                .bubble_path_reserved(process.path.as_deref().unwrap_or(&process.name))
+            {
+                continue;
+            }
             let Some(start) = process.start else { continue };
             if self.frozen.get(&process.pid) == Some(&start) {
                 continue;
@@ -881,6 +924,16 @@ impl OsHost {
     }
 
     pub(crate) fn outage_apps(&self) -> Vec<OutageApp<'_>> {
+        let verified = self.rules_verified == Some(true)
+            && self.tun.is_some()
+            && !self.policy.check_targets.is_empty()
+            && self.last_check.as_ref().is_some_and(|check| {
+                check.ok
+                    && check.via_tunnel
+                    && check
+                        .at
+                        .is_some_and(|at| at.elapsed() <= REOPEN_PROBE_MAX_AGE)
+            });
         let paths: BTreeSet<_> =
             if self.outage_closed.is_empty() || self.policy.mode == NetMode::Whole {
                 BTreeSet::new()
@@ -893,7 +946,8 @@ impl OsHost {
         self.outage_closed
             .iter()
             .map(|(key, app)| {
-                let can_reopen = self.rules == RuleSet::Normal
+                let can_reopen = verified
+                    && self.rules == RuleSet::Normal
                     && self.configured_app_at(key).is_some()
                     && !self.waiting_for_server.contains(key)
                     && (self.policy.mode == NetMode::Whole || paths.contains(key));
@@ -973,7 +1027,7 @@ impl OsHost {
         }
         let r = check::run(
             &self.policy.check_targets,
-            self.tun.as_ref().map(|t| t.index),
+            self.tun.as_ref(),
             check::MIN_TIMEOUT,
         );
         let ok = r.ok;
@@ -1080,16 +1134,15 @@ mod tests {
     use nullora_policy::{App, Bubble};
 
     #[test]
-    fn integrity_check_compares_the_active_filter_set() {
-        assert!(!filters_differ(&[11, 22], vec![22, 11]));
-        assert!(filters_differ(&[11, 22], vec![11]));
-        assert!(filters_differ(&[11, 22], vec![11, 33]));
-        assert!(filters_differ(&[11, 22], vec![11, 22, 33]));
+    fn dry_run_does_not_confirm_filter_integrity() {
         assert_eq!(dry_host().filters_changed(), None);
     }
 
     fn dry_host() -> OsHost {
-        let dir = std::env::temp_dir().join(format!("nullora-host-{}", std::process::id()));
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("nullora-host-{}-{id}", std::process::id()));
         OsHost::new(
             true,
             Policy::default(),
@@ -1275,11 +1328,182 @@ mod tests {
                 name: "other.exe".into(),
             },
         ];
-        h.update_bubble(&procs);
+        let mut learned = BTreeMap::new();
+        h.bubble = h.detect_bubble(&procs, 100, &mut learned, |pid| {
+            let (path, start) = match pid {
+                10 => (r"C:\Tools\cargo.exe", 10),
+                11 => (r"C:\Windows\System32\cmd.exe", 11),
+                12 => (r"C:\Tools\other.exe", 12),
+                _ => return None,
+            };
+            Some(ProcessInfo {
+                path: path.into(),
+                start,
+            })
+        });
         let pids: Vec<u32> = h.bubble.iter().map(|p| p.pid).collect();
         assert_eq!(pids, [10, 11]);
         assert!(h.bubble.iter().all(|p| p.bubble == "tools"));
         assert!(h.paths.iter().all(|p| !shared_by_path(p)));
+    }
+
+    #[test]
+    fn boot_restores_only_supported_bubble_paths_from_an_old_cache() {
+        use nullora_wfp::{Cond, Layer};
+
+        let host = dry_host();
+        let dir = host.data_dir.clone();
+        std::fs::create_dir_all(&dir).unwrap();
+        let protected = dir.join("protected.exe");
+        let helper = dir.join("helper.exe");
+        let happ = dir.join("Happ.exe");
+        let happd = dir.join("happd.exe");
+        let xray = dir.join("XRAY.exe");
+        let own = dir.join("nullora-svc.exe");
+        let custom = dir.join("custom-tunnel.exe");
+        for path in [&protected, &helper, &happ, &happd, &xray, &own, &custom] {
+            std::fs::write(path, b"fixture").unwrap();
+        }
+        let mut policy = host.policy.clone();
+        let bubble = &mut policy.bubbles[0];
+        bubble.apps = [&protected, &happ]
+            .into_iter()
+            .map(|path| App {
+                name: path.file_stem().unwrap().to_string_lossy().into_owned(),
+                path: path.to_string_lossy().into_owned(),
+            })
+            .collect();
+        bubble.vpn_server = Some(VpnPeer {
+            program_path: custom.to_string_lossy().into_owned(),
+            address: "203.0.113.8".parse().unwrap(),
+            port: 443,
+            proto: Proto::Tcp,
+        });
+        let id = bubble.id.clone();
+        let previous = BTreeMap::from([(
+            id.clone(),
+            BTreeSet::from([
+                helper.clone(),
+                happ.clone(),
+                happd.clone(),
+                xray.clone(),
+                own.clone(),
+                custom.clone(),
+            ]),
+        )]);
+        std::fs::write(
+            dir.join("learned.json"),
+            serde_json::to_vec(&previous).unwrap(),
+        )
+        .unwrap();
+
+        let mut restored = OsHost::new(
+            true,
+            policy,
+            dir.clone(),
+            Rc::new(RefCell::new(Journal::default())),
+        )
+        .unwrap();
+        assert_eq!(restored.learned[&id], BTreeSet::from([helper.clone()]));
+        assert_eq!(
+            restored.paths.iter().cloned().collect::<BTreeSet<_>>(),
+            BTreeSet::from([protected.clone(), helper.clone()])
+        );
+        for set in [RuleSet::Normal, RuleSet::Lockdown] {
+            restored.set_rules(set).unwrap();
+            let plan = restored.plan(set);
+            assert!(!plan.is_empty());
+            assert!(plan.iter().all(|rule| {
+                Layer::BUBBLE.contains(&rule.layer)
+                    && rule.conds.iter().any(|cond| {
+                        matches!(cond, Cond::App(path)
+                        if path == &protected || path == &helper)
+                    })
+                    && !rule.conds.iter().any(|cond| {
+                        matches!(cond, Cond::App(path)
+                        if path != &protected && path != &helper)
+                    })
+                    && !rule
+                        .conds
+                        .iter()
+                        .any(|cond| matches!(cond, Cond::LocalInterface(_)))
+            }));
+        }
+        assert_eq!(
+            restored.covered_apps()[id.as_str()],
+            [protected.to_string_lossy().as_ref()]
+        );
+        let saved: BTreeMap<String, BTreeSet<PathBuf>> =
+            serde_json::from_slice(&std::fs::read(dir.join("learned.json")).unwrap()).unwrap();
+        assert_eq!(saved[&id], BTreeSet::from([helper]));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn discovers_real_helpers_without_following_reused_pids_or_vpn_subtrees() {
+        let mut host = dry_host();
+        host.policy.bubbles[0].apps = vec![App {
+            name: "Protected".into(),
+            path: "protected.exe".into(),
+        }];
+        host.policy.bubbles[0].vpn_server = Some(VpnPeer {
+            program_path: r"C:\VPN\custom.exe".into(),
+            address: "203.0.113.8".parse().unwrap(),
+            port: 443,
+            proto: Proto::Tcp,
+        });
+        let samples = [
+            (100001, 0, "protected.exe", r"C:\Apps\protected.exe", 20),
+            (100002, 100001, "helper.exe", r"C:\Apps\helper.exe", 21),
+            (100003, 100002, "worker.exe", r"C:\Apps\worker.exe", 23),
+            (100004, 100001, "old.exe", r"C:\Other\old.exe", 10),
+            (
+                100005,
+                100004,
+                "unrelated.exe",
+                r"C:\Other\unrelated.exe",
+                24,
+            ),
+            (100006, 100001, "Happ.exe", r"C:\VPN\Happ.exe", 21),
+            (100007, 100006, "agent.exe", r"C:\VPN\agent.exe", 22),
+            (
+                100008,
+                100001,
+                "nullora-svc.exe",
+                r"C:\Nullora\nullora-svc.exe",
+                21,
+            ),
+            (100009, 100001, "custom.exe", r"C:\VPN\custom.exe", 21),
+            (100010, 100009, "transport.exe", r"C:\VPN\transport.exe", 24),
+            (100011, 100001, "new.exe", r"C:\Other\new.exe", 80),
+        ];
+        let processes: Vec<_> = samples
+            .iter()
+            .map(|&(pid, ppid, name, _, _)| Proc {
+                pid,
+                ppid,
+                name: name.into(),
+            })
+            .collect();
+        let mut learned = BTreeMap::new();
+        host.bubble = host.detect_bubble(&processes, 50, &mut learned, |pid| {
+            samples
+                .iter()
+                .find(|row| row.0 == pid)
+                .map(|row| ProcessInfo {
+                    path: row.3.into(),
+                    start: row.4,
+                })
+        });
+        let expected = [100001, 100002, 100003];
+        assert_eq!(
+            host.bubble.iter().map(|p| p.pid).collect::<Vec<_>>(),
+            expected
+        );
+        assert_eq!(learned["claude"].len(), expected.len());
+        host.freeze_all();
+        assert_eq!(host.frozen.keys().copied().collect::<Vec<_>>(), expected);
+        host.thaw_all();
     }
 
     #[test]
@@ -1308,7 +1532,7 @@ mod tests {
         }];
         h.exec(Effect::ApplyRules).unwrap();
         assert_eq!(h.rules, RuleSet::Normal);
-        assert_eq!(h.filter_count(), 12);
+        assert_eq!(h.filter_count(), h.plan(RuleSet::Normal).len());
         h.exec(Effect::FreezeBubble).unwrap();
         assert!(h.frozen.contains_key(&std::process::id()));
         h.exec(Effect::ThawBubble).unwrap();
@@ -1359,7 +1583,7 @@ mod tests {
             set.insert(file.clone());
             alive.push(file);
         }
-        h.update_bubble(&[]);
+        h.update_bubble(&[], procs::current_file_time());
         let kept = &h.learned["claude"];
         assert_eq!(kept.len(), 150);
         assert!(alive.iter().all(|p| kept.contains(p)));
@@ -1401,7 +1625,13 @@ mod tests {
             serde_json::from_slice(&std::fs::read(dir.join("learned.json")).unwrap()).unwrap();
         assert!(!saved[&id].contains(&helper));
 
-        for path in [removed, helper, kept, dir.join("learned.json")] {
+        for path in [
+            removed,
+            helper,
+            kept,
+            dir.join("learned.json"),
+            dir.join("policy.json"),
+        ] {
             std::fs::remove_file(path).unwrap();
         }
         std::fs::remove_dir(dir).unwrap();
@@ -1422,7 +1652,33 @@ mod tests {
         assert!(!host.outage_apps()[0].can_reopen);
 
         host.rules = RuleSet::Normal;
+        assert!(!host.outage_apps()[0].can_reopen);
+        host.tun = Some(Iface {
+            luid: 1,
+            index: 2,
+            alias: "synthetic".into(),
+            description: String::new(),
+            up: true,
+            if_type: 53,
+        });
+        host.rules_verified = Some(true);
+        assert!(!host.outage_apps()[0].can_reopen);
+        host.last_check = Some(CheckResult {
+            ok: true,
+            ms: 1,
+            target: "synthetic".into(),
+            via_tunnel: true,
+            error: None,
+            reason: None,
+            at: Some(Instant::now()),
+        });
         assert!(host.outage_apps()[0].can_reopen);
+        host.rules_verified = Some(false);
+        assert!(!host.outage_apps()[0].can_reopen);
+        host.rules_verified = Some(true);
+        host.last_check.as_mut().unwrap().at = Some(Instant::now() - Duration::from_secs(91));
+        assert!(!host.outage_apps()[0].can_reopen);
+        host.last_check.as_mut().unwrap().at = Some(Instant::now());
         host.policy.bubbles[0].enabled = false;
         assert!(!host.outage_apps()[0].can_reopen);
 
@@ -1445,5 +1701,21 @@ mod tests {
         h.exec(Effect::CommitPendingRules).unwrap();
         assert_eq!(h.policy.pause_default_min, 30);
         assert!(h.committed);
+    }
+
+    #[test]
+    fn failed_policy_persistence_keeps_the_old_configuration() {
+        let mut host = dry_host();
+        let previous = host.policy.clone();
+        let protected = host.data_dir.join("policy.json");
+        std::fs::create_dir_all(&protected).unwrap();
+        host.set_pending(Policy {
+            pause_default_min: 30,
+            ..previous.clone()
+        });
+        assert!(host.exec(Effect::CommitPendingRules).is_err());
+        assert!(host.policy == previous);
+        assert!(!host.committed);
+        std::fs::remove_dir_all(&host.data_dir).unwrap();
     }
 }

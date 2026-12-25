@@ -30,6 +30,7 @@ pub struct Registration {
 pub trait Host {
     fn stop_ui(&self, install_dir: &Path);
     fn service_exists(&self) -> Result<bool>;
+    fn service_was_running(&self) -> Result<bool>;
     fn stop_service(&self) -> Result<()>;
     fn remove_service(&self) -> Result<()>;
     fn add_service(&self, exe: &Path) -> Result<()>;
@@ -145,20 +146,38 @@ impl Host for WinHost {
             return;
         };
         for p in running {
-            let is_ours = p.pid != me
-                && p.name.eq_ignore_ascii_case(crate::layout::APP_EXE)
-                && procs::image_path(p.pid).is_some_and(|path| same_file(Path::new(&path), &ours));
-            if is_ours {
-                let _ = procs::terminate(p.pid);
+            if p.pid == me || !p.name.eq_ignore_ascii_case(crate::layout::APP_EXE) {
+                continue;
+            }
+            if let Ok(Some(info)) = procs::process_info(p.pid) {
+                if same_file(Path::new(&info.path), &ours) {
+                    let _ = procs::terminate_and_wait(p.pid, info.start, Duration::from_secs(2));
+                }
             }
         }
     }
 
     fn service_exists(&self) -> Result<bool> {
-        Ok(!matches!(state(service::NAME)?, ServiceState::Missing))
+        let exe = layout::Layout::system()?.service_exe();
+        service::registered_as(service::NAME, &format!("\"{}\" service", exe.display()))
+    }
+
+    fn service_was_running(&self) -> Result<bool> {
+        match state(service::NAME)? {
+            ServiceState::Starting | ServiceState::Running => Ok(true),
+            ServiceState::Stopping | ServiceState::Stopped => Ok(false),
+            // Identity was just verified. A disappearing/unknown service cannot
+            // be restored to a known prior state, so leave it alone.
+            _ => Err(Error::other(
+                "cannot determine the previous Nullora service state",
+            )),
+        }
     }
 
     fn stop_service(&self) -> Result<()> {
+        if !self.service_exists()? {
+            return Ok(());
+        }
         match state(service::NAME)? {
             ServiceState::Missing | ServiceState::Stopped => return Ok(()),
             ServiceState::Stopping => {}
@@ -178,7 +197,7 @@ impl Host for WinHost {
     }
 
     fn remove_service(&self) -> Result<()> {
-        if matches!(state(service::NAME)?, ServiceState::Missing) {
+        if !self.service_exists()? {
             return Ok(());
         }
         service::uninstall(service::NAME)?;
@@ -199,6 +218,9 @@ impl Host for WinHost {
     }
 
     fn start_service(&self) -> Result<()> {
+        if !self.service_exists()? {
+            return Err(ErrorKind::NotFound.into());
+        }
         if !matches!(
             state(service::NAME)?,
             ServiceState::Running | ServiceState::Starting
@@ -293,7 +315,7 @@ mod tests {
 
     #[test]
     fn the_uninstall_entry_is_written_and_removed() {
-        let key = format!(r"Software\NulloraTest\arp-{}", std::process::id());
+        let key = format!(r"Software\NulloraSetupFixture-{}", std::process::id());
         let host = WinHost::with_registry(Root::User, &key);
         let entry = Registration {
             version: "9.9.9".into(),
@@ -314,7 +336,6 @@ mod tests {
         );
         host.unregister().unwrap();
         assert_eq!(registry::string(Root::User, &key, "DisplayName"), None);
-        registry::delete_tree(Root::User, r"Software\NulloraTest").unwrap();
     }
 
     #[test]

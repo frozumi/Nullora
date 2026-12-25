@@ -1,6 +1,6 @@
 # Ограничения и отказ от гарантий
 
-Редакция от 16 декабря 2026 г. Применяется к Nullora 1.3.1.
+Редакция от 22 декабря 2026 г. Применяется к Nullora 1.4.1.
 
 Откройте этот документ, когда хотите понять, что означает статус защиты и на какие условия распространяется лицензия. Если прямо сейчас нужно вернуть подключение, начните с восстановления. [Аварийное восстановление](docs/RECOVERY.md).
 
@@ -36,7 +36,7 @@ Nullora — независимый проект. Названия Windows, Claud
 
 # Limitations and warranty disclaimer
 
-Revision dated December 16, 2026. Applies to Nullora 1.3.1.
+Revision dated December 22, 2026. Applies to Nullora 1.4.1.
 
 Use this document to understand what a protection status means and which license terms apply. If you need connectivity back now, start with recovery. [Emergency recovery](docs/RECOVERY.md).
 

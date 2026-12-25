@@ -15,19 +15,20 @@ export function createPreview() {
     checkTargets: ['https://checkip.amazonaws.com', 'https://api.ipify.org'],
   };
   const status = {
-    version: '1.3.1',
+    version: '1.4.2',
     mode: policy.mode,
     dryRun: params.get('dry') !== '0',
     state: params.get('state') || 'OK',
     face: 'ok',
     setupReason: params.get('reason'),
     fails: 0,
+    checksEnabled: true,
     busy: null,
     pauseLeftS: null,
     tunnel: params.get('tunnel') === 'none' ? null : params.get('tunnel') === 'wg' ? { alias: 'wg0', description: 'WireGuard Tunnel', luid: 1, index: 58 } : { alias: 'happ-xray', description: 'Happ Tunnel', luid: 1, index: 58 },
     happRunning: true,
     lastCheck: params.get('check') === 'bad' ? { ok: false, ms: 0, agoS: 2, target: '', viaTunnel: false } : { ok: true, ms: 78, agoS: 3, target: 'https://api.ipify.org', viaTunnel: true },
-    rules: { set: params.get('state') === 'SETUP' ? 'off' : 'normal', filters: params.get('state') === 'SETUP' ? 0 : 20, paths: [], coveredApps: { claude: ['Claude.exe'] }, learned: { claude: 4 } },
+    rules: { set: params.get('state') === 'SETUP' ? 'off' : 'normal', filters: params.get('state') === 'SETUP' ? 0 : 20, verified: params.get('state') !== 'SETUP', paths: [], reservedApps: {claude:[],discord:[]}, coveredApps: { claude: ['Claude.exe'] }, learned: { claude: 4 } },
     bubble: {
       coveredProcesses: [100, 101, 102, 103],
       processes: ['claude.exe', 'claude.exe', 'claude.exe', 'bash.exe', 'python.exe'].map((name, i) => ({

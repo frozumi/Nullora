@@ -57,6 +57,7 @@ const EVENT_LABELS = {
   'diagnose': 'diagnose',
   'emergency.apps': 'appsOpen',
   'emergency.release': 'release',
+  'learned.excluded': 'connectionExcluded',
 };
 
 function eventLabel(event) {
@@ -272,7 +273,7 @@ export function mount(root, params = {}) {
     limit += PAGE_SIZE;
     render();
   });
-  copy.addEventListener('click', () => copyHistory(visible.map(({ event, label }) => ({ ...event, text: label })), copy));
+  copy.addEventListener('click', () => copyHistory(visible.map(({ event }) => event), copy));
   root.querySelector('[data-report]').addEventListener('click', openReport);
   render();
   return on((what) => {

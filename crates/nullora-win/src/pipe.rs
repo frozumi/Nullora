@@ -2,19 +2,25 @@ use crate::identity::{self, Peer, SecurityDescriptor};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::windows::fs::OpenOptionsExt;
-use std::os::windows::io::{AsRawHandle, FromRawHandle};
-use std::ptr::null_mut;
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
-use windows_sys::Win32::Foundation::{ERROR_PIPE_CONNECTED, INVALID_HANDLE_VALUE};
+use std::time::{Duration, Instant};
+use windows_sys::Win32::Foundation::{
+    ERROR_BROKEN_PIPE, ERROR_IO_PENDING, ERROR_PIPE_CONNECTED, HANDLE, INVALID_HANDLE_VALUE,
+    WAIT_OBJECT_0, WAIT_TIMEOUT,
+};
 use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
 use windows_sys::Win32::Storage::FileSystem::{
-    FILE_GENERIC_READ, FILE_WRITE_DATA, SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT,
+    ReadFile, WriteFile, FILE_FLAG_OVERLAPPED, FILE_GENERIC_READ, FILE_WRITE_DATA,
+    SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT,
 };
 use windows_sys::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeServerProcessId,
 };
+use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject, INFINITE};
+use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 
 pub const DEFAULT_SDDL: &str = "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;OW)";
 pub const MAX_LINE: u64 = 300 * 1024;
@@ -26,6 +32,8 @@ const RETRY_PAUSE: Duration = Duration::from_millis(200);
 const PIPE_REJECT_REMOTE_CLIENTS: u32 = 8;
 const PIPE_UNLIMITED_INSTANCES: u32 = 255;
 const BUF: u32 = 64 * 1024;
+const FRAME_TIMEOUT: Duration = Duration::from_secs(5);
+const CLIENT_TIMEOUT: Duration = Duration::from_secs(24);
 
 pub fn path(name: &str) -> String {
     format!(r"\\.\pipe\{name}")
@@ -72,6 +80,7 @@ fn create_instance(name: &[u16], sd: &SecurityDescriptor, first: bool) -> std::i
         let h = CreateNamedPipeW(
             name.as_ptr(),
             PIPE_ACCESS_DUPLEX
+                | FILE_FLAG_OVERLAPPED
                 | if first {
                     FILE_FLAG_FIRST_PIPE_INSTANCE
                 } else {
@@ -91,15 +100,72 @@ fn create_instance(name: &[u16], sd: &SecurityDescriptor, first: bool) -> std::i
     }
 }
 
+fn overlapped(
+    pipe: HANDLE,
+    deadline: Option<Instant>,
+    start: impl FnOnce(*mut OVERLAPPED) -> i32,
+) -> std::io::Result<u32> {
+    let ms = match deadline {
+        Some(deadline) => {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(std::io::ErrorKind::TimedOut.into());
+            }
+            u32::try_from(left.as_millis())
+                .unwrap_or(INFINITE - 1)
+                .max(1)
+        }
+        None => INFINITE,
+    };
+    // SAFETY: this operation owns both its event and OVERLAPPED storage until I/O completes.
+    unsafe {
+        let event = CreateEventW(null(), 1, 0, null());
+        if event.is_null() {
+            return Err(std::io::Error::last_os_error());
+        }
+        let _event = OwnedHandle::from_raw_handle(event);
+        let mut operation = OVERLAPPED {
+            hEvent: event,
+            ..Default::default()
+        };
+        let mut transferred = 0;
+        if start(&mut operation) == 0 {
+            let error = std::io::Error::last_os_error();
+            if error.raw_os_error() != Some(ERROR_IO_PENDING as i32) {
+                return Err(error);
+            }
+            let wait = WaitForSingleObject(event, ms);
+            if wait != WAIT_OBJECT_0 {
+                let error = if wait == WAIT_TIMEOUT {
+                    std::io::ErrorKind::TimedOut.into()
+                } else {
+                    std::io::Error::last_os_error()
+                };
+                CancelIoEx(pipe, &operation);
+                GetOverlappedResult(pipe, &operation, &mut transferred, 1);
+                return Err(error);
+            }
+        }
+        if GetOverlappedResult(pipe, &operation, &mut transferred, 0) == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(transferred)
+    }
+}
+
 fn connect(file: &File) -> std::io::Result<()> {
-    if unsafe { ConnectNamedPipe(file.as_raw_handle(), null_mut()) } != 0 {
-        return Ok(());
-    }
-    let e = std::io::Error::last_os_error();
-    if e.raw_os_error() == Some(ERROR_PIPE_CONNECTED as i32) {
-        return Ok(());
-    }
-    Err(e)
+    let pipe = file.as_raw_handle();
+    overlapped(pipe, None, |operation| unsafe {
+        ConnectNamedPipe(pipe, operation)
+    })
+    .map(|_| ())
+    .or_else(|error| {
+        if error.raw_os_error() == Some(ERROR_PIPE_CONNECTED as i32) {
+            Ok(())
+        } else {
+            Err(error)
+        }
+    })
 }
 
 pub struct Listener {
@@ -157,27 +223,75 @@ where
 
 type Handler = dyn Fn(&str, Option<&Peer>) -> String + Send + Sync;
 
+struct FrameIo<'a> {
+    pipe: &'a File,
+    deadline: Instant,
+}
+
+impl Read for FrameIo<'_> {
+    fn read(&mut self, data: &mut [u8]) -> std::io::Result<usize> {
+        let pipe = self.pipe.as_raw_handle();
+        let count = u32::try_from(data.len()).unwrap_or(u32::MAX);
+        // SAFETY: overlapped completes or cancels I/O before the buffer leaves this scope.
+        match overlapped(pipe, Some(self.deadline), |op| unsafe {
+            ReadFile(pipe, data.as_mut_ptr(), count, null_mut(), op)
+        }) {
+            Ok(read) => Ok(read as usize),
+            Err(error) if error.raw_os_error() == Some(ERROR_BROKEN_PIPE as i32) => Ok(0),
+            Err(error) => Err(error),
+        }
+    }
+}
+
+impl Write for FrameIo<'_> {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        let pipe = self.pipe.as_raw_handle();
+        let count = u32::try_from(data.len()).unwrap_or(u32::MAX);
+        // SAFETY: overlapped completes or cancels I/O before the buffer leaves this scope.
+        overlapped(pipe, Some(self.deadline), |op| unsafe {
+            WriteFile(pipe, data.as_ptr(), count, null_mut(), op)
+        })
+        .map(|written| written as usize)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn read_frame(reader: &mut impl BufRead, limit: u64) -> std::io::Result<Option<String>> {
+    let mut line = String::new();
+    if reader.take(limit).read_line(&mut line)? == 0 {
+        return Ok(None);
+    }
+    if !line.ends_with('\n') {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "incomplete pipe frame",
+        ));
+    }
+    line.truncate(line.trim_end_matches(['\r', '\n']).len());
+    Ok(Some(line))
+}
+
 fn client(file: File, handler: &Handler) {
-    let Ok(mut out) = file.try_clone() else {
-        return;
-    };
-    let mut reader = BufReader::new(file.take(u64::MAX));
+    let mut reader = BufReader::new(FrameIo {
+        pipe: &file,
+        deadline: Instant::now() + FRAME_TIMEOUT,
+    });
     loop {
-        let mut line = String::new();
-        reader.get_mut().set_limit(MAX_LINE);
-        match reader.read_line(&mut line) {
-            Ok(0) | Err(_) => return,
-            Ok(_) if !line.ends_with('\n') => {
-                let _ = writeln!(out, r#"{{"ok":false,"error":"request too long"}}"#);
-                return;
-            }
-            Ok(_) => {
-                let peer = identity::pipe_peer(out.as_raw_handle()).ok();
-                let reply = handler(line.trim_end(), peer.as_ref());
-                if writeln!(out, "{reply}").and_then(|_| out.flush()).is_err() {
-                    return;
-                }
-            }
+        reader.get_mut().deadline = Instant::now() + FRAME_TIMEOUT;
+        let Ok(Some(line)) = read_frame(&mut reader, MAX_LINE) else {
+            return;
+        };
+        let peer = identity::pipe_peer(file.as_raw_handle()).ok();
+        let reply = handler(&line, peer.as_ref());
+        let mut out = FrameIo {
+            pipe: &file,
+            deadline: Instant::now() + FRAME_TIMEOUT,
+        };
+        if writeln!(out, "{reply}").is_err() {
+            return;
         }
     }
 }
@@ -192,9 +306,16 @@ pub fn request_checked(
     expected_server: Option<u32>,
 ) -> std::io::Result<String> {
     const ERROR_PIPE_BUSY: i32 = 231;
+    if line.len() as u64 >= MAX_LINE || line.contains(['\n', '\r']) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "invalid pipe request frame",
+        ));
+    }
     let open = || {
         std::fs::OpenOptions::new()
             .access_mode(FILE_GENERIC_READ | FILE_WRITE_DATA)
+            .custom_flags(FILE_FLAG_OVERLAPPED)
             .security_qos_flags(SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION)
             .open(path(name))
     };
@@ -208,7 +329,7 @@ pub fn request_checked(
             _ => break,
         }
     }
-    let mut f = f?;
+    let f = f?;
     if let Some(expected) = expected_server {
         let mut actual = 0;
         if unsafe { GetNamedPipeServerProcessId(f.as_raw_handle(), &mut actual) } == 0 {
@@ -221,16 +342,29 @@ pub fn request_checked(
             ));
         }
     }
-    writeln!(f, "{line}")?;
-    f.flush()?;
-    let mut reply = String::new();
-    BufReader::new(f.take(MAX_LINE * 4)).read_line(&mut reply)?;
-    Ok(reply.trim_end().to_string())
+    let mut io = FrameIo {
+        pipe: &f,
+        deadline: Instant::now() + CLIENT_TIMEOUT,
+    };
+    writeln!(io, "{line}")?;
+    read_frame(&mut BufReader::new(io), MAX_LINE * 4)?
+        .ok_or_else(|| std::io::ErrorKind::UnexpectedEof.into())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn framing_requires_complete_utf8_with_a_bounded_delimiter() {
+        let mut input = &b"hello\r\nworld\n"[..];
+        assert_eq!(read_frame(&mut input, 8).unwrap().as_deref(), Some("hello"));
+        assert_eq!(read_frame(&mut input, 8).unwrap().as_deref(), Some("world"));
+        assert!(read_frame(&mut input, 8).unwrap().is_none());
+        for invalid in [&b"no newline"[..], &b"too long\n"[..], &b"\xff\n"[..]] {
+            assert!(read_frame(&mut &*invalid, 8).is_err());
+        }
+    }
 
     #[test]
     fn round_trip_over_a_real_pipe() {

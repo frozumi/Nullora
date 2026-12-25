@@ -1,12 +1,17 @@
 use std::ffi::c_void;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::ptr::{null, null_mut};
 use std::time::Duration;
 use windows_sys::Win32::Networking::WinHttp::{
     WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryHeaders,
-    WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetOption,
-    WinHttpSetTimeouts, WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_DISABLE_AUTHENTICATION,
-    WINHTTP_DISABLE_COOKIES, WINHTTP_DISABLE_REDIRECTS, WINHTTP_FLAG_SECURE,
-    WINHTTP_OPTION_DISABLE_FEATURE, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
+    WinHttpQueryOption, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest,
+    WinHttpSetOption, WinHttpSetTimeouts, WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_CONNECTION_INFO,
+    WINHTTP_DISABLE_AUTHENTICATION, WINHTTP_DISABLE_COOKIES, WINHTTP_DISABLE_REDIRECTS,
+    WINHTTP_FLAG_SECURE, WINHTTP_OPTION_CONNECTION_INFO, WINHTTP_OPTION_DISABLE_FEATURE,
+    WINHTTP_OPTION_RESOLUTION_HOSTNAME, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
+};
+use windows_sys::Win32::Networking::WinSock::{
+    AF_INET, AF_INET6, SOCKADDR_IN, SOCKADDR_IN6, SOCKADDR_STORAGE,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,13 +83,61 @@ fn last_error(step: &str) -> String {
     format!("{step}: {}", std::io::Error::last_os_error())
 }
 
+fn socket_ip(address: &SOCKADDR_STORAGE) -> Option<IpAddr> {
+    // SAFETY: SOCKADDR_STORAGE is sized and aligned for either sockaddr, and
+    // the address family determines which structure the API wrote.
+    unsafe {
+        match address.ss_family {
+            AF_INET => {
+                let v4 = &*(std::ptr::from_ref(address).cast::<SOCKADDR_IN>());
+                Some(Ipv4Addr::from(v4.sin_addr.S_un.S_addr.to_ne_bytes()).into())
+            }
+            AF_INET6 => {
+                let v6 = &*(std::ptr::from_ref(address).cast::<SOCKADDR_IN6>());
+                Some(IpAddr::from(Ipv6Addr::from(v6.sin6_addr.u.Byte)).to_canonical())
+            }
+            _ => None,
+        }
+    }
+}
+
+fn connection_source(request: &H, peer: IpAddr) -> Result<IpAddr, String> {
+    let mut info = WINHTTP_CONNECTION_INFO::default();
+    let mut size = std::mem::size_of_val(&info) as u32;
+    info.cbSize = size;
+    // SAFETY: the live request and sized, initialized output buffer are valid for the call.
+    if unsafe {
+        WinHttpQueryOption(
+            request.0,
+            WINHTTP_OPTION_CONNECTION_INFO,
+            (&mut info as *mut WINHTTP_CONNECTION_INFO).cast(),
+            &mut size,
+        )
+    } == 0
+        || size != info.cbSize
+    {
+        return Err(last_error("connection info"));
+    }
+    if socket_ip(&info.RemoteAddress) != Some(peer) {
+        return Err("unexpected probe peer".into());
+    }
+    socket_ip(&info.LocalAddress).ok_or_else(|| "probe source unavailable".into())
+}
+
+struct Response {
+    status: u16,
+    body: Vec<u8>,
+    source: Option<IpAddr>,
+}
+
 fn get(
     url: &str,
     timeout: Duration,
     headers: &str,
     body_limit: usize,
-) -> Result<(u16, Vec<u8>), String> {
-    let t = parse_https(url).ok_or_else(|| format!("not an https URL: {url}"))?;
+    peer: Option<IpAddr>,
+) -> Result<Response, String> {
+    let t = parse_https(url).ok_or("not an HTTPS URL")?;
     let ms = i32::try_from(timeout.as_millis()).unwrap_or(i32::MAX);
     let agent = wide("Nullora-check/1");
     let host = wide(&t.host);
@@ -107,7 +160,9 @@ fn get(
         if session.0.is_null() {
             return Err(last_error("open"));
         }
-        WinHttpSetTimeouts(session.0, ms, ms, ms, ms);
+        if WinHttpSetTimeouts(session.0, ms, ms, ms, ms) == 0 {
+            return Err(last_error("timeouts"));
+        }
         let conn = H(WinHttpConnect(session.0, host.as_ptr(), t.port, 0));
         if conn.0.is_null() {
             return Err(last_error("connect"));
@@ -134,6 +189,20 @@ fn get(
         ) == 0
         {
             return Err(last_error("request options"));
+        }
+        if let Some(peer) = peer {
+            // Keep the original URL host for TLS identity and resolve this request
+            // to the single address already checked by the service.
+            let address = wide(&peer.to_string());
+            if WinHttpSetOption(
+                req.0,
+                WINHTTP_OPTION_RESOLUTION_HOSTNAME,
+                address.as_ptr().cast(),
+                (address.len() * std::mem::size_of::<u16>()) as u32,
+            ) == 0
+            {
+                return Err(last_error("probe peer"));
+            }
         }
         if WinHttpSendRequest(
             req.0,
@@ -187,16 +256,26 @@ fn get(
                 body.extend_from_slice(&chunk[..read as usize]);
             }
         }
-        Ok((status, body))
+        let source = peer.map(|peer| connection_source(&req, peer)).transpose()?;
+        Ok(Response {
+            status,
+            body,
+            source,
+        })
     }
 }
 
-pub fn get_status(url: &str, timeout: Duration) -> Result<u16, String> {
-    get(url, timeout, "", 0).map(|(status, _)| status)
+pub fn probe_status(url: &str, timeout: Duration, peer: IpAddr) -> Result<(u16, IpAddr), String> {
+    let response = get(url, timeout, "", 0, Some(peer))?;
+    Ok((
+        response.status,
+        response.source.ok_or("probe source unavailable")?,
+    ))
 }
 
 pub fn get_json(url: &str, timeout: Duration, headers: &str) -> Result<(u16, Vec<u8>), String> {
-    get(url, timeout, headers, 256 * 1024)
+    let response = get(url, timeout, headers, 256 * 1024, None)?;
+    Ok((response.status, response.body))
 }
 
 #[cfg(test)]

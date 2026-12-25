@@ -74,13 +74,13 @@ export function startOnboarding({ rerun = false } = {}) {
     chooser = picker = null;
   };
   const close = () => {
-    unlock();
-    cleanupStep();
-    stage.destroy();
-    root.classList.add('leaving');
-    setTimeout(() => root.remove(), fx.tier() ? 260 : 0);
+    if (open !== root) return;
     open = null;
     document.removeEventListener('keydown', onKey, true);
+    unlock({ closing: true });
+    cleanupStep();
+    stage.destroy();
+    setTimeout(() => root.remove(), fx.tier() ? 260 : 0);
   };
   const skip = async () => {
     const ok = await dialog({
@@ -94,7 +94,7 @@ export function startOnboarding({ rerun = false } = {}) {
   };
   skipButton.addEventListener('click', skip);
   const onKey = (e) => {
-    if (document.querySelector('.backdrop')) return;
+    if (document.querySelector('.backdrop:not([inert])')) return;
     if (e.key === 'Escape') {
       e.stopPropagation();
       skip();
@@ -279,7 +279,7 @@ export function startOnboarding({ rerun = false } = {}) {
     if (store.status?.state === 'SETUP') await command({ cmd: 'setupDone' });
     const status = await settled();
     ctx.applying = false;
-    const v = verdict({ status, offline: !status, policy: store.policy });
+    const v = verdict({ status, offline: !status, policy: store.policy, policyPending:store.policyPending, policyFresh:store.policyFresh, forbidden:store.forbidden });
     ctx.result = {
       ok: ['active', 'compat'].includes(v.id),
       partial: ['partial', 'checking', 'dry'].includes(v.id),

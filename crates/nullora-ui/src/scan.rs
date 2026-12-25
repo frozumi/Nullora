@@ -382,6 +382,13 @@ pub fn scan() -> Value {
 mod tests {
     use super::*;
 
+    #[test]
+    fn detected_vpn_clients_are_reserved_outside_bubbles() {
+        assert!(VPN_CLIENTS
+            .iter()
+            .all(|client| nullora_policy::is_vpn_exe(client.exe)));
+    }
+
     fn win(build: u32) -> WindowsInfo {
         WindowsInfo {
             product: "Windows 11 Pro".into(),
