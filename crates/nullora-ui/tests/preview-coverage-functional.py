@@ -138,7 +138,22 @@ def incomplete_reservations(page,errors):
     expect(page.locator('.state-title')).to_have_text('Protection is on')
     assert not errors,errors
 
-CASES=[exact_and_stale,reserved_peer_process,unknown_and_compact,incomplete_reservations]
+def whole_badge_refresh(page,errors):
+    fixture(page)
+    page.evaluate("""async()=>{ const m=await import('./js/store.js'); window.__coveragePolicy.mode='whole';window.__mock.mode='whole';await m.loadPolicy();await m.refresh(); }""")
+    nav(page,'bubbles')
+    badges=page.locator('.app-coverage.on')
+    expect(badges.first).to_be_visible()
+    initial=badges.count()
+    # Same route, same app, same status.state and rules. Only evidence freshness changes.
+    for change in ["s.lastCheck.agoS=91","s.checksEnabled=false","s.tunnel={}"]:
+        page.evaluate("async()=>{const m=await import('./js/store.js');const s=window.__mock;"+change+";await m.refresh()}")
+        expect(badges).to_have_count(0)
+        page.evaluate("""async()=>{const m=await import('./js/store.js'); Object.assign(window.__mock,{tunnel:{alias:'happ-xray'},checksEnabled:true,lastCheck:{ok:true,viaTunnel:true,agoS:2}});await m.refresh()}""")
+        expect(badges).to_have_count(initial)
+    assert not errors,errors
+
+CASES=[exact_and_stale,reserved_peer_process,unknown_and_compact,incomplete_reservations,whole_badge_refresh]
 if __name__=='__main__':
     selected=CASES if len(sys.argv)==1 else [case for case in CASES if case.__name__ in sys.argv[1:]]
     assert selected, 'Unknown case'
