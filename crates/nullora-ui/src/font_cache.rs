@@ -39,11 +39,22 @@ fn open_directory(path: &Path) -> io::Result<File> {
     }
     Ok(f)
 }
-struct Directory {
-    path: PathBuf,
+pub(crate) struct Directory {
+    pub(crate) path: PathBuf,
     _guards: Vec<File>,
 }
 fn checked_dir(base: &Path, create: bool) -> Result<Option<Directory>, Status> {
+    checked_child_dir(base, CACHE_FOLDER, create)
+}
+
+pub(crate) fn checked_child_dir(
+    base: &Path,
+    folder: &str,
+    create: bool,
+) -> Result<Option<Directory>, Status> {
+    if !matches!(folder, CACHE_FOLDER | "connection-vault-v1") {
+        return Err(error());
+    }
     // Tauri provides the app-local data directory. Reject redirected UNC,
     // device, SUBST/relative or non-fixed-drive topology rather than fallback.
     let mut components = base.components();
@@ -83,7 +94,7 @@ fn checked_dir(base: &Path, create: bool) -> Result<Option<Directory>, Status> {
         return Err(error());
     }
     let base_len = parts.len();
-    parts.push(CACHE_FOLDER.into());
+    parts.push(folder.into());
     let mut path = PathBuf::from(root);
     let mut guards = vec![open_directory(&path).map_err(|_| error())?];
     for (index, part) in parts.iter().enumerate() {
@@ -111,7 +122,7 @@ fn checked_dir(base: &Path, create: bool) -> Result<Option<Directory>, Status> {
         _guards: guards,
     }))
 }
-fn file_entry(path: &Path) -> Result<Option<(File, u64)>, Status> {
+pub(crate) fn file_entry(path: &Path) -> Result<Option<(File, u64)>, Status> {
     // OPEN_REPARSE_POINT also rejects a final symlink (even if dangling).
     let f = match OpenOptions::new()
         .read(true)

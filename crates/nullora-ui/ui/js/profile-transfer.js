@@ -144,7 +144,7 @@ const modes=one('adaptive','max','balanced','minimal','static');
 const colors=value=>typeof value==='string'&&(value===''||/^#[0-9a-f]{6}$/i.test(value));
 const appearanceKeys=['theme','font','accent','windowTint','zoom','contrast','fxMode'];
 function readAppearance(value) {
-  require(shape(value,appearanceKeys.filter(k=>k!=='font'),['font'])&&one('system','dark','light')(value.theme)&&
+  require(shape(value,appearanceKeys.filter(k=>k!=='font'),['font','lookStyle'])&&(!own(value,'lookStyle')||one('classic','glass')(value.lookStyle))&&one('system','dark','light')(value.theme)&&
     (!own(value,'font')||fonts(value.font))&&colors(value.accent)&&
     colors(value.windowTint)&&one(90,100,115,130)(value.zoom)&&bool(value.contrast)&&modes(value.fxMode));
   return clone(value);
@@ -278,7 +278,7 @@ export function buildProfileExport(policy,prefs,selection={}) {
     if(policy){const {bubbles,...protection}=policy;data.protection=clone(protection);}
     data.interface={lang:prefs.lang,level:prefs.level,closeToTray:prefs.closeToTray!==false,notify:prefs.notify!==false};
   }
-  if(selection.appearance)data.appearance={theme:one('system','dark','light')(prefs.theme)?prefs.theme:'system',font:fonts(prefs.font)?prefs.font:'inter',
+  if(selection.appearance)data.appearance={...(one('glass','classic')(prefs.lookStyle)?{lookStyle:prefs.lookStyle}:{}),theme:one('system','dark','light')(prefs.theme)?prefs.theme:'system',font:fonts(prefs.font)?prefs.font:'inter',
     accent:colors(prefs.accent)?prefs.accent:'',windowTint:colors(prefs.windowTint)?prefs.windowTint:'',zoom:one(90,100,115,130)(prefs.zoom)?prefs.zoom:100,
     contrast:prefs.contrast===true,fxMode:modes(prefs.fxMode)?prefs.fxMode:'adaptive'};
   return data;

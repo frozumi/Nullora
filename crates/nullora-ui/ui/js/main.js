@@ -9,11 +9,13 @@ import { mountParticles, trackButtonLight } from './motion.js';
 import { refreshPalette } from './stage.js';
 import { customColor, loadPolicy, on, refresh, setPref, state, store } from './store.js';
 import { createSymbol } from './symbol.js';
-import { dismissMenu, el, esc, toast } from './ui.js';
+import { dismissMenu, el, esc, menu, toast } from './ui.js';
 import { verdict } from './verdict.js';
 import * as about from './pages/about.js';
 import * as bubbles from './pages/bubbles.js';
 import * as check from './pages/check.js';
+import * as connections from './pages/connections.js';
+import * as privacy from './pages/privacy-center.js';
 import * as help from './pages/help.js';
 import * as history from './pages/history.js';
 import * as home from './pages/home.js';
@@ -22,8 +24,8 @@ import * as safety from './pages/safety.js';
 import * as settings from './pages/settings.js';
 
 export const SIZES = { mini: [420, 330], compact: [420, 640], normal: [1100, 720], large: [1360, 860] };
-const PAGES = { home, bubbles, check, history, help, settings, safety, about };
-const NAV = [
+const PAGES = { home, bubbles, check, history, help, settings, safety, about, connections, privacy };
+const CLASSIC_NAV = [
   ['home', 'home'],
   ['bubbles', 'bubble'],
   ['check', 'check'],
@@ -33,6 +35,9 @@ const NAV = [
   ['safety', 'shield'],
   ['about', 'info'],
 ];
+const GLASS_NAV = [['home','home'],['bubbles','bubble'],['connections','globe'],['privacy','shield'],['history','history'],['settings','settings']];
+const UTILITY_NAV = [['check','check'],['safety','lock'],['help','help'],['about','info']];
+const navOrder=()=>store.prefs.lookStyle==='classic'?CLASSIC_NAV:[...GLASS_NAV,...UTILITY_NAV];
 const POLL_MS = 1000;
 const POLL_HIDDEN_MS = 5000;
 
@@ -58,7 +63,7 @@ export function legalFooter() {
   return box;
 }
 
-const order = (page) => NAV.findIndex(([id]) => id === page);
+const order = (page) => navOrder().findIndex(([id]) => id === page);
 export const currentPage = () => current;
 
 export function changeWindowSize(size) {
@@ -184,12 +189,16 @@ function renderNav() {
   const previousCount=nav.querySelector('.nav-item[data-page=bubbles] .count')?.textContent ?? null;
   const previousNav=previous?.dataset.page;
   const level = store.prefs.level;
-  const items = NAV.filter(([, , min]) => !min || level !== 'basic');
+  const items = navOrder().filter(([, , min]) => !min || level !== 'basic');
   navSymbol?.destroy();
   navSymbol = createSymbol({ face: 'ok' });
   nav.innerHTML = `<span class="nav-pip" aria-hidden="true"></span><div class="nav-items"></div><div class="nav-spacer"></div>
     <div class="nav-status"><span class="who">Nullora</span><div class="what"></div></div>`;
   const list = nav.querySelector('.nav-items');
+  const glass=store.prefs.lookStyle!=='classic';
+  const secondary=glass?el('<div class="nav-secondary"></div>'):null;
+  if(secondary)list.after(secondary);
+  const primaryIds=new Set(GLASS_NAV.map(([id])=>id));
   for (const [id, ic] of items) {
     const b = el(`<button class="nav-item ${id === 'history' ? 'extra' : ''}" data-page="${id}" ${id === current ? 'aria-current="page"' : ''} title="${esc(t(`nav.${id}`))}">${icon(ic)}<span>${esc(t(`nav.${id}`))}</span></button>`);
     if (id === 'bubbles') {
@@ -197,7 +206,13 @@ function renderNav() {
       if (n) b.append(el(`<span class="count">${n}</span>`));
     }
     b.addEventListener('click', () => go(id));
-    list.append(b);
+    (secondary&&!primaryIds.has(id)?secondary:list).append(b);
+  }
+  if(glass){
+    const more=el(`<button type="button" class="nav-item nav-more" data-nav-more aria-haspopup="menu" aria-expanded="false" title="${esc(t('nav.more'))}" aria-label="${esc(t('nav.more'))}">${icon('more')}<span>${esc(t('nav.more'))}</span></button>`);
+    if(UTILITY_NAV.some(([id])=>id===current))more.dataset.activeUtility='';
+    more.addEventListener('click',()=>menu(more,UTILITY_NAV.map(([id,ic])=>({label:t(`nav.${id}`),icon:ic,page:id,run:()=>go(id)}))));
+    list.append(more);
   }
   const status = nav.querySelector('.nav-status');
   navSymbol.el.classList.add('nav-sym');
@@ -205,7 +220,7 @@ function renderNav() {
   nav.append(legalFooter());
   syncChrome(true);
   placePip(true);
-  if (focusedPage) [...list.querySelectorAll('button')].find((button) => button.dataset.page === focusedPage)?.focus({ preventScroll: true });
+  if (focusedPage) [...nav.querySelectorAll('button')].find((button) => button.dataset.page === focusedPage)?.focus({ preventScroll: true });
   const count=list.querySelector('.nav-item[data-page=bubbles] .count');
   if (previousNav && previousCount!==(count?.textContent??null) && count) cue(count,'nav-count',{scope:'navigation'});
 
@@ -322,6 +337,7 @@ export function applyPrefs({ rerender = true } = {}) {
   setTrayLanguage(store.prefs.lang);
   const themeChanged=applyTheme();
   applyColors();
+  document.documentElement.dataset.lookStyle = store.prefs.lookStyle==='classic'?'classic':'glass';
   document.documentElement.dataset.font = store.prefs.font || 'inter';
   syncTypographyPreference();
   if (fx.mode() !== store.prefs.fxMode) fx.setMode(store.prefs.fxMode);
@@ -414,7 +430,7 @@ document.addEventListener('keydown', (e) => {
   if (store.prefs.size === 'mini') return;
   if (e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
   const n = Number(e.key);
-  const items = NAV.filter(([, , min]) => !min || store.prefs.level !== 'basic');
+  const items = navOrder().filter(([, , min]) => !min || store.prefs.level !== 'basic');
   if (n >= 1 && n <= items.length && !document.querySelector('.backdrop, .onboarding')) go(items[n - 1][0]);
 });
 

@@ -29,8 +29,8 @@ test('visible journal labels, including dynamic keys, have real text in both lan
     assert.ok(ru[key] && en[key], key);
   }
   assert.notEqual(ru['history.copy'], ru['history.copyError']);
-  assert.match(ru['home.outage.ready'], /подтверждена защита/i);
-  assert.match(en['home.outage.ready'], /protection is confirmed/i);
+  assert.match(ru['home.outage.ready'], /проверит состояние службы/i);
+  assert.match(en['home.outage.ready'], /recheck the service before opening each selected program/i);
 });
 test('organizer and connection help distinguish configured rows and actual route', () => {
   assert.match(faq('en', 'move multiple selected apps'), /configuration, not verified coverage/i);

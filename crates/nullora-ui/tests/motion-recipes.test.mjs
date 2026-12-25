@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MOTION_RECIPES, recipeFor } from '../ui/js/motion-recipes.js';
+import { MOTION_RECIPES, MOTION_DIRECTIONS, MOTION_FINISHES, motionCatalogSize, recipeFor } from '../ui/js/motion-recipes.js';
 import { MOTION_FAMILIES, MOTION_STYLES, MOTION_INTENSITIES } from '../ui/js/motion-policy.js';
 
-test('32 named recipes, six real families, five visibly distinct shapes and trajectories per recipe', () => {
+test('48 named recipes, six real families, eight visibly distinct shapes and trajectories per recipe', () => {
   assert.equal(new Set(MOTION_RECIPES.map(r=>r.id)).size, MOTION_RECIPES.length);
-  assert.equal(MOTION_RECIPES.length, 32);
+  assert.equal(MOTION_RECIPES.length, 48);
   assert.deepEqual(new Set(MOTION_RECIPES.map(r=>r.family)), new Set(MOTION_FAMILIES));
   for (const recipe of MOTION_RECIPES) {
     const variants=MOTION_STYLES.map(style=>recipeFor(recipe.id,{style,intensity:'showcase'}));
@@ -19,7 +19,7 @@ test('32 named recipes, six real families, five visibly distinct shapes and traj
   }
 });
 
-test('all 480 recipe/style/intensity selections are finite composite keyframes with bounded times',()=>{
+test('all 1152 recipe/style/intensity selections are finite composite keyframes with bounded times',()=>{
   const caps={subtle:180,expressive:340,showcase:520};
   let count=0;
   for(const recipe of MOTION_RECIPES)for(const style of MOTION_STYLES)for(const intensity of MOTION_INTENSITIES){
@@ -36,7 +36,7 @@ test('all 480 recipe/style/intensity selections are finite composite keyframes w
     }
     count++;
   }
-  assert.equal(count,480);
+  assert.equal(count,1152);
 });
 
 test('directions are real geometry changes; unknown/prototype identifiers cannot select a recipe',()=>{
@@ -47,4 +47,19 @@ test('directions are real geometry changes; unknown/prototype identifiers cannot
   for(const id of ['unknown','__proto__','constructor'])assert.equal(recipeFor(id,{style:'fluid',intensity:'subtle'}),null);
   for(const style of ['unknown','__proto__','constructor'])assert.equal(recipeFor('route-enter',{style,intensity:'subtle'}),null);
   assert.equal(recipeFor('route-enter',{style:'fluid',intensity:'__proto__'}),null);
+});
+
+test('gallery paths produce three real trajectories for every cue/style/strength, and only two supported finishes',()=>{
+  let count=0;
+  for(const r of MOTION_RECIPES)for(const style of MOTION_STYLES)for(const intensity of MOTION_INTENSITIES){
+    const trajectories=new Set();
+    for(const direction of MOTION_DIRECTIONS) {
+      const result=recipeFor(r.id,{style,intensity},{direction});
+      trajectories.add(JSON.stringify([result.axis,result.frames]));
+      for(const finish of MOTION_FINISHES){assert.equal(recipeFor(r.id,{style,intensity},{direction,finish}).finish,finish);count++;}
+    }
+    assert.equal(trajectories.size,3,r.id+'/'+style+'/'+intensity);
+    assert.equal(recipeFor(r.id,{style,intensity},{finish:'private'}),null);
+  }
+  assert.deepEqual(motionCatalogSize(),{recipes:48,motions:3456,effects:6912});assert.equal(count,6912);
 });

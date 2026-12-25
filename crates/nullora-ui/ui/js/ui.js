@@ -253,6 +253,7 @@ export function menu(anchor, items) {
   };
   for (const [index, it] of items.entries()) {
     const b = el(`<button role="menuitem" type="button">${it.icon ? icon(it.icon) : '<span aria-hidden="true"></span>'}<span>${esc(it.label)}</span></button>`);
+    if (it.page) b.dataset.page=it.page;
     b.style.setProperty('--menu-delay', `${Math.min(index, 4) * 22}ms`);
     if(staticMenu&&b.style)b.style.animation='none';
     b.addEventListener('click', () => {

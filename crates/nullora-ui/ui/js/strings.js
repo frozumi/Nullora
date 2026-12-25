@@ -1,7 +1,9 @@
+import { BETA_EN, BETA_RU } from './beta-strings.js';
 import { EVIDENCE_EN, EVIDENCE_RU } from './process-evidence-strings.js';
 
 export const RU2 = {
   ...EVIDENCE_RU,
+  ...BETA_RU,
   "binding.reservedWarning": "Некоторые записи программ ({n}) зарезервированы для системного или VPN-транспорта. Их защита не подтверждена.",
   "binding.size": "Настройки превышают допустимый размер.",
   "org.reservedPossible": "Возможные пересечения с зарезервированными записями: {count}. Маршрут не подтверждён.",
@@ -1445,7 +1447,14 @@ export const RU2 = {
   'home.recovery.unknown': 'Ответ не получен. Неизвестно, сняты ли правила. Повторный запрос не отправлен. Проверьте состояние на главном экране.',
   'home.outage.menu': 'Закрытые программы',
   'home.outage.title': 'Эти программы закрылись при обрыве VPN',
-  'home.outage.ready': 'VPN восстановлен и подтверждена защита. Откройте все доступные программы или выберите нужные.',
+  'home.outage.ready': 'Проверьте точные пути. Перед открытием каждой выбранной программы Nullora заново проверит состояние службы.',
+  'home.outage.result.title': 'Результаты открытия',
+  'home.outage.result.requested': 'Запрос на запуск отправлен.',
+  'home.outage.result.alreadyRunning': 'Уже работала. Повторного запуска не было.',
+  'home.outage.result.skipped': 'Пропущена. Запрос на запуск не отправлен.',
+  'home.outage.result.launchFailed': 'Не удалось отправить запрос на запуск.',
+  'home.outage.result.unknown': 'Результат неизвестен. Проверьте приложение перед повторной попыткой.',
+  'home.outage.result.unconfirmed': 'Служба не подтвердила обновление списка.',
   'home.outage.wait': 'Открыть эти программы можно после восстановления VPN и подтверждения защиты.',
   'home.outage.unavailable': 'Пока недоступна',
   'home.outage.openSelected': 'Открыть выбранные',
@@ -1687,6 +1696,7 @@ export const RU2 = {
 
 export const EN2 = {
   ...EVIDENCE_EN,
+  ...BETA_EN,
   "binding.reservedWarning": "Some configured app selectors ({n}) are reserved for system or VPN transport. Their protection is not confirmed.",
   "binding.size": "The resulting configuration is too large.",
   "org.reservedPossible": "Possible overlaps with reserved selectors: {count}. The route is not verified.",
@@ -3116,7 +3126,14 @@ export const EN2 = {
   'home.recovery.unknown': 'No reply. It is not clear whether rules were removed. No retry was sent. Check the current status on Home.',
   'home.outage.menu': 'Apps closed during the outage',
   'home.outage.title': 'These apps closed when the VPN dropped',
-  'home.outage.ready': 'The VPN is back and protection is confirmed. Open all available apps or choose the ones you need.',
+  'home.outage.ready': 'Review the exact paths. Nullora will recheck the service before opening each selected program.',
+  'home.outage.result.title': 'Open results',
+  'home.outage.result.requested': 'Launch request sent.',
+  'home.outage.result.alreadyRunning': 'Already running. Not started again.',
+  'home.outage.result.skipped': 'Skipped. No launch request sent.',
+  'home.outage.result.launchFailed': 'The launch request failed.',
+  'home.outage.result.unknown': 'Outcome unknown. Check the app before retrying.',
+  'home.outage.result.unconfirmed': 'The service did not confirm the list update.',
   'home.outage.wait': 'You can reopen these apps once the VPN is back and protection is confirmed.',
   'home.outage.unavailable': 'Unavailable',
   'home.outage.openSelected': 'Open selected',

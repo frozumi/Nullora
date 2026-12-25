@@ -27,6 +27,7 @@ const FONTS = ['inter', 'golos', 'onest', 'manrope', 'system'];
 
 function appearanceFrom(prefs) {
   return {
+    lookStyle: prefs.lookStyle === 'classic' ? 'classic' : 'glass',
     theme: ['system', 'dark', 'light'].includes(prefs.theme) ? prefs.theme : 'system',
     font: FONTS.includes(prefs.font) ? prefs.font : 'inter',
     accent: customColor(prefs.accent),
@@ -48,7 +49,7 @@ function downloadJson(name, data) {
 
 function appearanceFromFile(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(t('set.lookImportError'));
-  const settings = { font: store.prefs.font, ...value };
+  const settings = { font: store.prefs.font, lookStyle:store.prefs.lookStyle, ...value };
   const safe = appearanceFrom(settings);
   if (Object.entries(safe).some(([key, field]) => settings[key] !== field)) throw new Error(t('set.lookImportError'));
   return safe;
@@ -510,6 +511,21 @@ export function mount(root, { section } = {}) {
     return button;
   }
 
+  function centerLink(dest, label) {
+    const b=control('btn',{label:t(label),on:()=>go(dest)});
+    b.setAttribute('data-open-'+dest,'');
+    return b;
+  }
+  function appearanceStyle(pref) {
+    const c=control('seg',{options:[['glass',t('set.lookGlass')],['classic',t('set.lookClassic')]],value:pref,
+      on:value=>{
+        if(store.prefs.lookStyle===value)return;
+        setPref('lookStyle',value);applyPrefs({rerender:false});build_();
+        const active=body.querySelector('[data-look-style] [aria-pressed=true]');
+        active?.focus({preventScroll:true});
+      }});
+    c.setAttribute('data-look-style','');c.setAttribute('aria-label',t('set.lookStyle'));return c;
+  }
   function build() {
     const p = store.prefs;
     const s = store.status;
@@ -522,7 +538,12 @@ export function mount(root, { section } = {}) {
       row(t('about.updates.title'), t('about.updates.lead'), control('btn', { label: t('about.updates.go'), on: () => go('about', { updates: true }) }), { keys: 'update release version' }),
       row(t('set.wizard'), t('set.wizardDesc'), control('btn', { label: t('act.wizard'), icon: 'spark', on: () => startOnboarding({ rerun: true }) }), { keys: 'wizard мастер первоначальная' }),
     ];
+    // Classic keeps all eight original sidebar destinations and can reach the
+    // new workspaces without changing its layout or guard behavior.
+    out.general.push(row(t('nav.connections'),'',centerLink('connections','set.openConnections'),{keys:'vpn connections'}),
+      row(t('nav.privacy'),'',centerLink('privacy','set.openPrivacy'),{keys:'privacy automation'}));
     out.appearance = [
+      row(t('set.lookStyle'),t('set.lookStyleHint'),appearanceStyle(p.lookStyle),{keys:'glass classic design layout'}),
       row(t('set.theme'), t('set.themeDesc'), control('seg', { options: [['system', t('set.theme.system')], ['dark', t('set.theme.dark')], ['light', t('set.theme.light')]], value: p.theme, on: (v) => { setPref('theme', v); applyPrefs({ rerender: false }); } }), { keys: 'theme dark light тема' }),
       row(t('set.accent'), t('set.accentDesc'), colorControl('accent', t('set.accent'), '--ink'), { keys: 'accent custom color цвет акцент' }),
       row(t('set.tint'), t('set.tintDesc'), colorControl('windowTint', t('set.tint'), '--paper'), { keys: 'background custom color фон цвет' }),

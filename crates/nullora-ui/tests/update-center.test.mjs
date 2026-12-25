@@ -118,3 +118,10 @@ test('local Cargo prerelease and build metadata use the same comparison rules as
   }
   assert.equal(normalizeUpdateReply({...stable,currentVersion:'1.4.0',tag:'v1.5.0\\n'},now()).release,null);
 });
+
+test('2.0 beta offers a real published same-core stable, never a prerelease opener', () => {
+  const data={...base,currentVersion:'2.0.0-beta.1',latestVersion:'2.0.0',tag:'v2.0.0',status:'available'};
+  assert.equal(normalizeUpdateReply(data,now()).status,'available');
+  assert.equal(normalizeUpdateReply({...data,status:'current'},now()).release,null);
+  assert.equal(normalizeUpdateReply({...data,tag:'v2.0.0-beta.2'},now()).release,null);
+});

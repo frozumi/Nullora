@@ -221,6 +221,17 @@ mod tests {
     }
 
     #[test]
+    fn candidate_identity_offers_same_core_stable_without_offering_prereleases() {
+        let installed = super::super::VERSION;
+        assert_eq!(installed, "2.0.0-beta.1");
+        let available = release_status(installed, &stable("v2.0.0"), 1).unwrap();
+        assert_eq!(available["status"], "available");
+        assert_eq!(available["currentVersion"], installed);
+        let older = release_status(installed, &stable("v1.13.2"), 2).unwrap();
+        assert_eq!(older["status"], "ahead");
+        assert!(release_status(installed, &stable("v2.0.0-beta.2"), 3).is_err());
+    }
+    #[test]
     fn only_the_official_repository_can_be_used() {
         assert!(allowed_repository(None));
         assert!(allowed_repository(Some("frozumi/Nullora")));

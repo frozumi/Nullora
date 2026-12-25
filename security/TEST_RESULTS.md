@@ -1,3 +1,7 @@
+# Nullora 2.0.0 Beta 1 / offline verification
+
+25 December 2026. Source-level tests on Windows and isolated browser fixtures only. The new local catalog, restricted VLESS preparation, DPAPI vault, history retention and offline advice were exercised with synthetic data. The Xray 26.12.22 reference validator accepted synthetic TLS and REALITY configs without starting the server. The 1.13.2 live evidence and reviewed recovery fixes are integrated; no installed service, actual VPN, per-app data plane, or live IP-leak certification is claimed. [Beta release notes](../docs/RELEASE_NOTES_2.0.0.md).
+
 # Проверка кандидата 1.13.1 / Windows Setup startup fix
 
 24 декабря 2026 г. / December 24, 2026. **Actual 1.13.0 failure reproduced:** the Windows installer opened its themed shell with no welcome heading and a disabled Continue button. No installation was initiated from that screen. The setup frontend omitted a module imported by the shared FX code. The same source dependency was absent from the setup staging lists in 1.10.0–1.12.0.
@@ -5,7 +9,7 @@
 - **Source fix:** include the motion policy in the setup's curated frontend; check the staged entry script's transitive static imports during build and fail on missing modules. No network/protection policy or driver behavior changed.
 - **Regression (before / after):** reproduced the specific blank 1.13.0 startup in an isolated browser. With the new production-generated setup frontend, 5/5 startup scenarios pass, including visible text, enabled Next, English/Russian, compact display and explicit handling of delayed or rejected initial information. The tests use the artifact's staged local assets, not an unrestricted UI source tree. No system install is performed by these tests.
 - **Packaging and UI:** four module-graph tests pass, including the missing transitive dependency and actual generated directory. 252/252 app UI tests, 6/6 setup UI tests and 27/27 package tests pass. All four Update Center scenarios passed after the version bump. The embedded installer file list includes the existing application icon, typography, Bubble Organizer and Process Inspector guides. Rust formatting and locked metadata passed.
-- **Scope:** the desktop UI, installer and source reports distinguish frontend startup, real Windows installation and live VPN/WFP acceptance. A startup test, successful build or hash comparison does not certify network protection. [Release notes](../docs/RELEASE_NOTES_1.13.1.md).
+- **Scope:** the desktop UI, installer and source reports distinguish frontend startup, real Windows installation and live VPN/WFP acceptance. A startup test, successful build or hash comparison does not certify network protection. (Historical release notes: 1.13.1)..
 
 ---
 

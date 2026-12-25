@@ -1,5 +1,6 @@
 use crate::api::{self, Request, MAX_PAUSE_MIN};
 use crate::check::{self, CheckResult};
+use crate::connection_observation::Observation;
 use crate::host::{save_policy, OsHost, RuleSet};
 use crate::journal::Journal;
 use crate::recovery;
@@ -92,6 +93,7 @@ struct Daemon {
     canary: Option<(Instant, bool)>,
     next_canary: Instant,
     rules_stale: Option<Instant>,
+    connection_observation: Observation,
 }
 
 fn load_policy(path: &Path, journal: &mut Journal) -> (Policy, bool) {
@@ -186,6 +188,7 @@ pub fn run(opts: Options, stop: Receiver<()>) -> Result<(), String> {
         canary: None,
         next_canary: Instant::now() + Duration::from_secs(10),
         rules_stale: None,
+        connection_observation: Observation::default(),
     };
     let controller = if opts.dry {
         nullora_win::identity::current_sid().ok()
@@ -206,6 +209,7 @@ pub fn run(opts: Options, stop: Receiver<()>) -> Result<(), String> {
         let now = Instant::now();
         if now >= next_poll {
             d.poll(now);
+            d.journal.borrow_mut().maintain_retention(now);
             next_poll = now + POLL;
         }
         for wake in d.rt.tick(now) {
@@ -389,7 +393,7 @@ impl Daemon {
     }
 
     fn boot(&mut self, no_admin: bool) {
-        self.rt.host_mut().tun = net::tunnel();
+        self.rt.host_mut().tun = self.connection_observation.poll(Instant::now());
         let had_rules = self.rt.host().rules_present();
         let intended = self.rt.host().protection_intended();
         let restore = self.policy_known && should_restore_rules(had_rules, intended);
@@ -453,7 +457,7 @@ impl Daemon {
     }
 
     fn poll(&mut self, now: Instant) {
-        let tun = net::tunnel();
+        let tun = self.connection_observation.poll(now);
         let old = self.rt.host().tun.clone();
         let changed = self.observe_tunnel(tun.as_ref());
         match (&old, &tun) {
@@ -665,6 +669,24 @@ impl Daemon {
             Request::Log { since } => {
                 return Some(api::ok(json!(self.journal.borrow().since(since))));
             }
+            Request::SetHistoryRetention {
+                expected_session,
+                expected_revision,
+                days,
+                confirm,
+            } => {
+                return Some(
+                    match self.journal.borrow_mut().set_retention(
+                        &expected_session,
+                        &expected_revision,
+                        days,
+                        confirm,
+                    ) {
+                        Ok(status) => api::ok(status),
+                        Err(code) => api::err(code),
+                    },
+                );
+            }
             Request::ClearLog => {
                 return Some(match self.journal.borrow_mut().clear() {
                     Ok(()) => api::ok(json!(true)),
@@ -738,10 +760,13 @@ impl Daemon {
             Request::EmergencyRelease { confirm } => {
                 return Some(self.emergency_release(confirm, received));
             }
-            Request::AckReopenedApps { paths } => {
-                self.rt.host_mut().acknowledge_reopened_apps(&paths);
-                return Some(api::ok(json!(true)));
+            Request::AckReviewedOutageApp { entry } => {
+                let matched = self.probe_revision.to_string() == entry.scope
+                    && self.rt.host_mut().acknowledge_reviewed_outage_app(&entry);
+                return Some(api::ok(json!(matched)));
             }
+            // A legacy path-only receipt must never clear a different, newer closure.
+            Request::AckReopenedApps { .. } => return Some(api::err("outage:review-required")),
             Request::SetupDone => Input::SetupResolved {
                 vpn_ok: self.rt.host_mut().recent_check(),
             },
@@ -983,6 +1008,7 @@ impl Daemon {
         let journal = self.journal.borrow();
         let mut status = json!({
             "version": env!("CARGO_PKG_VERSION"),
+            "connectionCenter": self.connection_observation.status(now),
             "dryRun": h.dry,
             "checksEnabled": !h.policy.check_targets.is_empty(),
             "state": m.state(),
@@ -1022,12 +1048,14 @@ impl Daemon {
             },
             "bubble": { "processes": h.bubble, "coveredProcesses": h.covered_processes(), "freezing": h.freezing, "frozen": h.frozen.len() },
             "outageApps": h.outage_apps(),
+            "recoveryScope": self.probe_revision.to_string(),
             "lastOutageClosureAgoS": ago(h.last_outage_close),
             "bubbleServers": h.bubble_servers(),
             "canary": self.canary.map(|(at, leaked)| json!({ "agoS": ago(Some(at)), "leaked": leaked })),
             "lastFailure": h.last_failure.as_ref().map(|(t, text)| json!({ "t": t, "text": text })),
             "lastLogId": journal.last_id(),
             "logClearedAt": journal.cleared_at(),
+            "historyRetention":journal.retention_status(),
         });
         h.add_process_evidence(
             &mut status,
@@ -1068,6 +1096,7 @@ mod tests {
             canary: None,
             next_canary: Instant::now(),
             rules_stale: None,
+            connection_observation: Observation::default(),
         }
     }
 
@@ -1086,8 +1115,18 @@ mod tests {
     fn expired_queued_request_never_reaches_a_mutation() {
         let mut d = synthetic_daemon(&[]);
         let now = Instant::now();
-        let ack = serde_json::to_string(&Request::AckReopenedApps { paths: vec![] }).unwrap();
+        let legacy = serde_json::to_string(&Request::AckReopenedApps { paths: vec![] }).unwrap();
+        let entry = crate::api::ReviewedOutageApp {
+            path: "Fixture.exe".into(),
+            revision: "r1".into(),
+            scope: "0".into(),
+        };
+        let ack = serde_json::to_string(&Request::AckReviewedOutageApp { entry }).unwrap();
         let channel = channel().0;
+        assert_eq!(
+            api::parse_reply(&d.handle(&legacy, &channel, now).unwrap()).unwrap_err(),
+            "outage:review-required"
+        );
         assert!(api::parse_reply(&d.handle(&ack, &channel, now).unwrap()).is_ok());
         assert!(api::parse_reply(&d.handle(&ack, &channel, now - REPLY_TIMEOUT).unwrap()).is_err());
     }

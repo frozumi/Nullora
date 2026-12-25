@@ -144,7 +144,7 @@ export function createMotionEngine({ doc, win, environment, observeEnvironment =
   }
 
   function play(target, id, options = {}) {
-    const { direction = 1, scope = target, preview = false, config: override, onFinish } = options;
+    const { direction = 1, finish = 'edge', scope = target, preview = false, config: override, onFinish } = options;
     const recipe = byId.get(id);
     if (destroyed || cancelling || !recipe || !target?.isConnected || !doc.body || target.closest?.('[hidden],[inert]') || target.closest?.(CRITICAL)) return null;
     if (target.closest?.('.dialog')?.querySelector?.('.hold-confirm,.emergency-hold,[data-motion-critical]')) return null;
@@ -158,7 +158,7 @@ export function createMotionEngine({ doc, win, environment, observeEnvironment =
     const effective = gate(selected, { preview, budget: true });
     const family = effective.families?.[recipe.family];
     if (!effective.active || !family?.active || records.size >= Math.min(HARD_LIMIT, effective.maxConcurrent)) return null;
-    const planned = recipeFor(id, family, { direction });
+    const planned = recipeFor(id, family, { direction, finish });
     if (!planned) return null;
     const box = visibleRect(target, win);
     if (!box) return null;
@@ -175,6 +175,7 @@ export function createMotionEngine({ doc, win, environment, observeEnvironment =
     art.dataset.intensity = planned.intensity;
     art.dataset.kind = geometry.kind;
     art.dataset.shape = planned.shape;
+    art.dataset.finish = planned.finish;
     art.dataset.axis = planned.axis;
     if (preview) art.dataset.preview = 'true';
     art.setAttribute('aria-hidden', 'true');
@@ -232,10 +233,10 @@ export function createMotionEngine({ doc, win, environment, observeEnvironment =
     syncGate();
   }
 
-  function preview(target, id, override, { onFinish, direction = 1 } = {}) {
+  function preview(target, id, override, { onFinish, direction = 1, finish = 'edge' } = {}) {
     cancelScope(PREVIEW_SCOPE);
     const selected = override ?? config;
-    const animation = play(target, id, { direction, scope: PREVIEW_SCOPE, preview: true, config: selected, onFinish });
+    const animation = play(target, id, { direction, finish, scope: PREVIEW_SCOPE, preview: true, config: selected, onFinish });
     let stopped = false;
     if (!animation) queueMicrotask(() => { if (!stopped) try { onFinish?.({ status: 'unavailable' }); } catch { /* decorative only */ } });
     return () => { stopped = true; const record = [...records].find((item) => item.animation === animation); if (record) cancel(record); };

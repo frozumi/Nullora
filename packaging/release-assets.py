@@ -218,7 +218,10 @@ def stage_flat_help(source, app):
             targets[rel] = name
     for page in pages:
         key = page.relative_to(source).as_posix()
-        targets[key] = page.name if key in LEGACY_HELP else "NLR-HELP-" + page.name
+        if re.fullmatch(r"docs/RELEASE_NOTES_[0-9]+\.[0-9]+\.[0-9]+\.md", key):
+            targets[key] = "NLR-HELP-RELEASE_NOTES.md"
+        else:
+            targets[key] = page.name if key in LEGACY_HELP else "NLR-HELP-" + page.name
     if len({s.casefold() for s in targets.values()}) != len(targets):
         raise ValueError("Duplicate flat help name")
 

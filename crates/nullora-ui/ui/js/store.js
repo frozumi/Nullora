@@ -10,7 +10,7 @@ import { t } from './i18n.js';
 import { copyText, dialog, toast } from './ui.js';
 
 const PREFS_KEY = 'nullora.prefs';
-const DEFAULT_PREFS = { lang: 'en', theme: 'system', font: 'inter', level: 'basic', fxMode: 'adaptive', size: 'compact', onboarded: false, scrollMemory: true };
+const DEFAULT_PREFS = { lookStyle: 'glass', lang: 'en', theme: 'system', font: 'inter', level: 'basic', fxMode: 'adaptive', size: 'compact', onboarded: false, scrollMemory: true };
 const defaultPrefs = () => ({ ...DEFAULT_PREFS, motionLab: defaultMotionLab(), typography: defaultTypography() });
 const validFxMode = mode => ['adaptive','max','balanced','minimal','static'].includes(mode);
 function sealPrefs(value) {
@@ -23,7 +23,7 @@ function sealPrefs(value) {
   Object.freeze(typography.roles);
   Object.freeze(typography);
   // Committed Lab preferences are read-only; editors use mutable drafts.
-  return Object.defineProperties({...value,font:normalizeLegacyFont(value.font)},{
+  return Object.defineProperties({...value,lookStyle:value.lookStyle==='classic'?'classic':'glass',font:normalizeLegacyFont(value.font)},{
     motionLab:{value:lab,enumerable:true,writable:false,configurable:false},
     typography:{value:typography,enumerable:true,writable:false,configurable:false},
   });
@@ -65,6 +65,7 @@ const subs = new Set();
 let pullingLog = false;
 let logRevision = 0;
 let logClearedAt = 0;
+let retentionEpoch = null;
 
 function resetLog(clearedAt = 0) {
   logRevision++;
@@ -252,6 +253,16 @@ function acceptStatus(reply, stamp) {
     resetLog(reply.data.logClearedAt ?? 0);
     policyChanged = true;
   }
+  // A purge may remove rows without incrementing lastLogId. Throw away any
+  // stale in-flight log reply before it can repopulate the local journal.
+  const ret=reply.data.historyRetention;
+  const epoch=ret?.version===1&&typeof ret.revision==='string'&&/^\d{1,20}$/.test(ret.revision)?
+    [reply.pipe,ret.revision,ret.state,ret.enforced===true?ret.days:null].join(':'):null;
+  if(retentionEpoch!==epoch){resetLog(reply.data.logClearedAt??0);retentionEpoch=epoch;}
+  const cutoff=ret?.version===1&&ret.enforced===true&&Number.isInteger(ret.days)&&ret.days>=7&&ret.days<=90?Date.now()-ret.days*86400000:null;
+  if(cutoff!==null&&store.log.some(e=>!Number.isFinite(e.t)||e.t<cutoff)){
+    logRevision++;store.log=store.log.filter(e=>Number.isFinite(e.t)&&e.t>=cutoff);emit('log');
+  }
   store.status = reply.data;
   store.statusReceivedAt = performance.now();
   if (reply.pipe != null) store.pipe = reply.pipe;
@@ -294,7 +305,10 @@ async function pullLog(latest) {
     if (revision !== logRevision) return;
     store.lastLogId = Math.max(latest, ...r.data.map((e) => e.id));
     if (!r.data.length) return;
-    store.log = [...store.log, ...r.data].slice(-500);
+    const ret=store.status?.historyRetention;
+    const cutoff=ret?.version===1&&ret.enforced===true&&Number.isInteger(ret.days)&&ret.days>=7&&ret.days<=90?Date.now()-ret.days*86400000:null;
+    const rows=cutoff===null?r.data:r.data.filter(e=>Number.isFinite(e?.t)&&e.t>=cutoff);
+    store.log = [...store.log, ...rows].slice(-500);
     emit('log');
   } catch {
     // The status request owns connectivity. Retry history on the next poll.

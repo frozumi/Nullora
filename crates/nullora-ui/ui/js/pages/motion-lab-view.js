@@ -2,7 +2,7 @@ import {
   MOTION_FAMILIES, MOTION_STYLES, MOTION_INTENSITIES, MOTION_PACKS,
   defaultMotionLab, normalizeMotionLab, motionLabPack,
 } from '../motion-policy.js';
-import { MOTION_RECIPES } from '../motion-recipes.js';
+import { MOTION_RECIPES, MOTION_DIRECTIONS, MOTION_FINISHES, motionCatalogSize } from '../motion-recipes.js';
 import { motion, previewMotion } from '../motion-lab.js';
 import { t } from '../i18n.js';
 import { icon } from '../icons.js';
@@ -237,12 +237,20 @@ export function motionLabView({value,baseMode,onApply}) {
       recipeSelect.append(group);
     }
     const recipeMap=new Map(MOTION_RECIPES.map(recipe=>[recipe.id,recipe]));
-    const first=MOTION_RECIPES[0];
+    const first=MOTION_RECIPES[0], counts=motionCatalogSize();
     const stage=stageFor(first);
     const body=el(`<div class="motion-lab-gallery">
       <p class="motion-lab-gallery-note">${esc(t('motionLab.galleryLead',{n:formatted(MOTION_RECIPES.length)}))}</p>
       <label class="motion-lab-field" data-motion-recipe-label><span>${esc(t('motionLab.galleryRecipe'))}</span></label>
       <p class="motion-lab-gallery-style" data-motion-preview-style></p>
+      <details class="motion-lab-sample-options"><summary>${esc(t('motionLab.sampleOptions'))}</summary>
+        <div class="motion-lab-sample-params">
+          <label class="motion-lab-field"><span>${esc(t('motionLab.styleLabel'))}</span><select class="field" data-sample-style>${option('',t('motionLab.fromFamily'))}${choices(styles,styleText)}</select></label>
+          <label class="motion-lab-field"><span>${esc(t('motionLab.intensityLabel'))}</span><select class="field" data-sample-strength>${option('',t('motionLab.fromFamily'))}${choices(intensities,intensityText)}</select></label>
+          <label class="motion-lab-field"><span>${esc(t('motionLab.previewDirection'))}</span><select class="field" data-sample-direction>${choices(MOTION_DIRECTIONS,id=>t(`motionLab.direction.${id}`))}</select></label>
+          <label class="motion-lab-field"><span>${esc(t('motionLab.previewFinish'))}</span><select class="field" data-sample-finish>${choices(MOTION_FINISHES,id=>t(`motionLab.finish.${id}`))}</select></label>
+        </div><p class="motion-lab-hint">${esc(t('motionLab.galleryCounts',{recipes:formatted(counts.recipes),motions:formatted(counts.motions),effects:formatted(counts.effects)}))}</p>
+      </details>
       <div class="motion-lab-gallery-slot"></div>
       <div class="motion-lab-gallery-actions">
         <button class="btn solid" type="button" data-motion-preview-play>${icon('play')}${esc(t('motionLab.play'))}</button>
@@ -253,6 +261,14 @@ export function motionLabView({value,baseMode,onApply}) {
     </div>`);
     body.querySelector('[data-motion-recipe-label]').append(recipeSelect);
     body.querySelector('.motion-lab-gallery-slot').append(stage);
+    const sampleStyle=body.querySelector('[data-sample-style]'),sampleStrength=body.querySelector('[data-sample-strength]'),
+      sampleDirection=body.querySelector('[data-sample-direction]'),sampleFinish=body.querySelector('[data-sample-finish]');
+    const sampleConfig=family=>{
+      const c=clone(previewConfig);
+      if(sampleStyle.value)c.families[family].style=sampleStyle.value;
+      if(sampleStrength.value)c.families[family].intensity=sampleStrength.value;
+      return c;
+    };
     const stageCaption=stage.querySelector('.motion-lab-specimen-caption');
     const styleLine=body.querySelector('[data-motion-preview-style]'), output=body.querySelector('[data-motion-preview-status]');
     const playBtn=body.querySelector('[data-motion-preview-play]'), allBtn=body.querySelector('[data-motion-preview-all]'), stopBtn=body.querySelector('[data-motion-preview-stop]');
@@ -285,7 +301,7 @@ export function motionLabView({value,baseMode,onApply}) {
       if(!recipe)return;
       recipeSelect.value=id;
       stageCaption.textContent=recipeText(id);
-      const selected=previewConfig.families[recipe.family];
+      const selected=sampleConfig(recipe.family).families[recipe.family];
       styleLine.textContent=t('motionLab.galleryStyle',{family:familyText(recipe.family),style:styleText(selected.style),intensity:intensityText(selected.intensity)});
     }
     function stop(announceStop=true){
@@ -326,7 +342,7 @@ export function motionLabView({value,baseMode,onApply}) {
           }else announce('motionLab.previewStopped');
         };
         let request;
-        try{request=previewMotion(stage,id,previewConfig,{onFinish:finished});}
+        try{request=previewMotion(stage,id,sampleConfig(recipeMap.get(id).family),{onFinish:finished,direction:sampleDirection.value,finish:sampleFinish.value});}
         catch{finished({status:'unavailable'});}
         if(!finishedSynchronously&&typeof request==='function'&&epoch===my)cancel=request;
       };
@@ -345,6 +361,7 @@ export function motionLabView({value,baseMode,onApply}) {
       return true;
     }
     select(first.id);
+    for(const choice of [sampleStyle,sampleStrength,sampleDirection,sampleFinish])choice.addEventListener('change',()=>{stop(false);select(recipeSelect.value);announce('motionLab.previewReady');});
     recipeSelect.addEventListener('change',()=>{stop(false);select(recipeSelect.value);announce('motionLab.previewReady');});
     // Focusing/clicking a below-fold control can dispatch its automatic
     // scroll event after the click even when the stage is already visible.

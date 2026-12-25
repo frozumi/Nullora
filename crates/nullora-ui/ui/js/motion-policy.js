@@ -1,7 +1,7 @@
 // Local-only optional motion preferences and a pure occurrence gate. These
 // choices never alter network policy or infer GPU capability or file/system state.
 export const MOTION_FAMILIES=Object.freeze(['navigation','surfaces','controls','state','loading','feedbackLifecycle']);
-export const MOTION_STYLES=Object.freeze(['fluid','elastic','orbital','aperture','cinematic']);
+export const MOTION_STYLES=Object.freeze(['fluid','elastic','orbital','aperture','cinematic','ripple','ribbon','lens']);
 export const MOTION_INTENSITIES=Object.freeze(['subtle','expressive','showcase']);
 export const MOTION_COMBINATIONS=(MOTION_STYLES.length*MOTION_INTENSITIES.length)**MOTION_FAMILIES.length;
 export const MOTION_VERSION=1;

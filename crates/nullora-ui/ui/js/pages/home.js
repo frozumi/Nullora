@@ -1,3 +1,4 @@
+import { reviewedOutage, recoveryReceipts } from '../recovery-receipt.js';
 import { ago, duration, programs, t } from '../i18n.js';
 import { emergencyRelease, quickVpnCheck, reopenOutageApps } from '../api.js';
 import { allowsMotion } from '../fx.js';
@@ -7,7 +8,7 @@ import { icon } from '../icons.js';
 import { feed } from '../scene.js';
 import { Stage } from '../stage.js';
 import { command, loadPolicy, on, refresh, savePolicy, store } from '../store.js';
-import { ruleEvidence, scopeUnconfirmed, verdict } from '../verdict.js';
+import { isProtected, ruleEvidence, scopeUnconfirmed, verdict } from '../verdict.js';
 import { resolveCoverageTarget } from '../coverage-evidence.js';
 import { dialog, el, esc, menu, toast } from '../ui.js';
 import { startOnboarding } from './onboarding.js';
@@ -55,7 +56,7 @@ function wholePcStatus(status) {
   const rules = ruleEvidence(status);
   if (rules.state !== 'ok') return rules.note === 'off' ? 'home.whole.off' : 'home.whole.unconfirmed';
   if (status.state === 'LOCKDOWN' && status.rules.set === 'lockdown') return 'home.whole.quarantine';
-  return status.rules.set === 'normal' ? 'home.whole.on' : 'home.whole.unconfirmed';
+  return isProtected(verdict({...store,status})) ? 'home.whole.on' : 'home.whole.unconfirmed';
 }
 
 async function openWholePc(button) {
@@ -168,19 +169,21 @@ function textOf(v, s) {
 
 async function showClosedPrograms() {
   const status = store.offline ? null : store.status;
-  const apps = status?.outageApps || [];
+  const scope = status?.recoveryScope;
+  // Freeze the reviewed identities at opening, not at the later click.
+  const apps = Array.isArray(status?.outageApps) ? status.outageApps.filter(a=>a && typeof a.name==="string" && typeof a.path==="string").map(a=>({...a})) : [];
   if (!apps.length) return;
   const available = status.state === 'OK' && ruleEvidence(status).state === 'ok'
-    ? apps.filter((app) => app.canReopen === true) : [];
+    ? apps.filter((app) => reviewedOutage(app, scope)) : [];
   const ready = available.length > 0;
   const body = el('<ul class="closed-apps outage-apps"></ul>');
   for (const app of apps) {
     const index = available.indexOf(app);
     body.append(el(index < 0
       ? `<li><span>${esc(app.name)}</span><span>${esc(t('home.outage.unavailable'))}</span></li>`
-      : `<li><label><input type="checkbox" value="${index}"><span>${esc(app.name)}</span></label></li>`));
+      : `<li><label><input type="checkbox" value="${index}"><span>${esc(app.name)}<small class="outage-exact-path">${esc(app.path)}</small></span></label></li>`));
   }
-  const selected = () => [...body.querySelectorAll('input:checked')].map((input) => available[Number(input.value)].path);
+  const selected = () => [...body.querySelectorAll('input:checked')].map((input) => available[Number(input.value)]);
   const result = await dialog({
     title: t('home.outage.title'),
     lead: t(ready ? 'home.outage.ready' : 'home.outage.wait'),
@@ -198,18 +201,19 @@ async function showClosedPrograms() {
     ],
   });
   if (!result) return;
-  try {
-    const paths = result === 'all' ? available.map((app) => app.path) : selected();
-    const opened = await reopenOutageApps(paths);
-    if (opened.failed.length) toast(t('home.outage.failedApps', { apps: opened.failed.join(', ') }), 'alarm');
-    else if (opened.opened) toast(t('home.outage.opened', { n: opened.opened }));
-    else toast(t('home.outage.failed'), 'alarm');
-  } catch (error) {
-    const code = String(error?.message ?? error);
-    toast(t(code === 'outage:waiting-for-vpn' ? 'home.outage.wait' : 'home.outage.failed'), 'alarm');
-  } finally {
-    await refresh();
-  }
+  const chosen = result === 'all' ? available : selected();
+  const entries = chosen.map(app => reviewedOutage(app,scope));
+  let reply = null;
+  try { reply = await reopenOutageApps(entries); } catch { /* An IPC failure cannot prove nothing was started. */ }
+  const receipts = recoveryReceipts(reply, chosen.length);
+  const summary=el('<ul class="closed-apps outage-apps"></ul>');
+  receipts.forEach((row,i)=>{
+    const a=chosen[i];
+    summary.append(el(`<li><span>${esc(a.name)}<small class="outage-exact-path">${esc(a.path)}</small></span><span>${esc(t(`home.outage.result.${row.outcome}`))}${row.unconfirmed?' '+esc(t('home.outage.result.unconfirmed')):''}</span></li>`));
+  });
+  await refresh();
+  await dialog({title:t('home.outage.result.title'),body:summary,actions:[{label:t('btn.done'),value:null}]});
+
 }
 
 function actionsFor(v) {
@@ -274,6 +278,7 @@ async function run(id, button) {
 function proofLabel(r) {
   switch (r.id) {
     case 'service':
+      if (r.state === 'unknown') return t('report.unavailable');
       return t(r.state === 'ok' ? 'ev.service.ok' : 'ev.service.dry');
     case 'tunnel':
       return r.state === 'ok' ? t('ev.tunnel.ok', { v: r.value }) : t('ev.tunnel.bad');

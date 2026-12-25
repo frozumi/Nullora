@@ -4,7 +4,7 @@ import { icon } from '../icons.js';
 import { appAvatar, duplicateAppBasenames } from '../app-avatar.js';
 import { Stage } from '../stage.js';
 import { motion } from '../motion-lab.js';
-import { ruleEvidence, scopeUnconfirmed, verdict } from '../verdict.js';
+import { isProtected, ruleEvidence, scopeUnconfirmed, verdict, wholeBadgeRenderKey } from '../verdict.js';
 import { exactCoverageContext, exactPathEvidence, resolveCoverageTarget, runtimeCoverage } from '../coverage-evidence.js';
 import { on, savePolicy, saveProfilePolicy, store } from '../store.js';
 import { configuredOverlap } from '../selector-plan.js';
@@ -64,7 +64,10 @@ function commonCoverage(bubble) {
   if (scopeUnconfirmed({ ...store, status })) return ['unknown', 'bubbles.coverageUnknown'];
   if (status.mode !== 'whole' && !bubble.enabled) return ['off', 'bubbles.coverageDisabled'];
   if (ruleEvidence(status).state !== 'ok') return ['unknown', 'bubbles.coverageUnknown'];
-  if (status.mode === 'whole') return status.rules?.filters ? ['on', 'bubbles.coverageWhole'] : ['unknown', 'bubbles.coverageUnknown'];
+  if (status.mode === 'whole') {
+    if (status.state === 'LOCKDOWN' && status.rules.set === 'lockdown') return ['on', 'bubbles.coverageLockdown'];
+    return isProtected(verdict({...store,status})) ? ['on', 'bubbles.coverageWhole'] : ['unknown', 'bubbles.coverageUnknown'];
+  }
   if (status.state === 'OK' && !exactCoverageContext(store)) return ['unknown', 'bubbles.coverageUnknown'];
   if (status.rules?.set === 'normal') {
     if (status.bubbleServers?.[bubble.id] === false) return ['unknown', 'bubbles.vpnWaiting'];
@@ -359,7 +362,7 @@ export function mount(root, params = {}) {
     const list = store.policy?.bubbles || [];
     const status = store.status;
     const rules = status?.rules;
-    const coverageState = [store.offline, store.forbidden, store.policyFresh, store.policyPending, Boolean(store.policy), store.policy?.mode, status?.busy, status?.dryRun, status?.mode, status?.canary?.leaked, Boolean(status?.lastFailure), rules?.set, rules?.filters, rules?.verified, rules?.coveredApps, rules?.reservedApps, status?.bubbleServers, exactCoverageContext(store)];
+    const coverageState = [store.offline, store.forbidden, store.policyFresh, store.policyPending, Boolean(store.policy), store.policy?.mode, status?.busy, status?.dryRun, status?.mode, status?.canary?.leaked, Boolean(status?.lastFailure), rules?.set, rules?.filters, rules?.verified, rules?.coveredApps, rules?.reservedApps, status?.bubbleServers, exactCoverageContext(store), wholeBadgeRenderKey(store)];
     const running = Array.isArray(status?.bubble?.processes) ? status.bubble.processes.map(p=>[p?.bubble,p?.pid,p?.name,p?.path]) : null;
     // Full stored policy matters for frozen row/menu baselines, even when
     // an unrelated field changed. The safe binding summary captures a real
@@ -373,7 +376,6 @@ export function mount(root, params = {}) {
     orbs = [];
     const box = root.querySelector('.bubbles');
     const focusedMark = marked && document.activeElement===marked;
-    const priorFocusKey = focusedMark && marked.dataset.focusKey;
     const duplicateBasename = duplicateAppBasenames(list);
     const baseline=store.policy?structuredClone(store.policy):null;
     keepFocus(box, () => box.replaceChildren(...list.map((bubble) => {
@@ -401,7 +403,7 @@ export function mount(root, params = {}) {
     }
     renderedApps=new Map(list.map(b=>[b.id,b.apps.reduce((map,app)=>{map.set(app.path,(map.get(app.path)||0)+1);return map;},new Map())]));
     hasRendered=true;
-    if (focusedMark && !marked && document.activeElement?.dataset.focusKey !== priorFocusKey) {
+    if (focusedMark && !marked && !notice.hidden && notice.isConnected) {
       notice.focus({preventScroll:true});
       notice.scrollIntoView({block:'nearest',inline:'nearest',behavior:'auto'});
     }

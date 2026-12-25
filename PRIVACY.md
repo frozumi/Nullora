@@ -1,8 +1,14 @@
 # Политика конфиденциальности Nullora
 
-Редакция от 22 декабря 2026 г. для локальной сборки Nullora 1.13.1.
+Редакция для Nullora 2.0.0 Beta от 25 декабря 2026 г.
 
 В «Безопасности» можно посмотреть адрес последней проверки и управлять локальным журналом. Для выбора адресов и отключения запросов откройте «Настройки», затем «Подключение». Сведения о том, что может увидеть получатель запроса, приведены ниже.
+
+## Что меняет бета 2.0
+
+«Подключения» читает текст из буфера обмена только после нажатия «Импорт». Черновик хранится в памяти в зашифрованном виде. Через две минуты подтвердить его уже нельзя; просмотр не создаёт файл каталога. Подтверждённые профили хранятся локально, в отдельном хранилище под защитой Windows DPAPI текущего пользователя. В интерфейс возвращаются только метаданные, а не адреса серверов, токены подписок или ключи. Это не защищает данные от программ, уже получивших доступ от имени того же пользователя. Удаление записи из каталога не гарантирует стирания старых копий или резервных архивов.
+
+Локальная проверка поддерживаемого VLESS-профиля собирает конфигурацию в памяти. Ссылки подписок не загружаются, VPN-движок не запускается, маршруты и правила не меняются. Локальный советник не обращается к внешнему ИИ. Включённая пользователем очистка истории относится к журналу службы и его предыдущему файлу, а не ко всем журналам Windows или внешним копиям. Если очистка не завершилась, в интерфейсе остаётся статус ожидания. При переходе со старой версии автоматическое удаление по возрасту выключено.
 
 ## Какие данные получает проект
 
@@ -61,9 +67,15 @@ Typography Lab загружает дополнительный шрифт тол
 
 # Nullora privacy policy
 
-Revision dated December 22, 2026, for the local Nullora 1.13.1 build.
+Revision dated December 25, 2026, for Nullora 2.0.0 Beta.
 
 Open Safety to see the last check address and manage local history. For probe addresses or to disable the requests, open Settings and choose Connection. The sections below explain what a receiving service can see.
+
+## What changes in the 2.0 beta
+
+Connections reads text from the clipboard only when you choose Import. An unconfirmed draft is held in encrypted form in memory. It cannot be committed after two minutes; previewing does not create a catalog file. Confirmed profiles are stored locally in a dedicated vault protected with Windows DPAPI for the current user. The interface receives metadata, not server endpoints, subscription tokens or keys. This is not protection from programs already operating as the same Windows user. Removing a profile is not secure erasure of old copies or backups.
+
+Running a local format check on a supported VLESS profile prepares a configuration only in memory. No subscription is fetched, no VPN engine is started and no routes or rules are changed. The local adviser does not call an external AI. Opt-in age-based cleanup covers the service journal and its rotated file, not all Windows logs or external copies. Incomplete cleanup stays visibly pending. Migration from older versions does not enable age-based deletion.
 
 ## Data received by the project
 

@@ -148,3 +148,13 @@ test('full shape preserves optional network-related fields exactly without testi
   for(const selection of [{bubbles:true,collision:null},{bubbles:true,replaceOrdinals:null}])
     assert.equal(planProfileImport(accepted(profile({bubbles:[bubble()]})),old,selection).ok,false);
 });
+test('Glass and Classic round-trip as optional appearance only, old profiles keep current layout',()=>{
+  for(const lookStyle of ['classic','glass']){
+    const exported=buildProfileExport(policy(),{...prefs,lookStyle},{appearance:true});
+    const result=plan(accepted(exported),null,{appearance:true});
+    assert.equal(result.prefsPatch.lookStyle,lookStyle);
+    assert.equal(result.nextPolicy,null);
+  }
+  assert.ok(!Object.hasOwn(plan(accepted(profile({appearance})),null,{appearance:true}).prefsPatch,'lookStyle'));
+  assert.equal(parse(profile({appearance:{...appearance,lookStyle:'unknown'}})).ok,false);
+});

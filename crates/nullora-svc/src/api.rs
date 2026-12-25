@@ -9,6 +9,14 @@ pub const ACCESS_DENIED: &str = "access denied: Windows account";
 pub const BUBBLE_CLOSE_CONFIRM: &str = "bubble:close-confirmation-required";
 pub const BUBBLE_CONNECTION_APP: &str = "bubble:connection-app";
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReviewedOutageApp {
+    pub path: String,
+    pub revision: String,
+    pub scope: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Request {
@@ -32,6 +40,9 @@ pub enum Request {
     AckReopenedApps {
         paths: Vec<String>,
     },
+    AckReviewedOutageApp {
+        entry: ReviewedOutageApp,
+    },
     SetupDone,
     Portal,
     PortalEnd,
@@ -49,6 +60,15 @@ pub enum Request {
         since: u64,
     },
     ClearLog,
+    SetHistoryRetention {
+        #[serde(rename = "expectedSession")]
+        expected_session: String,
+        #[serde(rename = "expectedRevision")]
+        expected_revision: String,
+        days: Option<u32>,
+        #[serde(default)]
+        confirm: bool,
+    },
 }
 
 fn is_false(value: &bool) -> bool {

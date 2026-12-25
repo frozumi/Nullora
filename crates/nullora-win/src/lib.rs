@@ -17,6 +17,8 @@ pub mod identity;
 #[cfg(windows)]
 pub mod local_path;
 #[cfg(windows)]
+pub mod native_secrets;
+#[cfg(windows)]
 pub mod net;
 #[cfg(windows)]
 pub mod pipe;

@@ -20,7 +20,7 @@ DIST=ROOT/"crates/nullora-setup/dist"
 EDGE=Path(os.environ.get("ProgramFiles(x86)",r"C:\Program Files (x86)"))/"Microsoft/Edge/Application/msedge.exe"
 CONFIG=ROOT/"crates/nullora-setup/tauri.conf.json"
 CSP=json.loads(CONFIG.read_text(encoding="utf-8-sig"))["app"]["security"]["csp"]
-VERSION=json.loads(CONFIG.read_text(encoding="utf-8-sig"))["version"]
+VERSION=json.loads(CONFIG.read_text(encoding="utf-8-sig"))["version"]+"-beta.1"
 if hasattr(sys.stdout,"reconfigure"):sys.stdout.reconfigure(errors="backslashreplace")
 ORIGIN="https://setup-fixture.test/"
 MOCK=r"""

@@ -1,5 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+// Windows installer/PE metadata uses a numeric core. The app's identity must
+// retain its prerelease suffix so future stable 2.0.0 is offered, not "current".
+const DISPLAY_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-beta.1");
+mod connection_input;
+mod connection_vault;
+mod connections;
 mod discover;
 mod discovery_model;
 mod font_cache;
@@ -7,6 +13,7 @@ mod font_model;
 mod fonts;
 mod notifications;
 mod recovery;
+mod reopen_plan;
 mod scan;
 mod updates;
 
@@ -198,7 +205,7 @@ async fn build_info() -> Result<Value, String> {
         };
         let svc = exe.with_file_name("nullora-svc.exe");
         Ok::<Value, std::io::Error>(json!({
-            "version": env!("CARGO_PKG_VERSION"),
+            "version": DISPLAY_VERSION,
             "license": env!("CARGO_PKG_LICENSE"),
             "date": option_env!("NULLORA_BUILD_DATE"),
             "commit": option_env!("NULLORA_BUILD_COMMIT"),
@@ -324,6 +331,13 @@ fn main() {
         }))
         .invoke_handler(tauri::generate_handler![
             svc,
+            connections::connection_profile_preflight,
+            connections::connection_catalog,
+            connections::connection_import_preview,
+            connections::connection_import_commit,
+            connections::connection_import_cancel,
+            connections::connection_remove_profile,
+            connections::connection_rename_profile,
             recovery::emergency_release,
             recovery::reopen_outage_apps,
             set_tray_language,

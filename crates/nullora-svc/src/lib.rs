@@ -5,6 +5,8 @@ pub mod runtime;
 #[cfg(windows)]
 pub mod check;
 #[cfg(windows)]
+mod connection_observation;
+#[cfg(windows)]
 pub mod daemon;
 #[cfg(windows)]
 mod evidence;

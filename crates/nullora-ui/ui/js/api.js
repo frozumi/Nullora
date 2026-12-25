@@ -14,14 +14,28 @@ export async function svc(req) {
   return T.core.invoke('svc', { req });
 }
 
+// Connection material is read from the clipboard by the native vault only.
+// The browser never reads a raw URI and cannot emulate or activate a tunnel.
+async function connectionInvoke(command,args) {
+  if(!T)throw new Error('connections:unavailable');
+  return T.core.invoke(command,args);
+}
+export const inspectConnectionProfile=args=>connectionInvoke('connection_profile_preflight',args);
+export const connectionCatalog=()=>connectionInvoke('connection_catalog');
+export const previewConnectionImport=()=>connectionInvoke('connection_import_preview');
+export const commitConnectionImport=args=>connectionInvoke('connection_import_commit',args);
+export const cancelConnectionImport=draftId=>connectionInvoke('connection_import_cancel',{draftId});
+export const removeConnectionProfile=args=>connectionInvoke('connection_remove_profile',args);
+export const renameConnectionProfile=args=>connectionInvoke('connection_rename_profile',args);
+
 export async function emergencyRelease(retryAsAdmin = false) {
   if (!T) return (await svc({ cmd: 'emergencyRelease', confirm: true })).data;
   return T.core.invoke('emergency_release', { confirm: true, retryAsAdmin });
 }
 
-export async function reopenOutageApps(paths) {
+export async function reopenOutageApps(entries) {
   if (!T) throw new Error('outage:unavailable');
-  return T.core.invoke('reopen_outage_apps', { paths });
+  return T.core.invoke('reopen_outage_apps', { entries });
 }
 
 export function setTrayLanguage(language) {

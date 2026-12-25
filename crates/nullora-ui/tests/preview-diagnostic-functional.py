@@ -52,7 +52,7 @@ def fresh(browser):
       const m=await import('./js/store.js'), s=window.__mock;
       Object.assign(s,{version:'1.6.0',dryRun:false,checksEnabled:true,state:'OK',mode:'bubble',
         tunnel:{alias:'vpn0',luid:1},lastCheck:{ok:true,viaTunnel:true,target:'example.com',agoS:1,ms:34},
-        rules:{set:'normal',filters:20,verified:true,coveredApps:{claude:['Claude.exe']}},
+        rules:{set:'normal',filters:20,verified:true,reservedApps:{claude:[]},coveredApps:{claude:['Claude.exe']}},
         bubble:{processes:[{pid:123,name:'Claude.exe',bubble:'claude',path:'Claude.exe',frozen:false}],coveredProcesses:[123]},
         bubbleServers:{},lastFailure:null,canary:{leaked:false,agoS:1}});
       await m.refresh();

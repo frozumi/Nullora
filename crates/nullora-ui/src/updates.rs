@@ -9,7 +9,7 @@ use metadata::{
 };
 
 const HEADERS: &str = "Accept: application/vnd.github+json\r\nX-GitHub-Api-Version: 2022-11-28\r\n";
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+const VERSION: &str = crate::DISPLAY_VERSION;
 static CHECK_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
 
 // Keep at most one manual metadata request in flight. All exit paths release

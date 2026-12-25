@@ -26,6 +26,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 const PAYLOAD: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/payload.gz"));
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+const DISPLAY_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-beta.1");
 const STEPS: [Step; 8] = [
     Step::Stop,
     Step::Files,
@@ -142,7 +143,7 @@ async fn setup_info(setup: State<'_, Setup>) -> Result<Info, String> {
         let layout = Layout::system().map_err(|_| "layout".to_string())?;
         Ok(Info {
             mode,
-            version: VERSION,
+            version: DISPLAY_VERSION,
             russian: false,
             path: layout.install_dir.display().to_string(),
             installed: layout.app_exe().is_file(),

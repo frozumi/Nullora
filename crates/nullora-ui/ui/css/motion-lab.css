@@ -124,3 +124,19 @@
 @media (prefers-reduced-motion: reduce) {
   .motion-lab-overlay { display: none !important; }
 }
+
+/* Studio surfaces stay on an aria-hidden, pointer-transparent ornament. */
+.motion-lab-sample-options { padding:8px 10px; border:1px solid var(--line);border-radius:var(--r-s); }
+.motion-lab-sample-options summary { cursor:pointer;font-weight:600; }
+.motion-lab-sample-params { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:7px;margin:10px 0; }
+.motion-lab-effect[data-shape="rings"] { border:var(--lab-stroke) solid currentColor;box-shadow:0 0 0 2px var(--paper),0 0 0 3px currentColor; }
+.motion-lab-effect[data-shape="ribbon"] { border-style:dashed;border-color:currentColor transparent currentColor transparent; }
+.motion-lab-effect[data-shape="ribbon"][data-kind="rail"] { border:0;background:repeating-linear-gradient(115deg,transparent 0 7px,currentColor 7px 10px); }
+.motion-lab-effect[data-shape="lens"] { border-style:solid;border-color:transparent currentColor;border-radius:48%;box-shadow:inset 0 1px 0 currentColor; }
+.motion-lab-effect[data-shape="lens"][data-kind="rail"] { border:0;background:linear-gradient(100deg,transparent 4%,currentColor 33%,transparent 62%,currentColor 79%,transparent 94%); }
+.motion-lab-effect[data-finish="prism"]::after {
+  content:""; position:absolute; inset:0; border-radius:inherit;pointer-events:none;
+  box-shadow:inset 0 0 0 1px rgba(var(--ink-rgb),.55);
+  background:linear-gradient(100deg,transparent 17%,currentColor 36%,transparent 50%) top / 100% 1px no-repeat,
+             linear-gradient(265deg,transparent 2%,currentColor 28%,transparent 62%) bottom / 100% 1px no-repeat;
+}
