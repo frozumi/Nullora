@@ -81,7 +81,7 @@ pub struct OsHost {
     pub(crate) evidence: Cache,
     evidence_paths: BTreeSet<String>,
     pub(crate) evidence_rules_at: Option<Instant>,
-    outage_closed: BTreeMap<String, App>,
+    outage_closed: BTreeMap<String, (App, String)>,
     pub(crate) last_outage_close: Option<Instant>,
     pub last_check: Option<CheckResult>,
     pub last_failure: Option<(u64, String)>,
@@ -95,6 +95,7 @@ pub(crate) struct OutageApp<'a> {
     path: &'a str,
     name: &'a str,
     can_reopen: bool,
+    revision: &'a str,
 }
 
 pub fn expand_env(s: &str) -> String {
@@ -1025,6 +1026,9 @@ impl OsHost {
     }
 
     pub(crate) fn outage_apps(&self) -> Vec<OutageApp<'_>> {
+        if self.outage_closed.is_empty() {
+            return Vec::new();
+        }
         let verified = self.rules_verified == Some(true)
             && self.tun.is_some()
             && !self.policy.check_targets.is_empty()
@@ -1035,35 +1039,61 @@ impl OsHost {
                         .at
                         .is_some_and(|at| at.elapsed() <= REOPEN_PROBE_MAX_AGE)
             });
-        let paths: BTreeSet<_> =
-            if self.outage_closed.is_empty() || self.policy.mode == NetMode::Whole {
-                BTreeSet::new()
-            } else {
-                self.applied_paths
-                    .iter()
-                    .map(|path| normal_path(&path.to_string_lossy()))
-                    .collect()
-            };
+        let paths: BTreeSet<_> = if self.policy.mode == NetMode::Whole {
+            BTreeSet::new()
+        } else {
+            self.applied_paths
+                .iter()
+                .map(|path| normal_path(&path.to_string_lossy()))
+                .collect()
+        };
+        let pinned = self.bubble_servers();
+        let blocked_pins: BTreeSet<_> = self
+            .policy
+            .bubbles
+            .iter()
+            .filter(|b| {
+                self.policy.mode == NetMode::Bubble
+                    && b.enabled
+                    && b.vpn_server.is_some()
+                    && pinned.get(b.id.as_str()) != Some(&true)
+            })
+            .flat_map(|b| self.bubble_paths(b))
+            .collect();
         self.outage_closed
             .iter()
-            .map(|(key, app)| {
+            .map(|(key, (app, revision))| {
                 let can_reopen = verified
                     && self.rules == RuleSet::Normal
                     && self.configured_app_at(key).is_some()
+                    && !blocked_pins.contains(key)
+                    && !blocked_pins.contains(file_name(key))
+                    && !self.waiting_for_server.contains(file_name(key))
                     && !self.waiting_for_server.contains(key)
                     && (self.policy.mode == NetMode::Whole || paths.contains(key));
                 OutageApp {
                     path: &app.path,
                     name: &app.name,
                     can_reopen,
+                    revision,
                 }
             })
             .collect()
     }
 
-    pub(crate) fn acknowledge_reopened_apps(&mut self, paths: &[String]) {
-        for path in paths {
-            self.outage_closed.remove(&normal_path(path));
+    pub(crate) fn acknowledge_reviewed_outage_app(
+        &mut self,
+        entry: &crate::api::ReviewedOutageApp,
+    ) -> bool {
+        let key = normal_path(&entry.path);
+        match self.outage_closed.entry(key) {
+            std::collections::btree_map::Entry::Occupied(e)
+                if e.get().0.path == entry.path && e.get().1 == entry.revision =>
+            {
+                e.remove();
+                true
+            }
+            _ => false,
         }
     }
 
@@ -1079,7 +1109,17 @@ impl OsHost {
                     else {
                         continue;
                     };
-                    self.outage_closed.insert(key, App { name, path });
+                    // Revision is a local freshness marker, never a credential.
+                    static NEXT: std::sync::atomic::AtomicU64 =
+                        std::sync::atomic::AtomicU64::new(0);
+                    let seq = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let time = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_nanos();
+                    let revision = format!("{:x}-{time:x}-{seq:x}", std::process::id());
+                    self.outage_closed
+                        .insert(key, (App { name, path }, revision));
                     if self.outage_closed.len() > MAX_LEARNED {
                         self.outage_closed.pop_first();
                     }
@@ -1866,10 +1906,13 @@ mod tests {
         let path = r"C:\Apps\Claude.exe";
         host.outage_closed.insert(
             normal_path(path),
-            App {
-                name: "Claude".into(),
-                path: path.into(),
-            },
+            (
+                App {
+                    name: "Claude".into(),
+                    path: path.into(),
+                },
+                "r1".into(),
+            ),
         );
         host.applied_paths = vec![path.into()];
         assert!(!host.outage_apps()[0].can_reopen);
@@ -1896,6 +1939,23 @@ mod tests {
             at: Some(Instant::now()),
         });
         assert!(host.outage_apps()[0].can_reopen);
+        // Default selector is a basename. A pending pin for either the selected
+        // path or a second instance with that basename must block recovery.
+        let peer = VpnPeer {
+            program_path: r"C:\Fixture\vpn.exe".into(),
+            address: "192.0.2.2".parse().unwrap(),
+            port: 443,
+            proto: Proto::Tcp,
+        };
+        host.policy.bubbles[0].vpn_server = Some(peer.clone());
+        assert!(!host.outage_apps()[0].can_reopen);
+        host.observed_servers.insert(server_key(&peer));
+        assert!(host.outage_apps()[0].can_reopen);
+        host.waiting_for_server
+            .insert(normal_path(r"C:\Other\Claude.exe"));
+        assert!(!host.outage_apps()[0].can_reopen);
+        host.waiting_for_server.clear();
+        host.policy.bubbles[0].vpn_server = None;
         host.rules_verified = Some(false);
         assert!(!host.outage_apps()[0].can_reopen);
         host.rules_verified = Some(true);
@@ -1905,7 +1965,15 @@ mod tests {
         host.policy.bubbles[0].enabled = false;
         assert!(!host.outage_apps()[0].can_reopen);
 
-        host.acknowledge_reopened_apps(&[path.into()]);
+        let mut reviewed = crate::api::ReviewedOutageApp {
+            path: path.into(),
+            revision: "old".into(),
+            scope: "1".into(),
+        };
+        assert!(!host.acknowledge_reviewed_outage_app(&reviewed));
+        assert_eq!(host.outage_apps().len(), 1);
+        reviewed.revision = "r1".into();
+        assert!(host.acknowledge_reviewed_outage_app(&reviewed));
         assert!(host.outage_apps().is_empty());
     }
 

@@ -33,7 +33,7 @@ Object.defineProperty(window,'__TAURI__',{value:{
         if(window.fixture.delay)await new Promise(r=>setTimeout(r,window.fixture.delay));
         if(window.fixture.reject)throw 'layout';
         return {mode:'install',version:window.fixture.version,russian:false,
-          path:'C:/Synthetic Fixture/Nullora',installed:true,installed_version:'1.13.0',
+          path:'C:/Synthetic Fixture/Nullora',installed:true,installed_version:'1.13.1',
           desktop_link:true,startup:false,package_valid:true,webview2:true};
       }
       if(command==='close_setup')return;

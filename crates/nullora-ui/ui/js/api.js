@@ -19,9 +19,9 @@ export async function emergencyRelease(retryAsAdmin = false) {
   return T.core.invoke('emergency_release', { confirm: true, retryAsAdmin });
 }
 
-export async function reopenOutageApps(paths) {
+export async function reopenOutageApps(entries) {
   if (!T) throw new Error('outage:unavailable');
-  return T.core.invoke('reopen_outage_apps', { paths });
+  return T.core.invoke('reopen_outage_apps', { entries });
 }
 
 export function setTrayLanguage(language) {

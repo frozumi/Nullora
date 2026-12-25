@@ -1,5 +1,11 @@
 # Изменения
 
+## 1.13.2 · Recovery and evidence
+
+- Recheck each reviewed outage entry with the live service before sending a launch request. Already-running, skipped, failed, and unconfirmed results are no longer reported as "opened".
+- A missing, stale, malformed or incomplete service reply does not confirm protection. Preserve the 1.13.1 Setup module-graph repair.
+
+
 ## 1.13.1 — исправление установщика
 
 - Исправлен пустой стартовый экран установщика Windows: в комплект интерфейса не попадала зависимость модуля анимации. Ранее мастер мог показывать только логотип и списки языка/темы, не начиная установку.

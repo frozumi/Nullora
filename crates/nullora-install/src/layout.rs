@@ -18,7 +18,7 @@ pub const EMERGENCY_SCRIPT: &str = "emergency-release.ps1";
 pub const UNINSTALLER: &str = "Uninstall-Nullora.exe";
 pub const REQUIRED: [&str; 4] = [APP_EXE, SERVICE_EXE, CLI_EXE, EMERGENCY_SCRIPT];
 pub const LEGACY_FILES: [&str; 3] = ["install.ps1", "uninstall.ps1", "release-rules.cmd"];
-pub const SHIPPED_FILES: [&str; 38] = [
+pub const SHIPPED_FILES: [&str; 39] = [
     APP_EXE,
     SERVICE_EXE,
     CLI_EXE,
@@ -46,6 +46,7 @@ pub const SHIPPED_FILES: [&str; 38] = [
     "NLR-HELP-CONTRIBUTING.md",
     "NLR-HELP-FAQ.md",
     "NLR-HELP-RELEASE.md",
+    "NLR-HELP-RELEASE_NOTES.md",
     "NLR-HELP-ROADMAP.md",
     "NLR-HELP-SECURITY_AUDIT.md",
     "NLR-HELP-SUPPORT.md",

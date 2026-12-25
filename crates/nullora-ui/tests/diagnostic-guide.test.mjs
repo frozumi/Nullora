@@ -8,7 +8,7 @@ const bubble = {id:'private-bubble',enabled:true,apps:[app],vpnServer:null};
 const system = {windows:{build:26100,product:'Windows',version:'24H2'},bfe:'running',vpn:[{name:'Sensitive Synthetic VPN'}],systemProxy:false,adapters:[{alias:'happ-xray',tunnel:true,virtual_switch:false}]};
 const status = {version:'1.8.0',mode:'bubble',dryRun:false,state:'OK',checksEnabled:true,
   tunnel:{alias:'happ-xray',luid:1},lastCheck:{ok:true,viaTunnel:true,target:'https://synthetic.example/private',agoS:1,ms:25},
-  rules:{set:'normal',filters:20,verified:true,coveredApps:{[bubble.id]:[app.path]}},
+  rules:{set:'normal',filters:20,verified:true,reservedApps:{[bubble.id]:[]},coveredApps:{[bubble.id]:[app.path]}},
   bubble:{processes:[{pid:123,bubble:bubble.id,name:app.name,path:app.path,frozen:false}],coveredProcesses:[123]},
   bubbleServers:{},canary:{leaked:false,agoS:1},happRunning:true};
 const snapshot={status,policy:{mode:'bubble',bubbles:[bubble],checkTargets:['https://synthetic.example/private'],speed:'fast'},offline:false,forbidden:false,pipe:'nullora',policyPending:false,policyFresh:true};

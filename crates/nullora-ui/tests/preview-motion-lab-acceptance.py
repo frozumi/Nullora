@@ -60,7 +60,7 @@ def route_request(route):
         script=script.replace(marker,marker+"""
   window.__motionFixture.configure=(count=2)=>{
     policy.bubbles=Array.from({length:count},(_,i)=>({id:'m'+i,name:'Synthetic bubble '+i,enabled:true,preset:null,apps:[{name:'Mock application '+i,path:'Fixture'+i+'.exe'}]}));
-    Object.assign(status,{state:'OK',mode:'bubble',busy:null,dryRun:false,checksEnabled:true,lastCheck:{ok:true,viaTunnel:true,agoS:2,ms:12},tunnel:{alias:'fixture-vpn'},bubbleServers:{},lastFailure:null,canary:null,rules:{set:'normal',filters:20,verified:true,coveredApps:Object.fromEntries(policy.bubbles.map(b=>[b.id,b.apps.map(a=>a.path)])),reservedApps:{},paths:[],learned:{}},bubble:{processes:[],coveredProcesses:[]}});
+    Object.assign(status,{state:'OK',mode:'bubble',busy:null,dryRun:false,checksEnabled:true,lastCheck:{ok:true,viaTunnel:true,agoS:2,ms:12},tunnel:{alias:'fixture-vpn'},bubbleServers:{},lastFailure:null,canary:null,rules:{set:'normal',filters:20,verified:true,coveredApps:Object.fromEntries(policy.bubbles.map(b=>[b.id,b.apps.map(a=>a.path)])),reservedApps:Object.fromEntries(policy.bubbles.map(b=>[b.id,[]])),paths:[],learned:{}},bubble:{processes:[],coveredProcesses:[]}});
   };
 """)
         script=script.replace('data: status }','data: structuredClone(status) }').replace('data: policy }','data: structuredClone(policy) }')
