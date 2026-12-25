@@ -29,7 +29,7 @@ test('both report sizes omit raw diagnostic and configuration data', () => {
 
 test('both report sizes give the actual verdict rather than converting service OK to protection', () => {
   const snapshot = {log:[], offline:false, policy:{bubbles:[]},status:{
-    mode:'whole', state:'OK', tunnel:{alias:'happ'}, lastCheck:{ok:true,viaTunnel:false,agoS:0},
+    mode:'whole', state:'OK', checksEnabled:true, dryRun:false, tunnel:{alias:'happ'}, lastCheck:{ok:true,viaTunnel:false,agoS:0},
     rules:{set:'normal',filters:6,verified:false},
   }};
   for(const full of [false,true]) {
@@ -60,7 +60,7 @@ test('copied journal contains only timestamps, levels and allowlisted events', (
 
 test('reports do not claim new rules or scope when settings are unconfirmed', () => {
   const sample = {log:[], offline:false, policy:{mode:'whole',bubbles:[]},status:{
-    mode:'whole', state:'OK', tunnel:{alias:'happ'}, lastCheck:{ok:true,viaTunnel:true,agoS:0},
+    mode:'whole', state:'OK', checksEnabled:true, dryRun:false, tunnel:{alias:'happ'}, lastCheck:{ok:true,viaTunnel:true,agoS:0},
     rules:{set:'normal',filters:6,verified:true},
   }};
   for (const full of [false,true]) {

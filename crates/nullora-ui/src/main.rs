@@ -7,6 +7,7 @@ mod font_model;
 mod fonts;
 mod notifications;
 mod recovery;
+mod reopen_plan;
 mod scan;
 mod updates;
 

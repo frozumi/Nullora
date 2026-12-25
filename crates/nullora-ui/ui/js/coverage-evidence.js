@@ -9,7 +9,8 @@ const list = (map, key) => own(map, key) && Array.isArray(map[key]) && map[key].
 
 export function exactPathEvidence(rules, bubbleId, appPath) {
   const reserved = list(rules?.reservedApps, bubbleId);
-  if (reserved?.includes(appPath)) return 'reserved';
+  if (!reserved) return 'unknown';
+  if (reserved.includes(appPath)) return 'reserved';
   const covered = list(rules?.coveredApps, bubbleId);
   return !covered ? 'unknown' : covered.includes(appPath) ? 'covered' : 'missing';
 }
@@ -26,6 +27,11 @@ const validPeer = peer => obj(peer) && text(peer.address) && Number.isInteger(pe
 // remain unknown and do not manufacture a target.
 function selectorContradiction(rules, policy) {
   const groups = new Map(policy.bubbles.map(b=>[b.id,b]));
+  // The service emits a reservation bucket for every configured bubble, including
+  // disabled or empty ones. Missing/malformed evidence must never mean "not reserved".
+  const reserved = rules?.reservedApps;
+  if (!obj(reserved) || Object.keys(reserved).length !== groups.size
+      || policy.bubbles.some(b => !list(reserved,b.id))) return true;
   for (const [map,enabledOnly] of [[rules?.coveredApps,true],[rules?.reservedApps,false]]) {
     if (!obj(map)) continue;
     for (const [id,values] of Object.entries(map)) {

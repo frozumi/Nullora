@@ -41,7 +41,7 @@ export function createPreview() {
     checkTargets: ['https://checkip.amazonaws.com', 'https://api.ipify.org'],
   };
   const status = {
-    version: '1.13.1',
+    version: '1.13.2',
     mode: policy.mode,
     dryRun: params.get('dry') !== '0',
     state: params.get('state') || 'OK',
@@ -53,7 +53,7 @@ export function createPreview() {
     tunnel: params.get('tunnel') === 'none' ? null : params.get('tunnel') === 'wg' ? { alias: 'wg0', description: 'WireGuard Tunnel', luid: 1, index: 58 } : { alias: 'happ-xray', description: 'Happ Tunnel', luid: 1, index: 58 },
     happRunning: true,
     lastCheck: params.get('check') === 'bad' ? { ok: false, ms: 0, agoS: 2, target: '', viaTunnel: false } : { ok: true, ms: 78, agoS: 3, target: 'https://api.ipify.org', viaTunnel: true },
-    rules: { set: params.get('state') === 'SETUP' ? 'off' : 'normal', filters: params.get('state') === 'SETUP' ? 0 : 20, paths: [], coveredApps: { claude: ['Claude.exe'] }, learned: { claude: 4 } },
+    rules: { set: params.get('state') === 'SETUP' ? 'off' : 'normal', filters: params.get('state') === 'SETUP' ? 0 : 20, paths: [], reservedApps: { claude: [], discord: [] }, coveredApps: { claude: ['Claude.exe'] }, learned: { claude: 4 } },
     bubble: {
       coveredProcesses: [100, 101, 102, 103],
       processes: ['claude.exe', 'claude.exe', 'claude.exe', 'bash.exe', 'python.exe'].map((name, i) => ({
@@ -88,9 +88,9 @@ export function createPreview() {
       if (updateFixture.reply) return structuredClone(updateFixture.reply);
       const status = updateFixture.status;
       if (status === 'error') throw new Error('preview-error');
-      const result = { status, currentVersion: '1.13.1', repository: 'frozumi/Nullora', checkedAt: Date.now() };
+      const result = { status, currentVersion: '1.13.2', repository: 'frozumi/Nullora', checkedAt: Date.now() };
       if (['available', 'current', 'ahead'].includes(status)) {
-        const version = status === 'available' ? '1.13.2' : status === 'ahead' ? '1.13.0' : '1.13.1';
+        const version = status === 'available' ? '1.13.3' : status === 'ahead' ? '1.13.0' : '1.13.2';
         Object.assign(result, { tag: 'v' + version, latestVersion: version, publishedAt: '2026-12-24T12:00:00Z',
           name: 'Preview release', notes: 'Synthetic preview only.\nRelease notes are plain text.', notesTruncated: false });
       }

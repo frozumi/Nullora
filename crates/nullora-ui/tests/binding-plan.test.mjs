@@ -64,7 +64,7 @@ test('selected reserved transport conflicts visible, unrelated reservation warni
 function snapshot(b) {
   return {policy:policy([b]),pipe:'preview',policyFresh:true,offline:false,forbidden:false,policyPending:false,
     status:{mode:'bubble',dryRun:false,state:'OK',busy:null,tunnel:{alias:'fixture'},checksEnabled:true,lastCheck:{ok:true,viaTunnel:true,agoS:1},
-      rules:{set:'normal',verified:true,filters:2,coveredApps:{[b.id]:b.apps.map(a=>a.path)}},bubbleServers:{[b.id]:true},
+      rules:{set:'normal',verified:true,filters:2,reservedApps:{[b.id]:[]},coveredApps:{[b.id]:b.apps.map(a=>a.path)}},bubbleServers:{[b.id]:true},
       bubble:{processes:[],coveredProcesses:[]},canary:{leaked:false}}};
 }
 test('generic summary separates configured and actual readiness, never raw values',()=>{

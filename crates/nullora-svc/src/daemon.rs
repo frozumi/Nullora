@@ -738,10 +738,13 @@ impl Daemon {
             Request::EmergencyRelease { confirm } => {
                 return Some(self.emergency_release(confirm, received));
             }
-            Request::AckReopenedApps { paths } => {
-                self.rt.host_mut().acknowledge_reopened_apps(&paths);
-                return Some(api::ok(json!(true)));
+            Request::AckReviewedOutageApp { entry } => {
+                let matched = self.probe_revision.to_string() == entry.scope
+                    && self.rt.host_mut().acknowledge_reviewed_outage_app(&entry);
+                return Some(api::ok(json!(matched)));
             }
+            // A legacy path-only receipt must never clear a different, newer closure.
+            Request::AckReopenedApps { .. } => return Some(api::err("outage:review-required")),
             Request::SetupDone => Input::SetupResolved {
                 vpn_ok: self.rt.host_mut().recent_check(),
             },
@@ -1022,6 +1025,7 @@ impl Daemon {
             },
             "bubble": { "processes": h.bubble, "coveredProcesses": h.covered_processes(), "freezing": h.freezing, "frozen": h.frozen.len() },
             "outageApps": h.outage_apps(),
+            "recoveryScope": self.probe_revision.to_string(),
             "lastOutageClosureAgoS": ago(h.last_outage_close),
             "bubbleServers": h.bubble_servers(),
             "canary": self.canary.map(|(at, leaked)| json!({ "agoS": ago(Some(at)), "leaked": leaked })),
@@ -1086,8 +1090,18 @@ mod tests {
     fn expired_queued_request_never_reaches_a_mutation() {
         let mut d = synthetic_daemon(&[]);
         let now = Instant::now();
-        let ack = serde_json::to_string(&Request::AckReopenedApps { paths: vec![] }).unwrap();
+        let legacy = serde_json::to_string(&Request::AckReopenedApps { paths: vec![] }).unwrap();
+        let entry = crate::api::ReviewedOutageApp {
+            path: "Fixture.exe".into(),
+            revision: "r1".into(),
+            scope: "0".into(),
+        };
+        let ack = serde_json::to_string(&Request::AckReviewedOutageApp { entry }).unwrap();
         let channel = channel().0;
+        assert_eq!(
+            api::parse_reply(&d.handle(&legacy, &channel, now).unwrap()).unwrap_err(),
+            "outage:review-required"
+        );
         assert!(api::parse_reply(&d.handle(&ack, &channel, now).unwrap()).is_ok());
         assert!(api::parse_reply(&d.handle(&ack, &channel, now - REPLY_TIMEOUT).unwrap()).is_err());
     }

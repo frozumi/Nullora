@@ -1,13 +1,13 @@
 # Выпуски Nullora / Release index
 
-**Текущая ветка 1.x:** [v1.13.1-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.13.1-rc.1) · **Stable:** [v1.3.1](https://github.com/frozumi/Nullora/releases/tag/v1.3.1). Это разные каналы.
+**Текущая ветка 1.x:** [v1.13.2-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.13.2-rc.1) · **Stable:** [v1.3.1](https://github.com/frozumi/Nullora/releases/tag/v1.3.1). Это разные каналы.
 
 Версии расположены по номеру, а не по дате загрузки: позднее исправление старой ветки не становится новой основной версией. Ниже только опубликованные выпуски с файлами для скачивания; черновиков и внутренних версий здесь нет.
 
 | Ветка | Публичный выпуск | Назначение / scope |
 |:---|:---|:---|
-| 1.13 | [v1.13.1-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.13.1-rc.1) | Текущая maintenance-ветка. / Current maintenance preview. |
-| 1.12 | [v1.12.0-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.12.0-rc.1) | Архивный RC: старый Setup может открыться пустым. См. исправленный установщик в текущей ветке. |
+| 1.13 | [v1.13.2-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.13.2-rc.1) | Текущая maintenance-ветка. / Current maintenance preview. |
+| 1.12 | [v1.12.1-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.12.1-rc.1) | Исправление старой ветки. / Historical maintenance candidate. |
 | 1.11 | [v1.11.0-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.11.0-rc.1) | Архивный RC: старый Setup может открыться пустым. См. исправленный установщик в текущей ветке. |
 | 1.10 | [v1.10.0-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.10.0-rc.1) | Архивный RC: старый Setup может открыться пустым. См. исправленный установщик в текущей ветке. |
 | 1.9 | [v1.9.0-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.9.0-rc.1) | Архивный выпуск. / Historical release. |
