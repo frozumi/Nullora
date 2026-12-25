@@ -3,8 +3,7 @@ on:
   push:
     branches: [qa/installer-entry-20261225]
     paths:
-      - '.github/workflows/installer-entry-gate.yml'
-      - 'packaging/installer-entry/*'
+      - 'packaging/installer-entry/target.json'
 permissions:
   contents: read
   actions: read

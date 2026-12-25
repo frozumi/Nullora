@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 85
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 1
       matrix: ${{ fromJSON(needs.lock.outputs.matrix) }}
     env:
       VERSION: ${{ matrix.version }}
@@ -77,12 +77,18 @@ jobs:
           & $testpy -m pip --disable-pip-version-check install --only-binary=:all: --require-hashes --index-url https://pypi.org/simple -r "$env:GITHUB_WORKSPACE/gate/packaging/maintenance-batch/requirements.txt"
           if($LASTEXITCODE){exit $LASTEXITCODE}
           $tests='crates/nullora-ui/tests'
-          $journey=if($env:VERSION -ceq '1.6.1'){"$tests/preview-functional.py"}else{"$tests/preview-coverage-functional.py"}
+          $journey=if($env:VERSION -in @('1.4.2','1.5.1')){"$tests/preview-maintenance-evidence.py"}elseif($env:VERSION -ceq '1.6.1'){"$tests/preview-functional.py"}else{"$tests/preview-coverage-functional.py"}
           & $testpy -I -B $journey
           if($LASTEXITCODE){exit $LASTEXITCODE}
-          if($env:VERSION -ceq '1.13.2'){
+          if($env:VERSION -in @('1.13.2','2.0.0')){
             & $testpy -I -B "$tests/preview-reviewed-recovery.py"
             if($LASTEXITCODE){exit $LASTEXITCODE}
+          }
+          if($env:VERSION -ceq '2.0.0'){
+            foreach($scenario in @('preview-control-center-acceptance.py','preview-beta-appearance.py')){
+              & $testpy -I -B "$tests/$scenario"
+              if($LASTEXITCODE){exit $LASTEXITCODE}
+            }
           }
       - name: Build and verify exact unsigned Windows release files
         shell: pwsh
@@ -99,6 +105,10 @@ jobs:
           ./packaging/build-release.ps1 -OutputDirectory $out -PythonExecutable $py
           $meta=Get-Content -Raw "$out/BUILD-INFO.json"|ConvertFrom-Json
           if($meta.gitCommit -cne $env:EXPECTED_SHA -or $meta.version -cne $env:VERSION -or $meta.sourceModified -ne $false -or $meta.signedRelease -ne $false -or $meta.gitTag){throw 'Unclean or wrong provenance.'}
+          if($env:VERSION -ceq '2.0.0'){
+            $manifest=Get-Content -Raw "$out/RELEASE-MANIFEST.json"|ConvertFrom-Json
+            if($meta.releaseChannel -cne 'beta' -or $manifest.releaseChannel -cne 'beta' -or $meta.displayVersion -cne '2.0.0-beta.1' -or $manifest.displayVersion -cne '2.0.0-beta.1'){throw 'Beta identity missing in shipped metadata.'}
+          }
           & $py -I -B ./packaging/release-assets.py verify $out $env:VERSION
           if($LASTEXITCODE){exit $LASTEXITCODE}
           $p="Nullora-$env:VERSION"
@@ -124,7 +134,9 @@ jobs:
           if($line.Count -ne 1){throw 'Missing verified installer checksum.'}
           $hash=$line[0].Substring(0,64)
           Copy-Item -LiteralPath "$dir/$name" -Destination "$env:RUNNER_TEMP/$name"
-          @{version=$env:VERSION;setupSha=$hash} |ConvertTo-Json|Set-Content -LiteralPath ./gate/packaging/installer-entry/target.json
+          $id=@{version=$env:VERSION;setupSha=$hash}
+          if($env:VERSION -ceq '2.0.0'){$id.displayVersion='2.0.0-beta.1'}
+          $id |ConvertTo-Json|Set-Content -LiteralPath ./gate/packaging/installer-entry/target.json
           & ./gate/packaging/installer-entry/preflight.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
