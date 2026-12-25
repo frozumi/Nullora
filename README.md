@@ -30,6 +30,7 @@
 <p align="center">
   <a href="#installation-and-first-launch"><strong>Quick start</strong></a> ·
   <a href="docs/RELEASE.md">Verify download</a> ·
+  <a href="https://github.com/frozumi/Nullora/blob/main/docs/RELEASE_INDEX.md">Versions / Все выпуски</a> ·
   <a href="#documentation">Documentation</a> ·
   <a href="#nullora-на-русском"><strong>Русский</strong></a>
   <br>
