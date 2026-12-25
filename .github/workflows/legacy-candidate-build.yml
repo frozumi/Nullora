@@ -1,0 +1,60 @@
+name: Prepare historical 1.3.5 candidate files
+on:
+  push:
+    branches: [qa/installer-entry-20261225]
+    paths: ['.github/workflows/legacy-candidate-build.yml','packaging/legacy-candidate/*']
+permissions: {contents: read, actions: read}
+jobs:
+  package:
+    if: github.repository == 'frozumi/Nullora'
+    runs-on: windows-2025
+    timeout-minutes: 65
+    env:
+      EXPECTED_SHA: 43e995dff837dd53385f23d15c9334174ee41339
+      RUSTUP_TOOLCHAIN: '1.100.1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Require successful exact-commit CI before build
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $ref=gh api repos/frozumi/Nullora/git/ref/heads/release-candidate/1.3.5 --jq '.object.sha'
+          if ($LASTEXITCODE -ne 0 -or $ref -cne $env:EXPECTED_SHA){throw 'Candidate ref mismatch.'}
+          $until=[datetime]::UtcNow.AddMinutes(26)
+          do {
+            $runs=gh run list --repo frozumi/Nullora --workflow ci.yml --branch release-candidate/1.3.5 --commit $env:EXPECTED_SHA --limit 20 --json conclusion,status,headSha,event | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0){throw 'Could not query CI.'}
+            $valid=@($runs|Where-Object {$_.event -ceq 'push' -and $_.headSha -ceq $env:EXPECTED_SHA})
+            if (@($valid|Where-Object conclusion -ceq 'success').Count) {break}
+            if (@($valid|Where-Object status -ne 'completed').Count -eq 0 -and $valid.Count) {throw 'Exact-commit CI failed.'}
+            Start-Sleep 25
+          } while ([datetime]::UtcNow -lt $until)
+          if (!@($valid|Where-Object conclusion -ceq 'success').Count){throw 'Exact-commit CI required.'}
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with: {path: verifier, persist-credentials: false}
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          path: candidate
+          persist-credentials: false
+      - name: Build using unmodified historical packaging
+        shell: pwsh
+        working-directory: candidate
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD).Trim() -cne $env:EXPECTED_SHA -or @(git status --porcelain).Count){throw 'Unclean or wrong checkout.'}
+          rustup toolchain install 1.100.1 --profile minimal
+          if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
+          ./packaging/build-release.ps1 -OutputDirectory "$env:RUNNER_TEMP/legacy-original"
+      - name: Independently verify eight original files and write sidecar manifest
+        shell: pwsh
+        run: python -I -B ./verifier/packaging/legacy-candidate/verify.py "$env:RUNNER_TEMP/legacy-original" "$env:GITHUB_WORKSPACE/checked" "$env:EXPECTED_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nullora-candidate-1.3.5-${{ env.EXPECTED_SHA }}
+          path: checked/*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
