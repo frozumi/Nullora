@@ -388,6 +388,95 @@ class ReleaseTests(unittest.TestCase):
         self.prepare()
         self.verify()
 
+    def beta_fixture(self):
+        self.version = "2.0.0"
+        self.setUp()
+        self.build.update(release["release_channel_fields"](self.version), gitTag="v2.0.0-beta.1")
+        self.write(5, self.build)
+        root = self.stage / "font-fixture"
+        fonts, notices, _ = FontInventoryTests().fixture(root)
+        self.sbom["components"] = []
+        release["font_inventory"](root, notices, self.sbom["components"], [{"ref": "product", "dependsOn": []}])
+        self.write(4, self.sbom)
+        self.zip(self.files[3], {p.relative_to(notices).as_posix(): p.read_bytes()
+                                for p in notices.rglob("*") if p.is_file()})
+        source = {p.relative_to(root).as_posix(): p.read_bytes() for p in fonts.iterdir() if p.is_file()}
+        source["docs/FONTS.md"] = (root / "docs/FONTS.md").read_bytes()
+        return source
+
+    def test_beta_core_has_explicit_channel_in_both_manifests_and_archives(self):
+        source = self.beta_fixture()
+        self.prepare(source_override=source)
+        self.verify()
+        expected = {"releaseChannel": "beta", "displayVersion": "2.0.0-beta.1"}
+        for name in ("BUILD-INFO.json", "RELEASE-MANIFEST.json"):
+            data = json.loads((self.stage / name).read_bytes())
+            self.assertEqual(data["version"], "2.0.0")
+            self.assertEqual({k: data[k] for k in expected}, expected)
+        for name in self.files[1:3]:
+            with zipfile.ZipFile(self.stage / name) as archive:
+                self.assertEqual(json.loads(archive.read("BUILD-INFO.json"))["displayVersion"], expected["displayVersion"])
+
+    def test_beta_channel_required_and_cannot_claim_numeric_stable_tag(self):
+        source = self.beta_fixture()
+        original_build = dict(self.build)
+        for changes in ({"releaseChannel": None}, {"displayVersion": "2.0.0"}, {"displayVersion": None},
+                        {"releaseChannel": "stable"}, {"displayVersion": "2.0.0-beta.2"}):
+            with self.subTest(changes=changes):
+                build = {**original_build, **changes}
+                self.write(5, build)
+                with self.assertRaisesRegex(ValueError, "Release channel/display"):
+                    self.prepare(source_override=source)
+        for key in ("releaseChannel", "displayVersion"):
+            build = dict(original_build)
+            del build[key]
+            self.write(5, build)
+            with self.assertRaisesRegex(ValueError, "Release channel/display"):
+                self.prepare(source_override=source)
+        self.write(5, {**original_build, "gitTag": "v2.0.0"})
+        self.prepare(source_override=source)
+        with self.assertRaisesRegex(ValueError, "Build provenance"):
+            self.verify()
+
+    def test_beta_channel_tampering_rejected_even_with_matching_checksums(self):
+        source = self.beta_fixture()
+        self.prepare(source_override=source)
+        path = self.stage / "RELEASE-MANIFEST.json"
+        manifest = json.loads(path.read_bytes())
+        for key, wrong in (("releaseChannel", "stable"), ("displayVersion", "2.0.0")):
+            with self.subTest(key=key):
+                path.write_text(json.dumps({**manifest, key: wrong}), encoding="utf-8")
+                self.checksums()
+                with self.assertRaisesRegex(ValueError, "Release channel/display"):
+                    self.verify()
+        # Rewrite BUILD-INFO in both archives and recompute all outer hashes.
+        # The verifier must still reject a misleading stable designation.
+        self.write(5, {**self.build, "releaseChannel": "stable"})
+        for name in self.files[1:3]:
+            with zipfile.ZipFile(self.stage / name) as archive:
+                entries = {k: archive.read(k) for k in archive.namelist()}
+            entries["BUILD-INFO.json"] = (self.stage / "BUILD-INFO.json").read_bytes()
+            self.zip(name, entries)
+        manifest["assets"] = [
+            {"name": name, "size": (self.stage / name).stat().st_size, "sha256": release["digest"](self.stage / name)}
+            for name in self.files
+        ]
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        self.checksums()
+        with self.assertRaisesRegex(ValueError, "Release channel/display"):
+            self.verify()
+
+    def test_legacy_numeric_metadata_is_unchanged(self):
+        self.prepare()
+        self.verify()
+        manifest = json.loads((self.stage / "RELEASE-MANIFEST.json").read_bytes())
+        for key in ("releaseChannel", "displayVersion"):
+            self.assertNotIn(key, self.build)
+            self.assertNotIn(key, manifest)
+        self.write(5, {**self.build, "releaseChannel": "beta", "displayVersion": "1.2.3-beta.1"})
+        with self.assertRaisesRegex(ValueError, "Release channel/display"):
+            self.prepare()
+
     def test_release_version_uses_same_stable_numeric_format_as_update_client(self):
         for version in ("01.2.3", "1.02.3", "1.2.03", "4294967296.0.0", "1.2.3-rc.1"):
             with self.subTest(version=version), self.assertRaisesRegex(ValueError, "Invalid release version"):
@@ -478,10 +567,15 @@ class ReleaseTests(unittest.TestCase):
 
 class PublicBuildTests(unittest.TestCase):
     def test_public_preflight_requires_clean_matching_git_tag(self):
+        self.public_preflight("1.2.3", "v1.2.3")
+
+    def test_public_beta_preflight_requires_beta_tag_not_numeric_tag(self):
+        self.public_preflight("2.0.0", "v2.0.0-beta.1")
+
+    def public_preflight(self, version, tag):
         shell = shutil.which("pwsh") or shutil.which("powershell")
         if not shell:
             self.skipTest("PowerShell unavailable")
-        version = "1.2.3"
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             script = Path("packaging/build-release.ps1")
@@ -521,6 +615,9 @@ class PublicBuildTests(unittest.TestCase):
             git("commit", "-m", "fixture")
             gate()
             git("tag", "v" + version)
+            if tag != "v" + version:
+                gate()
+                git("tag", tag)
             gate("TEST_BOUNDARY_BEFORE_BUILD")
             if os.name == "nt":
                 with tempfile.TemporaryDirectory() as local:

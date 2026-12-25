@@ -428,6 +428,7 @@ def prepare(root, stage, source, app, version, signed):
     write_json(app / "BUILD-INFO.json", {
         "schemaVersion": 1,
         "version": version, "target": TARGET, "signedRelease": signed,
+        **release_channel_fields(version),
         "license": package_info["license"],
         "buildDate": os.environ.get("NULLORA_BUILD_DATE"),
         "gitCommit": os.environ.get("NULLORA_BUILD_COMMIT") or None,
@@ -441,6 +442,26 @@ def prepare(root, stage, source, app, version, signed):
     })
     for name in ("LICENSES.zip", "SBOM.cdx.json", "BUILD-INFO.json"):
         shutil.copyfile(app / name, source / name)
+
+
+def release_channel_fields(version):
+    # The Windows PE/installer core stays numeric; the public 2.0 candidate is
+    # deliberately not the stable release. Historical numeric builds stay
+    # schema-v1 compatible and have no new fields.
+    if version == "2.0.0":
+        return {"releaseChannel": "beta", "displayVersion": "2.0.0-beta.1"}
+    return {}
+
+
+def check_release_channel(document, version):
+    expected = release_channel_fields(version)
+    actual = {key: document[key] for key in ("releaseChannel", "displayVersion") if key in document}
+    if actual != expected:
+        raise ValueError("Release channel/display version mismatch")
+
+
+def release_tag(version):
+    return "v" + release_channel_fields(version).get("displayVersion", version)
 
 
 def release_files(version):
@@ -460,10 +481,12 @@ def release_manifest(stage, version):
     build = json.loads((stage / "BUILD-INFO.json").read_text(encoding="utf-8"))
     if build["version"] != version:
         raise ValueError("Build information version mismatch")
+    check_release_channel(build, version)
     write_json(stage / "RELEASE-MANIFEST.json", {
         "schemaVersion": 1,
         "product": "Nullora",
         "version": version,
+        **release_channel_fields(version),
         "sourceCommit": build["gitCommit"],
         "sourceTag": build["gitTag"],
         "signature": "authenticode" if build["signedRelease"] else "unsigned",
@@ -552,6 +575,7 @@ def verify_release(stage, version):
     manifest = json.loads((stage / "RELEASE-MANIFEST.json").read_text(encoding="utf-8"))
     if manifest["schemaVersion"] != 1 or manifest["product"] != "Nullora" or manifest["version"] != version:
         raise ValueError("Unsupported release manifest")
+    check_release_channel(manifest, version)
     if [asset["name"] for asset in manifest["assets"]] != files:
         raise ValueError("Unexpected release asset list")
     for asset in manifest["assets"]:
@@ -573,11 +597,12 @@ def verify_release(stage, version):
             or manifest["sourceCommit"] != build["gitCommit"] or manifest["sourceTag"] != build["gitTag"]
             or manifest["signature"] != ("authenticode" if build["signedRelease"] else "unsigned")):
         raise ValueError("Release manifest and build information disagree")
+    check_release_channel(build, version)
     commit, tag, modified = build.get("gitCommit"), build.get("gitTag"), build.get("sourceModified")
     if (type(modified) is not bool
             or (commit is not None and (not isinstance(commit, str)
                                         or not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", commit)))
-            or (tag is not None and (tag != f"v{version}" or modified or commit is None))):
+            or (tag is not None and (tag != release_tag(version) or modified or commit is None))):
         raise ValueError("Build provenance does not match the release version")
 
     # Matching checksums alone cannot reveal an internally consistent package

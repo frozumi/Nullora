@@ -16,6 +16,8 @@ foreach ($config in 'crates\nullora-ui\tauri.conf.json', 'crates\nullora-setup\t
         throw "The version in $config must match $version in Cargo.toml."
     }
 }
+# A beta tag must never be interpreted as the numeric stable version.
+$releaseTag = if ($version -ceq '2.0.0') { 'v2.0.0-beta.1' } else { "v$version" }
 $name = "Nullora-$version-windows-x64"
 $setupName = "Nullora-$version-Setup-x64.exe"
 $sourceName = "Nullora-$version-source.zip"
@@ -111,7 +113,7 @@ function Set-BuildProvenance {
     }
 
     $env:NULLORA_BUILD_COMMIT = if ($metadata.gitCommit -match '^[a-f0-9]{40}(?:[a-f0-9]{24})?$') { $metadata.gitCommit }
-    $env:NULLORA_BUILD_TAG = if ($metadata.gitTag -eq "v$version") { $metadata.gitTag }
+    $env:NULLORA_BUILD_TAG = if ($metadata.gitTag -ceq $releaseTag) { $metadata.gitTag }
     $env:NULLORA_BUILD_DIRTY = if ($metadata.sourceModified -eq $true) { 'true' } else { 'false' }
     if ((Test-Path -LiteralPath (Join-Path $root '.git')) -and (Get-Command git -ErrorAction SilentlyContinue)) {
         $env:NULLORA_BUILD_COMMIT = $null
@@ -123,8 +125,8 @@ function Set-BuildProvenance {
             $changes = & git status --porcelain --untracked-files=normal
             if ($LASTEXITCODE -ne 0) { throw 'Could not verify the Git working tree.' }
             if ($changes) { $env:NULLORA_BUILD_DIRTY = 'true' }
-            if (!$changes -and (& git tag --points-at HEAD) -ccontains "v$version") {
-                $env:NULLORA_BUILD_TAG = "v$version"
+            if (!$changes -and (& git tag --points-at HEAD) -ccontains $releaseTag) {
+                $env:NULLORA_BUILD_TAG = $releaseTag
             }
             if (!$env:SOURCE_DATE_EPOCH) {
                 $commitTime = & git show -s --format=%ct HEAD
@@ -142,8 +144,8 @@ try {
     Set-BuildProvenance
     if ($Public -and (!(Test-Path -LiteralPath (Join-Path $root '.git')) -or
             !(Get-Command git -ErrorAction SilentlyContinue) -or !$env:NULLORA_BUILD_COMMIT -or
-            $env:NULLORA_BUILD_DIRTY -ne 'false' -or $env:NULLORA_BUILD_TAG -cne "v$version")) {
-        throw "Public packaging requires a clean Git checkout at the exact v$version tag."
+            $env:NULLORA_BUILD_DIRTY -ne 'false' -or $env:NULLORA_BUILD_TAG -cne $releaseTag)) {
+        throw "Public packaging requires a clean Git checkout at the exact $releaseTag tag."
     }
     $pythonPath = (Get-Command -Name $PythonExecutable -CommandType Application -ErrorAction SilentlyContinue |
         Select-Object -First 1).Source
