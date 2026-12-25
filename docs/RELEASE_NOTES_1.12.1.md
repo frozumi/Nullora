@@ -1,0 +1,13 @@
+# Nullora 1.12.1 · Windows Setup repair
+
+**English** · Windows x64 · 1.12 maintenance line
+
+The welcome screen, language chooser and Next button now load together. An incomplete JavaScript dependency graph stops the build instead of shipping a blank installer. The Bubble Organizer, app icons and typography guides are also included in the installed offline help. Bubbles and network rules are unchanged.
+
+Download **Nullora-1.12.1-Setup-x64.exe** from Assets and compare its SHA-256 with **SHA256SUMS.txt**. This build is unsigned.
+
+**Русский** · Windows x64 · Обновление ветки 1.12
+
+На первом экране установщика снова видны пояснение и кнопка «Далее». Если при сборке отсутствует модуль интерфейса, упаковка завершится ошибкой, а не создаст пустое окно. Руководства по Организатору пузырей, значкам и шрифтам теперь доступны после установки без интернета. Профили и сетевые правила не менялись.
+
+Скачайте **Nullora-1.12.1-Setup-x64.exe** в разделе Assets и сверьте его хеш с **SHA256SUMS.txt**. Установщик без цифровой подписи Windows.

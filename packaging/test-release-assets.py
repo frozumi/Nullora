@@ -168,6 +168,14 @@ class FlatHelpTests(unittest.TestCase):
             self.assertTrue((out / "NLR-HELP-APP_ICONS.md").is_file())
             self.assertTrue((out / "NLR-HELP-FONTS.md").is_file())
             self.assertTrue((out / "NLR-HELP-BUBBLE_ORGANIZER.md").is_file())
+            # All generated flat help pages must also be installable offline.
+            layout = (root / "crates/nullora-install/src/layout.rs").read_text(encoding="utf-8")
+            allowlist = layout.split("pub const SHIPPED_FILES:", 1)[1].split("];", 1)[0]
+            shipped = set(re.findall(r'"([^"]+)"', allowlist))
+            staged_guides = {guide.name for guide in out.glob("NLR-HELP-*.md")}
+            self.assertTrue(staged_guides)
+            self.assertEqual(staged_guides, {name for name in shipped if name.startswith("NLR-HELP-") and name.endswith(".md")})
+
             self.assertIn("NLR-HELP-APP_ICONS.md", (out / "NLR-HELP-TEST_RESULTS.md").read_text(encoding="utf-8"))
             self.assertTrue((source / ".gitattributes").is_file())
 

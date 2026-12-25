@@ -20,7 +20,7 @@ FILES = {
 }
 FILES.update({folder + "/" + name: SHARED / folder / name for folder, names in (
     ("css", ("base.css", "controls.css", "fx.css", "motion.css", "reader.css")),
-    ("js", ("fx.js", "markdown.js", "motion.js", "stage-states.js", "stage.js", "symbol.js")),
+    ("js", ("fx.js", "markdown.js", "motion.js", "motion-policy.js", "stage-states.js", "stage.js", "symbol.js")),
     ("fonts", ("InterVariable.woff2", "Inter-OFL.txt")),
 ) for name in names})
 FILES.update({"legal/" + name: ROOT / name for name in ("LICENSE", "PRIVACY.md")})
@@ -34,7 +34,7 @@ Object.defineProperty(window, '__TAURI__', {value: {
         Channel: class {constructor(fn) {this.notify = fn;}},
         async invoke(command, args) {
             if (command === 'setup_info') return {
-                mode: 'install', version: '1.12.0', russian: false,
+                mode: 'install', version: '1.12.1', russian: false,
                 path: 'C:/Fixture/Very Long Company Name/Applications/Nullora',
                 installed: true, installed_version: '1.4.1',
                 desktop_link: true, startup: false, package_valid: true, webview2: true,
@@ -126,7 +126,7 @@ def run(browser, width, height, language):
         page.locator("#setup-motion").select_option("minimal")
         page.locator("#startup").check()
         page.locator("#action").click()
-        expect(page.locator("#version-summary")).to_contain_text("1.12.0")
+        expect(page.locator("#version-summary")).to_contain_text("1.12.1")
         layout(page, "Review")
         page.locator("#action").click()
         expect(page.locator("#working")).to_be_visible()

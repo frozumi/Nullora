@@ -1,5 +1,10 @@
 # Изменения
 
+## 1.12.1 — Исправление установщика
+
+- Исправлен пустой экран при запуске установки или обновления. Сборка теперь проверяет всю цепочку модулей до упаковки.
+- В установщике доступны те же офлайн-руководства по Организатору пузырей, значкам и шрифтам, что и в ZIP.
+
 ## 1.12.0 - локальный кандидат
 
 ### Организатор пузырей
@@ -221,6 +226,11 @@
 ---
 
 # Changes
+
+## 1.12.1 — Windows Setup repair
+
+- Setup now opens the welcome and review screens instead of showing an empty form. The build verifies transitive module imports before embedding the interface.
+- Installed help now includes the same Bubble Organizer, app icon and typography guides as the portable ZIP.
 
 ## 1.12.0 - local candidate
 
