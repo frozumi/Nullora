@@ -19,7 +19,7 @@
   <a href="https://github.com/frozumi/Nullora/releases/tag/v1.13.1-rc.1"><img src="https://img.shields.io/badge/Preview-v1.13.1%20RC-535353?style=for-the-badge&amp;labelColor=111111" alt="Download the 1.13.1 release candidate with the Windows Setup fix"></a>
 </p>
 
-<p align="center"><sub><strong>Source: 1.13.0</strong> · <a href="https://github.com/frozumi/Nullora/releases/tag/v1.13.1-rc.1">1.13.1 preview · Windows Setup fix</a> · stable releases are a separate channel.</sub></p>
+<p align="center"><sub><strong>Source: 1.13.1</strong> · <a href="https://github.com/frozumi/Nullora/releases/tag/v1.13.1-rc.1">1.13.1 preview · Windows Setup fix</a> · stable releases are a separate channel.</sub></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-333333?style=flat-square&amp;labelColor=555555" alt="Platform: Windows 10 and 11 x64">
@@ -190,7 +190,7 @@ Nullora code is available under `GPL-3.0-or-later`, GNU GPL version 3 or later. 
 
 ## Nullora на русском
 
-**Исходный код main: 1.13.0.** [Скачать 1.13.1 RC с исправленным установщиком](https://github.com/frozumi/Nullora/releases/tag/v1.13.1-rc.1). Если в старом окне виден только логотип и переключатель языка, закройте его и запустите установщик 1.13.1. Стабильный канал указан отдельно.
+**Исходный код main: 1.13.1.** [Скачать 1.13.1 RC с исправленным установщиком](https://github.com/frozumi/Nullora/releases/tag/v1.13.1-rc.1). Если в старом окне виден только логотип и переключатель языка, закройте его и запустите установщик 1.13.1. Стабильный канал указан отдельно.
 
 **Новое в 1.13: Инспектор процессов.** Откройте «Пузыри → Посмотреть процессы», чтобы сравнить настройки с наблюдениями службы. Можно отдельно посмотреть дочерние и общие процессы, сравнить два снимка или скопировать сводку без имён, путей и PID. [Руководство](docs/PROCESS_INSPECTOR.md).
 
