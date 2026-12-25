@@ -41,7 +41,7 @@ function harness({info = {}, waitForInfo, nativeOpen, nativeClose, nativeSetup} 
     select('setup-theme', ['system','dark','light'], 'system');
     select('setup-motion', ['adaptive','max','balanced','minimal','static'], 'adaptive');
     const config = {
-        mode: 'install', version: '1.8.0', russian: false,
+        mode: 'install', version: '1.8.1', russian: false,
         path: 'C:/Fixture/Nullora', installed: false,
         desktop_link: true, startup: false, package_valid: true, webview2: true,
         ...info,

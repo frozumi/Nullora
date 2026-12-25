@@ -1,3 +1,18 @@
+# Nullora 1.8.1 | Verification
+
+25 December 2026. This maintenance candidate corrects a false positive in the desktop bubble-status display. It does not change the Windows service or network filters.
+
+| Target | Local result |
+| --- | --- |
+| UI model/unit suite | 149/149 passed, including complete, missing, malformed, mismatched, and disabled-bubble reservation maps |
+| Setup logic | 6/6 passed with a synthetic bridge |
+| Packaging unit tests | 23/23 passed |
+| Version consistency | 10/10 workspace packages and both Tauri manifests match 1.8.1 |
+
+The historical record below belongs to an earlier commit. These source-level checks are not evidence of a fresh Windows installation or a live IPv4/IPv6/DNS leak test. See [known issues](../docs/KNOWN_ISSUES.md).
+
+---
+
 # Проверки локального кандидата 1.8.0 / Local candidate 1.8.0 checks
 
 24 декабря 2026 г. / December 24, 2026. Base source candidate `a6fdb0c402cb41754393670361c0dbee444a2b98` (1.7.0; hosted CI 8/8 passed). These checks concern the 1.8.0 source snapshot, not an installed application.
