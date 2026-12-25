@@ -5,8 +5,8 @@ export { sceneFor, VERDICT_IDS } from './stage-states.js';
 export const FRESH_CHECK_S = 90;
 
 export function compatOf(text) {
-  const t = String(text || '').toLowerCase();
-  if (/happ|xray/.test(t)) return 'confirmed';
+  const t = String(text || '').trim().toLowerCase();
+  if (/(?:^|[^a-z0-9])(?:happ|xray)(?:$|[^a-z0-9])/.test(t)) return 'confirmed';
   if (/sing-?box|v2ray|nekoray|nekobox|clash|hiddify/.test(t)) return 'likely';
   return t ? 'unconfirmed' : 'unknown';
 }
@@ -14,7 +14,11 @@ export function compatOf(text) {
 function evidence(status, enabledApps) {
   const check = status.lastCheck;
   const filters = status.rules?.filters ?? 0;
-  const applied = status.rules?.set && status.rules.set !== 'off' && filters > 0;
+  const validAge = Number.isFinite(check?.agoS) && check.agoS >= 0;
+  const off = status.rules?.set === 'off' || filters === 0;
+  // The 1.3 service reports its intended rule set and a count, but not a
+  // verification result for the applied filter conditions or policy scope.
+  // Do not infer coverage from the count, provider name or a single probe.
   return [
     {
       id: 'service',
@@ -28,13 +32,13 @@ function evidence(status, enabledApps) {
     },
     {
       id: 'check',
-      state: status.checksEnabled === false || !check ? 'unknown' : !check.ok || !check.viaTunnel ? 'bad' : (check.agoS ?? 0) > FRESH_CHECK_S ? 'warn' : 'ok',
-      value: check ? { ms: check.ms, ago: check.agoS ?? 0 } : null,
+      state: status.checksEnabled !== true || !validAge ? 'unknown' : check.ok !== true || check.viaTunnel !== true ? 'bad' : check.agoS > FRESH_CHECK_S ? 'warn' : 'ok',
+      value: validAge ? { ms: check.ms, ago: check.agoS } : null,
       note: status.checksEnabled === false ? 'disabled' : '',
     },
     {
       id: 'rules',
-      state: status.dryRun ? 'warn' : applied ? 'ok' : 'bad',
+      state: status.dryRun ? 'warn' : off ? 'bad' : 'unknown',
       value: { filters, apps: enabledApps, whole: status.mode === 'whole' },
       note: status.dryRun ? 'dry' : '',
     },
@@ -44,9 +48,8 @@ function evidence(status, enabledApps) {
 export function verdict({ status, offline = false, policy = null }) {
   if (offline || !status) return build('unknown', [], {});
   const st = status.state;
-  const enabledApps = (policy?.bubbles || []).filter((b) => b.enabled).reduce((n, b) => n + b.apps.length, 0);
+  const enabledApps = (Array.isArray(policy?.bubbles) ? policy.bubbles : []).reduce((n, b) => n + (b?.enabled === true && Array.isArray(b.apps) ? b.apps.length : 0), 0);
   const rows = evidence(status, enabledApps);
-  const check = status.lastCheck;
   const compat = compatOf(`${status.tunnel?.alias || ''} ${status.tunnel?.description || ''}`);
   const whole = status.mode === 'whole';
   const waitingServers = !whole && Object.values(status.bubbleServers || {}).includes(false);
@@ -64,18 +67,14 @@ export function verdict({ status, offline = false, policy = null }) {
   if (st === 'CHECKING') return build('checking', rows, extra);
   if (st === 'STALE') return build('recovering', rows, extra);
   if (st === 'DOWN' || st === 'OFF') {
-    const recovering = status.checksEnabled !== false && check?.ok && check.viaTunnel && status.tunnel;
+    const recovering = rows[2].state === 'ok' && status.tunnel;
     return build(recovering ? 'recovering' : 'down', rows, extra);
   }
   if (st === 'OK') {
     if (status.dryRun) return build('dry', rows, extra);
     const problems = rows.filter((r) => r.state !== 'ok');
     const noApps = !whole && !enabledApps;
-    if (problems.length || noApps || waitingServers) {
-      return build('partial', rows, { ...extra, problems: problems.map((r) => r.id), noApps });
-    }
-    if (compat !== 'confirmed') return build('compat', rows, extra);
-    return build('active', rows, extra);
+    return build('partial', rows, { ...extra, problems: problems.map((r) => r.id), noApps });
   }
   return build('unknown', rows, extra);
 }

@@ -162,7 +162,7 @@ async function showClosedPrograms() {
   const status = store.offline ? null : store.status;
   const apps = status?.outageApps || [];
   if (!apps.length) return;
-  const ready = status.state === 'OK' && status.tunnel && status.rules?.filters > 0;
+  const ready = verdict({ status, policy: store.policy }).evidence.some(row => row.id === 'rules' && row.state === 'ok');
   const available = ready ? apps.filter((app) => app.canReopen) : [];
   const body = el('<ul class="closed-apps outage-apps"></ul>');
   for (const app of apps) {
@@ -274,6 +274,7 @@ function proofLabel(r) {
       if (r.state === 'bad') return t('ev.check.bad');
       return t(r.state === 'ok' ? 'ev.check.ok' : 'ev.check.old', { ms: r.value.ms });
     case 'rules':
+      if (r.state === 'unknown') return t('ev.rules.unconfirmed');
       if (r.state === 'ok') return t('ev.rules.ok');
       return t(r.state === 'warn' ? 'ev.rules.dry' : 'ev.rules.bad');
     default:

@@ -119,6 +119,9 @@ fn reopen(paths: Vec<String>) -> Result<Value, String> {
     let _guard = REOPEN.try_lock().map_err(|_| "outage:busy")?;
     let (pipe, status) = api::call(&Request::Status)?;
     if pipe != PIPE
+        // The 1.3 protocol cannot attest applied conditions for these apps.
+        || status["version"] != env!("CARGO_PKG_VERSION")
+        || status["rules"]["verified"].as_bool() != Some(true)
         || status["state"] != "OK"
         || status["tunnel"].is_null()
         || !status["lastFailure"].is_null()

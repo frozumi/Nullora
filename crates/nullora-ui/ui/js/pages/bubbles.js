@@ -94,27 +94,11 @@ function commonCoverage(bubble) {
   if (!status || status.lastFailure || status.canary?.leaked) return ['unknown', 'bubbles.coverageUnknown'];
   if (status.dryRun) return ['unknown', 'bubbles.coverageTest'];
   if (status.rules?.set === 'off') return ['off', 'bubbles.coverageOff'];
-  if (status.mode === 'whole') return status.rules?.filters ? ['on', 'bubbles.coverageWhole'] : ['unknown', 'bubbles.coverageUnknown'];
-  if (!bubble.enabled) return ['off', 'bubbles.coverageDisabled'];
+  if (status.mode !== 'whole' && !bubble.enabled) return ['off', 'bubbles.coverageDisabled'];
   if (status.bubbleServers?.[bubble.id] === false && status.rules?.set === 'normal') {
     return ['unknown', 'bubbles.vpnWaiting'];
   }
-  return null;
-}
-
-function confirmedCoverage(confirmed) {
-  const { rules } = store.status;
-  return confirmed && rules.filters > 0
-    ? ['on', rules.set === 'lockdown' ? 'bubbles.coverageLockdown' : 'bubbles.coverageOn']
-    : ['unknown', 'bubbles.coveragePending'];
-}
-
-function coverage(bubble, app) {
-  const general = commonCoverage(bubble);
-  if (general) return general;
-  const covered = store.status.rules?.coveredApps;
-  if (!covered) return ['unknown', 'bubbles.coverageUnknown'];
-  return confirmedCoverage(Object.hasOwn(covered, bubble.id) && covered[bubble.id].includes(app.path));
+  return ['unknown', 'bubbles.coverageLegacy'];
 }
 
 function sharedApp(bubble, app) {
@@ -130,14 +114,9 @@ function sharedApp(bubble, app) {
 
 function processDetails(bubble, running, expanded) {
   const general = commonCoverage(bubble);
-  const covered = store.status?.bubble?.coveredProcesses;
-  const confirmed = new Set(covered || []);
-  let pending = 0;
   const groups = new Map();
   for (const process of running) {
-    const [tone, label] = general || (Array.isArray(covered)
-      ? confirmedCoverage(confirmed.has(process.pid)) : ['unknown', 'bubbles.coverageUnknown']);
-    if (!general && label === 'bubbles.coveragePending') pending++;
+    const [tone, label] = general;
     const key = `${process.name.toLowerCase()}\0${label}`;
     const entry = groups.get(key) || { name: process.name, tone, label, count: 0 };
     entry.count++;
@@ -146,7 +125,7 @@ function processDetails(bubble, running, expanded) {
   const rows = [...groups.values()].map(({ name, tone, label, count }) => `<li>
     <span>${esc(name)}${count > 1 ? ` ×${count}` : ''}</span><span class="app-coverage ${tone}">${esc(t(label))}</span></li>`);
   const details = el(`<details class="bubble-processes" ${expanded.has(bubble.id) ? 'open' : ''}>
-    <summary><span>${esc(t('bubbles.processList', { count: running.length }))}</span>${pending ? `<span class="process-warning">${icon('warn')}${esc(t('bubbles.processAttention', { count: pending }))}</span>` : ''}</summary>
+    <summary><span>${esc(t('bubbles.processList', { count: running.length }))}</span></summary>
     <ul>${rows.join('')}</ul></details>`);
   details.addEventListener('toggle', () => {
     if (!details.isConnected) return;
@@ -177,7 +156,7 @@ function cardFor(b, expanded, changed) {
   if (!b.apps.length) apps.append(el(`<p class="learn-note">${esc(t('bubbles.empty'))}</p>`));
   for (const a of b.apps) {
     const path = knownPath(a.path);
-    const [tone, label] = coverage(b, a);
+    const [tone, label] = commonCoverage(b);
     const shared = sharedApp(b, a) ? `<span class="app-share-note">${esc(t('bubbles.sharedPath'))}</span>` : '';
     const row = el(`<div class="app-row"><span class="text"><div class="name">${esc(a.name)}</div><div class="path" title="${esc(path || a.path)}">${esc(path || a.path)}</div>${shared}</span>
       <span class="app-coverage ${tone}">${esc(t(label))}</span>
