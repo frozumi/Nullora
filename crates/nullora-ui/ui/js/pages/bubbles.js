@@ -3,7 +3,7 @@ import { GROUPS, PRESETS, slug } from '../catalog.js';
 import { processes, programs, t } from '../i18n.js';
 import { appIcon, icon } from '../icons.js';
 import { Stage } from '../stage.js';
-import { hasSelector, isProtected, ruleEvidence, scopeUnconfirmed, validMembership, verdict } from '../verdict.js';
+import { hasSelector, isProtected, ruleEvidence, scopeUnconfirmed, validMembership, verdict, wholeCoverageKey } from '../verdict.js';
 import { visibleProcesses, bubbleProcesses, knownPath, on, savePolicy, store } from '../store.js';
 import { animateSwitch, dialog, el, esc, keepFocus, menu, switchEl, toast } from '../ui.js';
 import { openPicker } from './picker.js';
@@ -300,7 +300,7 @@ export function mount(root) {
     const list = store.policy?.bubbles || [];
     const status = store.status;
     const rules = status?.rules;
-    const coverageState = [store.offline, store.policyFresh, store.policyPending, Boolean(store.policy), store.policy?.mode, status?.busy, status?.dryRun, status?.mode, status?.canary?.leaked, Boolean(status?.lastFailure), rules?.set, rules?.filters, rules?.verified, rules?.coveredApps, rules?.reservedApps, status?.bubbleServers];
+    const coverageState = [store.offline, store.policyFresh, store.policyPending, Boolean(store.policy), store.policy?.mode, status?.busy, status?.dryRun, status?.mode, status?.canary?.leaked, Boolean(status?.lastFailure), rules?.set, rules?.filters, rules?.verified, rules?.coveredApps, rules?.reservedApps, status?.bubbleServers, wholeCoverageKey(store)];
     const running = visibleProcesses().map((p) => [p.bubble, p.pid, p.name, p.path]);
     const next = JSON.stringify([list, running, status?.bubble?.coveredProcesses, rules?.learned, status?.state, coverageState, [...found]]);
     if (next === sig) return;

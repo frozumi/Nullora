@@ -164,3 +164,6 @@ function build(id, evidenceRows, extra) {
 
 export const isAlarm = (v) => v.tone === 'alarm';
 export const isProtected = (v) => v.id === 'active' || v.id === 'compat';
+
+// Changing check freshness/adapter can change Whole PC row badges without changing service state.
+export const wholeCoverageKey = snapshot => snapshot.status?.mode === 'whole' ? verdict(snapshot).id : null;

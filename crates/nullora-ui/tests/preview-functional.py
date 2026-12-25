@@ -167,7 +167,31 @@ def stale_diagnosis(page, errors):
     expect(page.locator(".verdict-copy")).to_contain_text("no longer matches")
     assert not errors, errors
 
-CASES = [stale_scan, removal_after_refresh, duplicate_and_offline, detached_menu, close_focus, picker_selection, target_validation, stale_diagnosis]
+def whole_live_badges(page, errors):
+    nav(page, "bubbles")
+    page.evaluate("""async () => {
+      const m=await import('./js/store.js');
+      const s=window.__mock;
+      Object.assign(s,{state:'OK',dryRun:false,checksEnabled:true,busy:null,mode:'whole',
+        tunnel:{alias:'Happ'},lastCheck:{ok:true,viaTunnel:true,agoS:1,ms:5},
+        rules:{set:'normal',verified:true,filters:3}});
+      m.store.policy={...m.store.policy,mode:'whole'};
+      m.store.status=s;m.store.policyFresh=true;m.emit('policy');m.emit('status');
+    }""")
+    on=page.locator(".app-coverage.on")
+    expect(on.first).to_be_visible()
+    for delta,restore in [
+        ({"lastCheck":{"ok":True,"viaTunnel":True,"agoS":91}},{"lastCheck":{"ok":True,"viaTunnel":True,"agoS":1}}),
+        ({"checksEnabled":False},{"checksEnabled":True}),
+        ({"tunnel":None},{"tunnel":{"alias":"Happ"}}),
+    ]:
+        for patch,green in ((delta,False),(restore,True)):
+            page.evaluate("async p=>{const m=await import('./js/store.js');Object.assign(window.__mock,p);m.emit('status');}",patch)
+            if green:expect(on.first).to_be_visible()
+            else:expect(on).to_have_count(0)
+    assert not errors,errors
+
+CASES = [whole_live_badges, stale_scan, removal_after_refresh, duplicate_and_offline, detached_menu, close_focus, picker_selection, target_validation, stale_diagnosis]
 if __name__ == "__main__":
     if not EDGE.is_file():
         raise SystemExit("Local Edge not found; test not run")
