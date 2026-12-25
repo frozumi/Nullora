@@ -1,0 +1,45 @@
+name: Verify actual installer lifecycle (isolated Stage A)
+on:
+  push:
+    branches: [qa/installer-lifecycle-20261225]
+    paths:
+      - '.github/workflows/installer-lifecycle.yml'
+      - 'packaging/installer-lifecycle/**'
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: isolated-installer-lifecycle
+  cancel-in-progress: false
+jobs:
+  lifecycle:
+    if: github.repository == 'frozumi/Nullora'
+    runs-on: windows-2025
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        scenario: [clean, upgrade]
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      SCENARIO: '${{ matrix.scenario }}'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Authenticate exact reviewed GitHub artifact digests
+        shell: pwsh
+        timeout-minutes: 8
+        env:
+          GH_TOKEN: '${{ github.token }}'
+        run: ./packaging/installer-lifecycle/fetch.ps1 -Scenario $env:SCENARIO
+      - name: Actual native Windows lifecycle, zero activation scope
+        shell: pwsh
+        timeout-minutes: 12
+        run: ./packaging/installer-lifecycle/lifecycle.ps1 -Scenario $env:SCENARIO
+      - name: Watchdog fallback cleanup of disposable fixture
+        if: always()
+        shell: pwsh
+        timeout-minutes: 3
+        run: ./packaging/installer-lifecycle/watchdog-cleanup.ps1

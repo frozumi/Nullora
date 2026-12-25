@@ -1,0 +1,23 @@
+{
+  "old": {
+    "version": "1.13.1",
+    "commit": "d514c38964ed960c760de6d87b4692c044c85672",
+    "run": "51647846686",
+    "artifact": "17792613936",
+    "artifactSha": "fc252b5a3440dcdc14a31c7f35eeaa635dccc31bc78609b8fc28512500648e5e",
+    "setupSha": "39a30a3ef60bb74f5f4b5b4063a8f8c6a20e937f354a80130a5b4fb3e85c693c",
+    "windowsSha": "c6e55a255441d52b5ddcc5600e656ad2abf5269926ec2c5d3180d52369f327a7",
+    "workflow": "candidate-build.yml"
+  },
+  "current": {
+    "version": "1.13.2",
+    "commit": "dcb18e0fa30d643f6a641cffa0462d444038197f",
+    "run": "51815305910",
+    "artifact": "17861191020",
+    "artifactSha": "cb925cc243a9a5891583c171a10a353da612c13b11bd0d0cbec2cd59a207dedd",
+    "setupSha": "0b7492a0c623c31bd7585298d8da48252cb446498b463ea14d34a8674aa4e7aa",
+    "windowsSha": "61e12d87d10ff5514ed616daae4b32acf0fd18a9ed45c628fff255d1251b5701",
+    "workflow": "maintenance-batch.yml",
+    "job": "160189571057"
+  }
+}
