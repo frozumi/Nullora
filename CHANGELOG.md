@@ -1,5 +1,19 @@
 # Изменения
 
+## 1.5.1 — исправленный кандидат
+
+- Недостоверное, неполное или устаревшее состояние больше не считается подтверждением защиты.
+- Изменение настроек или смена подключения снимает подтверждение, пока служба не вернёт актуальный снимок.
+- Индикаторы «Весь ПК» и приложений пересчитываются при истечении проверки.
+- Повторный запуск закрытых программ в этой ветке недоступен: прежний протокол не подтверждает отдельные записи.
+
+## 1.5.1 — maintenance candidate
+
+- Require typed, current service and policy evidence before a positive protection status.
+- Invalidate cached Whole PC and Bubble badges on expired or missing evidence.
+- Keep the historical closed-program list, but disable reopening because the old protocol cannot confirm individual closure records.
+
+
 ## 1.5.0 — локальный кандидат
 
 **Новый центр обновлений, более точная диагностика и удобный журнал событий.**

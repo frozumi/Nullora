@@ -28,8 +28,8 @@ test('both report sizes omit raw diagnostic and configuration data', () => {
 });
 
 test('both report sizes give the actual verdict rather than converting service OK to protection', () => {
-  const snapshot = {log:[], offline:false, policy:{bubbles:[]},status:{
-    mode:'whole', state:'OK', tunnel:{alias:'happ'}, lastCheck:{ok:true,viaTunnel:false,agoS:0},
+  const snapshot = {log:[], offline:false, policyFresh:true, policy:{mode:'whole',bubbles:[]},status:{
+    mode:'whole', state:'OK', checksEnabled:true, dryRun:false, busy:null, tunnel:{alias:'happ'}, lastCheck:{ok:true,viaTunnel:false,agoS:0},
     rules:{set:'normal',filters:6,verified:false},
   }};
   for(const full of [false,true]) {

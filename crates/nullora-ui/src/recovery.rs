@@ -1,15 +1,13 @@
-use nullora_svc::api::{self, Request, PIPE};
+use nullora_svc::api::{self, Request};
 use nullora_svc::recovery;
-use nullora_win::{procs, recovery_report::Report, shell};
+use nullora_win::{recovery_report::Report, shell};
 use serde_json::{json, Value};
 use std::os::windows::fs::MetadataExt;
 use std::path::Path;
-use std::process::Command;
 use std::sync::{mpsc, Mutex};
 use std::time::Duration;
 
 static RECOVERY: Mutex<()> = Mutex::new(());
-static REOPEN: Mutex<()> = Mutex::new(());
 
 fn release_error(error: String, service_stopped: bool) -> String {
     if error.starts_with("service is not running (") {
@@ -136,70 +134,12 @@ pub async fn emergency_release(
     .map_err(|_| "emergency:unavailable".to_string())?
 }
 
-fn reopen(paths: Vec<String>) -> Result<Value, String> {
-    let _guard = REOPEN.try_lock().map_err(|_| "outage:busy")?;
-    let (pipe, status) = api::call(&Request::Status)?;
-    if pipe != PIPE
-        || status["state"] != "OK"
-        || status["tunnel"].is_null()
-        || !status["lastFailure"].is_null()
-        || status["canary"]["leaked"].as_bool() == Some(true)
-        || status["rules"]["verified"].as_bool() != Some(true)
-        || status["rules"]["filters"].as_u64().unwrap_or_default() == 0
-    {
-        return Err("outage:waiting-for-vpn".into());
-    }
-
-    let apps = status["outageApps"]
-        .as_array()
-        .ok_or("outage:unavailable")?;
-    let running = procs::processes().map_err(|_| "outage:unavailable")?;
-    let mut opened = Vec::new();
-    let mut failed = Vec::new();
-    for app in apps {
-        let Some(path) = app["path"]
-            .as_str()
-            .filter(|path| paths.iter().any(|p| p.as_str() == *path))
-        else {
-            continue;
-        };
-        let executable = Path::new(path);
-        let eligible = app["canReopen"].as_bool() == Some(true)
-            && executable.is_absolute()
-            && executable
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
-            && executable.is_file();
-        let already_running = running.iter().any(|proc| {
-            executable
-                .file_name()
-                .is_some_and(|name| name.eq_ignore_ascii_case(&proc.name))
-                && procs::image_path(proc.pid)
-                    .is_some_and(|running| running.eq_ignore_ascii_case(path))
-        });
-        if eligible
-            && (already_running
-                || executable.parent().is_some_and(|parent| {
-                    Command::new(executable).current_dir(parent).spawn().is_ok()
-                }))
-        {
-            opened.push(path.to_owned());
-        } else {
-            failed.push(app["name"].as_str().unwrap_or("Program"));
-        }
-    }
-    let count = opened.len();
-    if count > 0 {
-        api::call(&Request::AckReopenedApps { paths: opened }).ok();
-    }
-    Ok(json!({ "opened": count, "failed": failed }))
-}
-
+// The historical service has only path-based recovery receipts. It cannot
+// establish that a reviewed outage entry still refers to the same closure.
 #[tauri::command]
 pub async fn reopen_outage_apps(paths: Vec<String>) -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(move || reopen(paths))
-        .await
-        .map_err(|_| "outage:unavailable".to_string())?
+    drop(paths);
+    Err("outage:review-required".into())
 }
 
 #[cfg(test)]

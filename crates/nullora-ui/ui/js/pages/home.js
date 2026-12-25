@@ -1,11 +1,11 @@
 import { ago, duration, programs, t } from '../i18n.js';
-import { emergencyRelease, quickVpnCheck, reopenOutageApps } from '../api.js';
+import { emergencyRelease, quickVpnCheck } from '../api.js';
 import { allowsMotion } from '../fx.js';
 import { icon } from '../icons.js';
 import { feed } from '../scene.js';
 import { Stage } from '../stage.js';
 import { command, loadPolicy, on, refresh, savePolicy, store } from '../store.js';
-import { ruleEvidence, verdict } from '../verdict.js';
+import { isProtected, ruleEvidence, scopeUnconfirmed, verdict } from '../verdict.js';
 import { dialog, el, esc, menu, toast } from '../ui.js';
 import { startOnboarding } from './onboarding.js';
 import { confirmRecovery } from './recovery.js';
@@ -44,14 +44,15 @@ async function releaseAfterConfirmation() {
 function wholePcStatus(status) {
   if (store.policyPending) return 'home.whole.applying';
   if (!status || store.forbidden) return 'home.whole.unavailable';
+  if (scopeUnconfirmed({...store,status})) return 'home.whole.unconfirmed';
   if (status.mode !== 'whole') return 'home.whole.configure';
-  if (status.dryRun) return 'home.whole.test';
+  if (status.dryRun === true) return 'home.whole.test';
   if (status.state === 'PAUSED' || status.state === 'PORTAL') return 'home.whole.paused';
   if (status.lastFailure || status.canary?.leaked) return 'home.whole.unconfirmed';
   const rules = ruleEvidence(status);
   if (rules.state !== 'ok') return rules.note === 'off' ? 'home.whole.off' : 'home.whole.unconfirmed';
   if (status.state === 'LOCKDOWN' && status.rules.set === 'lockdown') return 'home.whole.quarantine';
-  return status.rules.set === 'normal' ? 'home.whole.on' : 'home.whole.unconfirmed';
+  return isProtected(verdict({...store,status})) ? 'home.whole.on' : 'home.whole.unconfirmed';
 }
 
 async function openWholePc(button) {
@@ -164,48 +165,16 @@ function textOf(v, s) {
 
 async function showClosedPrograms() {
   const status = store.offline ? null : store.status;
-  const apps = status?.outageApps || [];
+  const apps = Array.isArray(status?.outageApps) ? status.outageApps.filter(a => a && typeof a.name === 'string' && typeof a.path === 'string') : [];
   if (!apps.length) return;
-  const available = status.state === 'OK' && ruleEvidence(status).state === 'ok'
-    ? apps.filter((app) => app.canReopen === true) : [];
-  const ready = available.length > 0;
   const body = el('<ul class="closed-apps outage-apps"></ul>');
   for (const app of apps) {
-    const index = available.indexOf(app);
-    body.append(el(index < 0
-      ? `<li><span>${esc(app.name)}</span><span>${esc(t('home.outage.unavailable'))}</span></li>`
-      : `<li><label><input type="checkbox" value="${index}"><span>${esc(app.name)}</span></label></li>`));
+    const item=el('<li></li>');
+    const name=el('<span></span>');name.textContent=app.name;
+    const path=el('<span></span>');path.textContent=app.path;
+    item.append(name,path);body.append(item);
   }
-  const selected = () => [...body.querySelectorAll('input:checked')].map((input) => available[Number(input.value)].path);
-  const result = await dialog({
-    title: t('home.outage.title'),
-    lead: t(ready ? 'home.outage.ready' : 'home.outage.wait'),
-    body,
-    actions: [
-      { label: t('btn.done'), value: null },
-      ...(available.length ? [
-        { label: t('home.outage.openSelected'), value: 'selected', validate: () => {
-          if (selected().length) return true;
-          toast(t('home.outage.choose'));
-          return false;
-        } },
-        { label: t('home.outage.openAll'), value: 'all', kind: 'solid' },
-      ] : []),
-    ],
-  });
-  if (!result) return;
-  try {
-    const paths = result === 'all' ? available.map((app) => app.path) : selected();
-    const opened = await reopenOutageApps(paths);
-    if (opened.failed.length) toast(t('home.outage.failedApps', { apps: opened.failed.join(', ') }), 'alarm');
-    else if (opened.opened) toast(t('home.outage.opened', { n: opened.opened }));
-    else toast(t('home.outage.failed'), 'alarm');
-  } catch (error) {
-    const code = String(error?.message ?? error);
-    toast(t(code === 'outage:waiting-for-vpn' ? 'home.outage.wait' : 'home.outage.failed'), 'alarm');
-  } finally {
-    await refresh();
-  }
+  await dialog({title:t('home.outage.title'),lead:t('home.outage.wait'),body,actions:[{label:t('btn.done'),value:null}]});
 }
 
 function actionsFor(v) {
@@ -270,6 +239,7 @@ async function run(id, button) {
 function proofLabel(r) {
   switch (r.id) {
     case 'service':
+      if (r.state === 'unknown') return t('report.unavailable');
       return t(r.state === 'ok' ? 'ev.service.ok' : 'ev.service.dry');
     case 'tunnel':
       return r.state === 'ok' ? t('ev.tunnel.ok', { v: r.value }) : t('ev.tunnel.bad');
@@ -303,7 +273,7 @@ function setText(node, text) {
 
 function showDetails() {
   const status = store.offline ? null : store.status;
-  const v = verdict({ status, offline: store.offline, policy: store.policy });
+  const v = verdict({ status, offline: store.offline, policy: store.policy, policyPending:store.policyPending, policyFresh:store.policyFresh, forbidden:store.forbidden });
   const body = el(`<div class="proof">${v.evidence.map((row) => `<div class="proof-row ${row.state}">
     <span class="glyph" aria-hidden="true">${GLYPH[row.state] ? icon(GLYPH[row.state]) : ''}</span>
     <span class="label">${esc(proofLabel(row))}</span><span class="when">${esc(proofWhen(row))}</span></div>`).join('')}</div>`);
@@ -428,7 +398,7 @@ export function mount(root, params = {}) {
 
   const update = () => {
     const s = store.offline ? null : store.status;
-    const v = verdict({ status: s, offline: store.offline, policy: store.policy });
+    const v = verdict({ status: s, offline: store.offline, policy: store.policy, policyPending:store.policyPending, policyFresh:store.policyFresh, forbidden:store.forbidden });
     const list = store.policy?.bubbles || [];
     const left = s?.pauseLeftS ?? s?.portalLeftS ?? null;
     pauseTotal = left == null ? 0 : Math.max(pauseTotal, left);

@@ -215,7 +215,7 @@ function announce(v) {
 }
 
 function syncChrome(force = false) {
-  const v = verdict({ status: store.status, offline: store.offline, policy: store.policy });
+  const v = verdict({ status: store.status, offline: store.offline, policy: store.policy, policyPending:store.policyPending, policyFresh:store.policyFresh, forbidden:store.forbidden });
   const key = `${v.id}|${store.pipe}|${store.prefs.lang}`;
   if (!force && key === lastVerdict) return v;
   lastVerdict = key;

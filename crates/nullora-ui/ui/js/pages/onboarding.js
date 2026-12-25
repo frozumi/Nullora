@@ -279,7 +279,7 @@ export function startOnboarding({ rerun = false } = {}) {
     if (store.status?.state === 'SETUP') await command({ cmd: 'setupDone' });
     const status = await settled();
     ctx.applying = false;
-    const v = verdict({ status, offline: !status, policy: store.policy });
+    const v = verdict({ status, offline: !status, policy: store.policy, policyPending:store.policyPending, policyFresh:store.policyFresh, forbidden:store.forbidden });
     ctx.result = {
       ok: ['active', 'compat'].includes(v.id),
       partial: ['partial', 'checking', 'dry'].includes(v.id),

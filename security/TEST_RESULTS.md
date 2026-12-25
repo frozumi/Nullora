@@ -1,3 +1,10 @@
+# Nullora 1.5.1: maintenance candidate checks
+
+- 56/56 pure Node tests passed, including the actual verdict and deterministic IPC freshness fixtures. These fixtures reject stale status replies, incompatible pipes, pending policies, malformed selectors/PIDs, and missing or expired Whole PC evidence.
+- The old path-only reopen command refuses execution. The closed-program list is retained.
+- Browser preview regression is included for independent hosted testing; not run locally at this revision.
+- No installed Windows build, elevated service, real VPN/WFP, application launch, leak or actual route tests were performed locally. A positive synthetic verdict is not a guarantee of network protection. Real installer, artifact and CI results must be matched to the released source.
+
 # Проверки локального кандидата 1.5.0 / Local candidate 1.5.0 checks
 
 24 декабря 2026 года / December 24, 2026. Windows x64, исходная база / baseline `aa1cba6` (1.4.1). Локальная неподписанная сборка, не опубликованный выпуск. / Local unsigned candidate, not a public release.
