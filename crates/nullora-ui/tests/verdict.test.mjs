@@ -6,6 +6,7 @@ const policy = { mode: 'bubble', bubbles: [{ id: 'claude', enabled: true, apps: 
 const base = {
   state: 'OK',
   dryRun: false,
+  checksEnabled: true,
   mode: 'bubble',
   bubble: { processes: [], coveredProcesses: [] },
   setupReason: null,
@@ -13,7 +14,7 @@ const base = {
   lastCheck: { ok: true, ms: 80, agoS: 4, viaTunnel: true },
   rules: { set: 'normal', filters: 20, verified: true, reservedApps: { claude: [] }, coveredApps: { claude: ['Claude.exe'] } },
 };
-const ask = (patch, p = policy) => verdict({ status: { ...base, ...patch }, policy: p }).id;
+const ask = (patch, p = policy) => verdict({policyFresh:true,  status: { ...base, ...patch }, policy: p }).id;
 
 test('active only when service, tunnel, fresh check and applied rules are all confirmed', () => {
   assert.equal(ask({}), 'active');
@@ -44,7 +45,7 @@ test('an unconfirmed VPN never gets the plain green verdict', () => {
 test('whole PC rules do not depend on selected bubble apps', () => {
   const noApps = { mode: 'whole', bubbles: [] };
   const status = { ...base, mode: 'whole' };
-  const result = verdict({ status, policy: noApps });
+  const result = verdict({policyFresh:true,  status, policy: noApps });
   assert.equal(result.id, 'active');
   assert.equal(result.evidence[3].value.whole, true);
   assert.equal(ask({ mode: 'whole', rules: { set: 'off', filters: 0 } }, noApps), 'partial');
@@ -58,13 +59,13 @@ test('a bubble waiting for its VPN server gets a partial verdict', () => {
 });
 
 test('a configured application without confirmed coverage identifies the rules problem', () => {
-  const result = verdict({ status: { ...base, rules: { ...base.rules, coveredApps: {} } }, policy });
+  const result = verdict({policyFresh:true,  status: { ...base, rules: { ...base.rules, coveredApps: {} } }, policy });
   assert.equal(result.id, 'partial');
   assert.deepEqual(result.problems, ['rules']);
 });
 
 test('every service state maps to a distinct, honest verdict', () => {
-  assert.equal(verdict({ status: null, offline: true }).id, 'unknown');
+  assert.equal(verdict({policyFresh:true,  status: null, offline: true }).id, 'unknown');
   assert.equal(ask({ state: 'DOWN', lastCheck: { ok: false, ms: 0, agoS: 1 } }), 'down');
   assert.equal(ask({ state: 'DOWN' }), 'recovering');
   assert.equal(ask({ state: 'DOWN', checksEnabled: false }), 'down');
@@ -88,10 +89,10 @@ test('alarm tone is reserved for breach, quarantine and service errors', () => {
 });
 
 test('evidence rows are always the same four, in order', () => {
-  const v = verdict({ status: base, policy });
+  const v = verdict({policyFresh:true,  status: base, policy });
   assert.deepEqual(v.evidence.map((r) => r.id), ['service', 'tunnel', 'check', 'rules']);
   assert.ok(v.evidence.every((r) => r.state === 'ok'));
-  const dry = verdict({ status: { ...base, dryRun: true }, policy });
+  const dry = verdict({policyFresh:true,  status: { ...base, dryRun: true }, policy });
   assert.equal(dry.evidence[3].state, 'warn');
 });
 
@@ -123,13 +124,13 @@ test('pending settings and stale scope never confirm the target', () => {
     {status: wholeStatus, policy: null},
     {status: base, policy: {bubbles:policy.bubbles}},
   ]) {
-    const v = verdict(input);
+    const v = verdict({policyFresh:true,...input});
     assert.equal(v.id, 'partial', JSON.stringify(input));
     assert.notEqual(v.evidence.find(row => row.id==='rules').state, 'ok');
   }
-  assert.equal(verdict({status:base,policy:bubble}).id,'active');
-  assert.equal(verdict({status:wholeStatus,policy:whole}).id,'active');
-  assert.equal(verdict({status:{...base,state:'BREACH'},policy:whole,policyPending:true}).id,'breach');
-  assert.equal(verdict({status:{...base,state:'LOCKDOWN'},policy:whole,policyPending:true}).id,'lockdown');
-  assert.equal(verdict({status:{...base,dryRun:true},policy:whole,policyPending:true}).id,'dry');
+  assert.equal(verdict({policyFresh:true, status:base,policy:bubble}).id,'active');
+  assert.equal(verdict({policyFresh:true, status:wholeStatus,policy:whole}).id,'active');
+  assert.equal(verdict({policyFresh:true, status:{...base,state:'BREACH'},policy:whole,policyPending:true}).id,'breach');
+  assert.equal(verdict({policyFresh:true, status:{...base,state:'LOCKDOWN'},policy:whole,policyPending:true}).id,'lockdown');
+  assert.equal(verdict({policyFresh:true, status:{...base,dryRun:true},policy:whole,policyPending:true}).id,'dry');
 });

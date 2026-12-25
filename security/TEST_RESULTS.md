@@ -8,6 +8,7 @@ For this backport, the actual production staging function generated the Setup fr
 | Generated Setup / EN dark, RU light, compact reduced motion, delayed and rejected metadata | 5/5 |
 | Rust module graph, missing transitive dependency, unsafe declarations and cycles | 4/4 |
 | Complete responsive synthetic installer flow, EN and RU at three sizes | 6/6 |
+| Main UI Node tests after fail-closed Bubble and Whole PC corrections | 219/219 |
 | Main UI Node tests after fail-closed reserved-app validation | 218/218 |
 | Main UI Node tests (before the separate coverage-evidence fix) | 217/217 |
 | Setup UI Node tests | 6/6 |
