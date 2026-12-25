@@ -63,6 +63,27 @@ jobs:
           ref: ${{ matrix.sha }}
           path: candidate
           persist-credentials: false
+      - name: Exercise visible status transitions and reviewed recovery in real Edge with inert fixtures
+        shell: pwsh
+        working-directory: candidate
+        run: |
+          $ErrorActionPreference='Stop'
+          $want=Get-ChildItem -LiteralPath "$env:RUNNER_TOOL_CACHE/Python" -Directory | Where-Object { $_.Name -match '^3\.12\.\d+$' } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+          if(!$want){throw 'Python 3.12 x64 required for hash-locked test tools.'}
+          $py="$($want.FullName)/x64/python.exe"
+          & $py -m venv "$env:RUNNER_TEMP/entry-test-venv"
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          $testpy="$env:RUNNER_TEMP/entry-test-venv/Scripts/python.exe"
+          & $testpy -m pip --disable-pip-version-check install --only-binary=:all: --require-hashes --index-url https://pypi.org/simple -r "$env:GITHUB_WORKSPACE/gate/packaging/maintenance-batch/requirements.txt"
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          $tests='crates/nullora-ui/tests'
+          $journey=if($env:VERSION -ceq '1.6.1'){"$tests/preview-functional.py"}else{"$tests/preview-coverage-functional.py"}
+          & $testpy -I -B $journey
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          if($env:VERSION -ceq '1.13.2'){
+            & $testpy -I -B "$tests/preview-reviewed-recovery.py"
+            if($LASTEXITCODE){exit $LASTEXITCODE}
+          }
       - name: Build and verify exact unsigned Windows release files
         shell: pwsh
         working-directory: candidate

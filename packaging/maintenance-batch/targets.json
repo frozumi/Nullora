@@ -1,30 +1,34 @@
 [
   {
+    "version": "1.13.2",
+    "sha": "dcb18e0fa30d643f6a641cffa0462d444038197f"
+  },
+  {
     "version": "1.12.1",
-    "sha": "a94fc3e00e1e4fb3def9ed135603fa63cdda2599"
+    "sha": "3f07f7e199353089f4f8dcc5fc7a825270e669f1"
   },
   {
     "version": "1.11.1",
-    "sha": "6ebb1cbb1acb6e01ecba28e0be60d727a757873b"
+    "sha": "3c30b3972454f88017c877d5584cb6d757998ee3"
   },
   {
     "version": "1.10.1",
-    "sha": "f9776b780b0b9b0c9e18f7aae438e4b0be35b383"
+    "sha": "20d2e13e13f1a846f18c5aed6c87a45cc16fb582"
   },
   {
     "version": "1.9.1",
-    "sha": "8312a691876ead43a8f0cf85d099ac39e1d75d9f"
+    "sha": "6ef543315a4fef2fe881149e78ce5172cc69f5e8"
   },
   {
     "version": "1.8.1",
-    "sha": "9d0fa2b285231ce2068e7ba13deb2008f12a3e07"
+    "sha": "7c98408df3c2df6fae8e42fb861163b31614f99d"
   },
   {
     "version": "1.7.1",
-    "sha": "1c8a8bad9ea8c4ccc8aee5aeac38ff97e847dbc1"
+    "sha": "20971c8a09df4d97ddbe759b70b0f8a73ea86a58"
   },
   {
     "version": "1.6.1",
-    "sha": "6b4c42b54e0f1ef1c679045f49c5923d0a73d987"
+    "sha": "d7386e31cd0f8955441a27991bce1a4548481ab3"
   }
 ]
