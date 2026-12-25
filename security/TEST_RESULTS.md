@@ -1,3 +1,18 @@
+# Nullora 1.10.1 · installer regression checks
+
+The unpatched 1.10.0 setup asset list reproducibly leaves the heading and Next button blank. It does not reach even the first native metadata request.
+For this backport, the actual production staging function generated the Setup frontend and the headless browser loaded those files under the release CSP. The bridge was a test fixture, not a live install.
+
+| Check | Result |
+| --- | --- |
+| Generated Setup / EN dark, RU light, compact reduced motion, delayed and rejected metadata | 5/5 |
+| Rust module graph, missing transitive dependency, unsafe declarations and cycles | 4/4 |
+| Main UI Node tests | 198/198 |
+| Setup UI Node tests | 6/6 |
+| Release packaging Python fixtures | 23/23 |
+
+These checks do not install or uninstall the application, exercise elevation, change network rules, or validate live VPN behavior. Older source-candidate results follow for context.
+
 # Проверка локального кандидата 1.10.0 / Local candidate 1.10.0 checks
 
 24 декабря 2026 г. / December 24, 2026. Base source candidate `80653271d4fe1214a79dda5f9af02469075daa3c` (1.9.0; corrected push and PR CI passed). These checks concern the 1.10.0 source and controlled fixtures, not a live installed app.

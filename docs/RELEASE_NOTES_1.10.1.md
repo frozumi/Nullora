@@ -1,0 +1,16 @@
+# Nullora 1.10.1 for Windows x64
+
+## Исправления
+
+- Исправлен пустой экран установщика 1.10.0: в сборке не хватало файла, необходимого для отображения заголовка и кнопки «Далее».
+- Сборка проверяет цепочку импортов JavaScript до упаковки интерфейса.
+- Справка о значках приложений теперь входит в установщик, а не только в ZIP. Поведение VPN и правил защиты не менялось.
+
+## Changes
+
+- Fixed the blank Windows Setup window in 1.10.0. Setup now includes the required motion policy module and verifies the startup dependency graph before packaging.
+- Restored locally referenced help for application icons in the installer. VPN and protection behavior is unchanged.
+
+## Download
+
+Use **Nullora-1.10.1-Setup-x64.exe**. Check **SHA256SUMS.txt** before running the installer. This is a patch for the 1.10 series, not a feature upgrade from a newer series.
