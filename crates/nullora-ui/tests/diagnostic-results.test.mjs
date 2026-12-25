@@ -12,7 +12,7 @@ const bubble = {id:'demo',enabled:true,apps:[app],vpnServer:null};
 const status = {
   version:'1.6.0',mode:'bubble',dryRun:false,state:'OK',checksEnabled:true,
   tunnel:{alias:'vpn0',luid:1},lastCheck:{ok:true,viaTunnel:true,target:'example.com',agoS:1,ms:25},
-  rules:{set:'normal',filters:20,verified:true,coveredApps:{demo:[app.path]}},
+  rules:{set:'normal',filters:20,verified:true,reservedApps:{demo:[]},coveredApps:{demo:[app.path]}},
   bubble:{processes:[{pid:123,bubble:'demo',name:'example.exe',path:app.path,frozen:false}],coveredProcesses:[123]},
   bubbleServers:{}, canary:{leaked:false,agoS:1}, happRunning:true,
 };

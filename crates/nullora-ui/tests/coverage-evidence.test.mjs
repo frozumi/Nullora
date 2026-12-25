@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { coverageReport, resolveCoverageTarget } from '../ui/js/coverage-evidence.js';
+import { coverageReport, exactCoverageContext, exactPathEvidence, resolveCoverageTarget } from '../ui/js/coverage-evidence.js';
 import { verdict } from '../ui/js/verdict.js';
 
 const A='C:\\Fixture\\A\\Same.exe', B='C:\\Fixture\\B\\Same.exe';
@@ -80,4 +80,24 @@ test('contradictory selector sets suppress exact routes and positive verdict',()
     const s={...status,rules};assert.equal(coverageReport({...input,status:s}).target,null);
     assert.equal(coverageReport({...input,status:s}).incomplete,true);assert.equal(verdict({...input,status:s}).id,'partial');
   }
+});
+
+test('reservation evidence is complete or bubble protection remains unconfirmed',()=>{
+  const rules={...status.rules,coveredApps:{a:[A],b:[B]},reservedApps:{a:[],b:[]}};
+  const snap=reservedApps=>({...input,status:{...status,rules:{...rules,reservedApps}}});
+  assert.equal(verdict(snap(rules.reservedApps)).id,'active');
+  assert.equal(exactPathEvidence(rules,'a',A),'covered');
+  for(const reserved of [undefined,null,[],{}, {b:[]}, {a:null,b:[]}, {a:'invalid',b:[]},
+    {a:[null],b:[]}, {a:[' '],b:[]}, {a:[15],b:[]}, {a:[],b:[],foreign:'invalid'}]){
+    const fixture=snap(reserved), r=coverageReport(fixture);
+    assert.equal(verdict(fixture).id,'partial');
+    assert.equal(exactCoverageContext(fixture),false);
+    assert.equal(r.incomplete,true);
+    assert.deepEqual(r.targets,[]);
+  }
+  for(const bucket of [undefined,null,15,{},'invalid',['']])
+    assert.equal(exactPathEvidence({...rules,reservedApps:{a:bucket,b:[]}},'a',A),'unknown');
+  const disabled={...input.policy,bubbles:[...input.policy.bubbles,{id:'off',enabled:false,apps:[]}]};
+  assert.equal(verdict({...snap({...rules.reservedApps,off:[]}),policy:disabled}).id,'active');
+  assert.equal(verdict({...snap(rules.reservedApps),policy:disabled}).id,'partial');
 });

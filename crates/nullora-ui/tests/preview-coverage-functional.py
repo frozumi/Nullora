@@ -126,7 +126,23 @@ def unknown_and_compact(page,errors):
     print('Synthetic QA screenshots:',folder,flush=True)
     assert not errors,errors
 
-CASES=[exact_and_stale,reserved_peer_process,unknown_and_compact]
+def malformed_reservation_snapshot(page,errors):
+    rules={**BASE['rules'],'coveredApps':{'a':[A],'b':[B]}}
+    fixture(page,{'rules':rules})
+    title=page.locator('.state-title')
+    expect(title).not_to_have_text('')
+    confirmed=title.inner_text().strip()
+    for reserved in [None,{'a':[]},{'a':[None],'b':[]},{'a':[],'b':'bad'}]:
+        fixture(page,{'rules':{**rules,'reservedApps':reserved}})
+        expect(title).not_to_have_text(confirmed)
+        expect(page.locator('.home-bubbles[data-coverage-target]')).to_have_count(0)
+        expect(page.locator('.state-text')).not_to_contain_text('Same')
+    # The valid, current evidence restores the original confirmed state.
+    fixture(page,{'rules':rules})
+    expect(title).to_have_text(confirmed)
+    assert not errors,errors
+
+CASES=[exact_and_stale,reserved_peer_process,unknown_and_compact,malformed_reservation_snapshot]
 if __name__=='__main__':
     selected=CASES if len(sys.argv)==1 else [case for case in CASES if case.__name__ in sys.argv[1:]]
     assert selected, 'Unknown case'

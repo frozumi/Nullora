@@ -4,6 +4,8 @@
 - Six offline responsive setup paths passed in headless Edge (480x400, 780x540, 1080x720; EN and RU). The mocked bridge never installed or modified the system. All 239 app UI and 6 installer unit cases, 27 packaging tests, cargo fmt and workspace-version checks passed. Release acceptance still requires testing native install/upgrade and network behavior separately.
 - The flat installed guides now include Bubble Organizer, app icons, typography and the current release notes. Generated documentation and image names are kept local; no new network code or service rules were added.
 
+- Coverage reporting: all 240 UI tests passed after adding regression coverage for missing, malformed and out-of-policy reservation snapshots. Positive fixtures match the service contract (one reservation array per bubble, including disabled ones); malformed fixtures remain indeterminate. This verifies presentation, not VPN routing.
+
 ## Historical 1.12.0 evidence
 
 # Проверка локального кандидата 1.12.0 / Local candidate 1.12.0 checks

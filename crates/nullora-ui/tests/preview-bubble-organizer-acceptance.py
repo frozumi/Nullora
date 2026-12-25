@@ -49,7 +49,7 @@ def route_request(route):
       policy.bubbles=[source,dest,disabled,...Array.from({length:Math.max(0,count-3)},(_,i)=>({id:'extra'+i,name:'Synthetic extra '+i,enabled:true,preset:null,apps:[]}))];
       if(variant==='zeroGroups')policy.bubbles=[];if(variant==='oneGroup')policy.bubbles=[source];
       Object.assign(status,{state:'OK',mode,busy:null,dead:false,dryRun:false,checksEnabled:true,lastCheck:{ok:true,viaTunnel:true,agoS:2,ms:12},tunnel:{alias:'fixture-vpn'},bubbleServers:{},lastFailure:null,canary:null,
-        rules:{set:'normal',verified:true,filters:20,coveredApps:{src:[P.twinB],dst:[]},reservedApps:{src:[],dst:[]},learned:{src:3},paths:[P.twinB]},
+        rules:{set:'normal',verified:true,filters:20,coveredApps:{src:[P.twinB],dst:[]},reservedApps:Object.fromEntries(policy.bubbles.map(b=>[b.id,[]])),learned:{src:3},paths:[P.twinB]},
         bubble:{processes:[],coveredProcesses:[]}});
     },
     alter(){policy.autoQuarantineS=(policy.autoQuarantineS||0)+1;},

@@ -66,7 +66,7 @@ def fresh(browser, size=(860, 680), lang="en", zoom=100):
       const m = await import('./js/store.js'), s = window.__mock;
       Object.assign(s,{version:'1.8.0',dryRun:false,checksEnabled:true,state:'OK',mode:'bubble',
         tunnel:{alias:'vpn0',luid:1},lastCheck:{ok:true,viaTunnel:true,target:'example.com',agoS:1,ms:34},
-        rules:{set:'normal',filters:20,verified:true,coveredApps:{claude:['Claude.exe']},reservedApps:{claude:[]}},
+        rules:{set:'normal',filters:20,verified:true,coveredApps:{claude:['Claude.exe']},reservedApps:{claude:[],discord:[]}},
         bubble:{processes:[{pid:123,name:'Claude.exe',bubble:'claude',path:'Claude.exe',frozen:false}],coveredProcesses:[123]},
         bubbleServers:{},lastFailure:null,canary:{leaked:false,agoS:1}});
       Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__recoveryFixture.copies.push(text);}}});
