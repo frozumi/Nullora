@@ -1,0 +1,30 @@
+[
+  {
+    "version": "1.12.1",
+    "sha": "120292f5b5d21e846d05c620592cfedd517dbe97"
+  },
+  {
+    "version": "1.11.1",
+    "sha": "b7d4522688fd64ab5909d2a9c2e7e90b20a54519"
+  },
+  {
+    "version": "1.10.1",
+    "sha": "ba9f4bb34dd352ee5abcb05ae46cca59e5ea68f6"
+  },
+  {
+    "version": "1.9.1",
+    "sha": "99a8b8e35b626996b7dd3102e722de70e42ba652"
+  },
+  {
+    "version": "1.8.1",
+    "sha": "e72811fb298fff7a208b9cbcf8f6aaf0e3859a77"
+  },
+  {
+    "version": "1.7.1",
+    "sha": "037c38fe35743617f9a6975902d95acae63be7dd"
+  },
+  {
+    "version": "1.6.1",
+    "sha": "041ecf3c7a30d245c0a33fd2c2e8acb7c77689ff"
+  }
+]
