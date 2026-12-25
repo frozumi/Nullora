@@ -120,3 +120,9 @@ function build(id, evidenceRows, extra) {
 
 export const isAlarm = (v) => v.tone === 'alarm';
 export const isProtected = (v) => v.id === 'active' || v.id === 'compat';
+
+// Repaint a mounted bubble when whole-PC proof crosses a verdict boundary,
+// not on every age tick. Bubble mode has its own exact evidence signature.
+export function wholeBadgeRenderKey(snapshot) {
+  return snapshot.status?.mode === 'whole' ? verdict(snapshot).id : null;
+}
