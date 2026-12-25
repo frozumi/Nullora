@@ -1,5 +1,5 @@
 import { sceneFor } from './stage-states.js';
-import { coverageReport, FRESH_CHECK_S } from './coverage-evidence.js';
+import { coverageReport, exactCoverageContext, FRESH_CHECK_S } from './coverage-evidence.js';
 
 export { sceneFor, VERDICT_IDS } from './stage-states.js';
 
@@ -120,3 +120,15 @@ function build(id, evidenceRows, extra) {
 
 export const isAlarm = (v) => v.tone === 'alarm';
 export const isProtected = (v) => v.id === 'active' || v.id === 'compat';
+
+// Stable card-render key: every evidence transition that can change a coverage
+// badge must invalidate the existing cards without re-rendering on each fresh poll.
+export function coverageRenderState(snapshot) {
+  const {status, policy} = snapshot;
+  const rules = status?.rules;
+  return [snapshot.offline, snapshot.forbidden, snapshot.policyFresh, snapshot.policyPending,
+    Boolean(policy), policy?.mode, status?.busy, status?.dryRun, status?.mode, status?.canary?.leaked,
+    Boolean(status?.lastFailure), rules?.set, rules?.filters, rules?.verified, rules?.coveredApps,
+    rules?.reservedApps, status?.bubbleServers, exactCoverageContext(snapshot),
+    status?.mode === 'whole' ? verdict(snapshot).id : null];
+}

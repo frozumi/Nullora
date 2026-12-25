@@ -8,6 +8,8 @@
 
 - Whole PC: the old code reported active for missing live/check/freshness flags and compatible for an empty tunnel. The backport requires explicit current evidence; 241/241 UI tests passed, including positive Happ and compatible adapter controls plus absent, mistyped and stale evidence.
 
+- Card rendering also invalidates its existing Whole PC badge on fresh-to-stale, disabled checks, failed probes and missing adapter transitions without churn during ordinary fresh heartbeats. Final UI suite: 242/242 passed.
+
 ## Historical 1.12.0 evidence
 
 # Проверка локального кандидата 1.12.0 / Local candidate 1.12.0 checks
