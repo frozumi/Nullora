@@ -4,7 +4,7 @@
 
 | Target | Local result |
 | --- | --- |
-| UI model/unit suite | 149/149 passed, including complete, missing, malformed, mismatched, and disabled-bubble reservation maps |
+| UI model/unit suite | 150/150 passed, including Whole PC live evidence and complete, missing, malformed, mismatched, and disabled-bubble reservation maps |
 | Setup logic | 6/6 passed with a synthetic bridge |
 | Packaging unit tests | 23/23 passed |
 | Version consistency | 10/10 workspace packages and both Tauri manifests match 1.8.1 |
