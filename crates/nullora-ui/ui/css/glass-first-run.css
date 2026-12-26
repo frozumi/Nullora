@@ -1,11 +1,12 @@
 /* First run uses the same material hierarchy as the Glass shell. The Classic
    wizard remains unmodified. No routing, consent, or application state in CSS. */
 html[data-look-style=glass] .onboarding {
-  --entry-ground: #10151c;
-  --entry-wave: #28313d;
-  --entry-dock: rgba(37, 44, 54, .90);
-  --entry-edge: rgba(229, 240, 254, .25);
+  --entry-ground: #080808;
+  --entry-wave: #141414;
+  --entry-dock: rgba(33, 33, 33, .67);
+  --entry-edge: rgba(240, 240, 240, .28);
   --entry-glint: rgba(255, 255, 255, .14);
+  --entry-shadow: rgba(0, 0, 0, .40);
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   isolation: isolate;
   overflow: hidden;
@@ -18,6 +19,7 @@ html[data-look-style=glass][data-theme=light] .onboarding {
   --entry-dock: rgba(234, 240, 247, .91);
   --entry-edge: rgba(66, 83, 101, .24);
   --entry-glint: rgba(255, 255, 255, .94);
+  --entry-shadow: rgba(10, 19, 30, .11);
 }
 html[data-look-style=glass] .onboarding .ob-stage {
   position: absolute;
@@ -70,7 +72,14 @@ html[data-look-style=glass] .onboarding .ob-nav {
   border-radius: 19px;
   border: 1px solid var(--entry-edge);
   background: var(--entry-dock);
-  box-shadow: inset 0 1px 0 var(--entry-glint), 0 6px 18px rgb(10 19 30 / .11);
+  box-shadow: inset 0 1px 0 var(--entry-glint), 0 6px 18px var(--entry-shadow);
+}
+html[data-look-style=glass]:not([data-theme=light]) .onboarding .ob-nav {
+  /* Silver, not a luminous coloured border. Only the action rail refracts
+     the dark substrate; the text remains in the normal compositing layer. */
+  background:
+    linear-gradient(178deg, rgb(255 255 255 / .055), transparent 35% 78%, rgb(255 255 255 / .03)),
+    var(--entry-dock);
 }
 html[data-look-style=glass] .onboarding .ob-nav .btn {
   border-radius: 11px;
@@ -106,7 +115,7 @@ html[data-look-style=glass] .onboarding .lang-card:hover { transform: none; }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   html[data-look-style=glass] .onboarding { background: var(--paper); }
-  html[data-look-style=glass] .onboarding .ob-nav { background: var(--paper); border: 1px solid currentColor; box-shadow: none; }
+  html[data-look-style=glass] .onboarding .ob-nav { background: var(--paper) !important; border: 1px solid currentColor; box-shadow: none; }
 }
 html[data-look-style=glass][data-contrast=high] .onboarding,
-html[data-look-style=glass][data-contrast=high] .onboarding .ob-nav { background: var(--paper); box-shadow: none; }
+html[data-look-style=glass][data-contrast=high] .onboarding .ob-nav { background: var(--paper) !important; box-shadow: none; }

@@ -331,11 +331,12 @@ footer #cancel {
 /* Installation is one moving document, not a per-step pile of cards. Keep
    the original step/form controls and prioritize a reachable consent footer. */
 .setup {
-  --setup-ground: #10151c;
-  --setup-wave: #293340;
-  --setup-material: rgba(37, 45, 55, .93);
-  --setup-border: rgba(229, 240, 254, .25);
+  --setup-ground: #080808;
+  --setup-wave: #141414;
+  --setup-material: rgba(33, 33, 33, .67);
+  --setup-border: rgba(240, 240, 240, .28);
   --setup-glint: rgba(255, 255, 255, .14);
+  --setup-shadow: rgba(0, 0, 0, .40);
   grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   padding-inline: max(18px, calc((100% - 790px) / 2));
   background: radial-gradient(ellipse 100% 54% at 93% 110%, var(--setup-wave), transparent 86%), var(--setup-ground);
@@ -346,6 +347,7 @@ footer #cancel {
   --setup-material: rgba(235, 241, 247, .93);
   --setup-border: rgba(65, 82, 99, .23);
   --setup-glint: rgba(255, 255, 255, .95);
+  --setup-shadow: rgba(12, 22, 33, .12);
 }
 .setup > .ambient-particles { opacity: .12; }
 .brand {
@@ -392,7 +394,12 @@ footer #cancel {
   border: 1px solid var(--setup-border);
   border-radius: 17px;
   background: var(--setup-material);
-  box-shadow: inset 0 1px 0 var(--setup-glint), 0 5px 15px rgba(12, 22, 33, .12);
+  box-shadow: inset 0 1px 0 var(--setup-glint), 0 5px 15px var(--setup-shadow);
+}
+:root:not([data-theme=light]) .pane footer {
+  background:
+    linear-gradient(178deg, rgb(255 255 255 / .055), transparent 35% 78%, rgb(255 255 255 / .03)),
+    var(--setup-material);
 }
 .pane footer .btn { min-height: 38px; border-radius: 10px; box-shadow: none; }
 .pane footer .btn.quiet { color: var(--ink); }
@@ -413,7 +420,7 @@ footer #cancel {
   .pane footer .btn { min-height: 33px; padding: 5px 9px; }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  .setup, .pane footer { background: var(--paper); }
+  .setup, .pane footer { background: var(--paper) !important; }
   .pane footer { border-color: currentColor; box-shadow: none; }
   .setup > .ambient-particles { display: none; }
 }
