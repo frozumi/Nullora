@@ -80,6 +80,30 @@ def sample_full(browser):
         print('PASS 5 scenes / 15 distinct sampled rendered frames; stationary host, pointerless layers and live reduced-motion.')
     finally:c.close()
 
+def live_navigation(browser):
+    cfg={**h['lab_config'](),'cinematic':True}
+    c,p,errors=h['fresh'](browser,mode='max',count=1,size=(1100,720),extra={'lookStyle':'glass','motionLab':cfg})
+    try:
+        p.evaluate("""async()=>{window.__mock.bubble.processes=[{name:'Fixture0.exe',pid:33,path:'Fixture0.exe',bubble:'m0'}];
+          const {refresh}=await import('./js/store.js');await refresh()}""")
+        p.locator('#nav [data-page=bubbles]').click()
+        expect(p.locator('#page')).to_have_attribute('data-page','bubbles')
+        route=p.locator('.motion-lab-effect[data-recipe=glass-glide]')
+        expect(route).to_have_count(1)
+        delta=route.evaluate("""e=>{const a=e.parentElement.getBoundingClientRect(),b=document.querySelector('#nav [aria-current=page]').getBoundingClientRect();return Math.abs(a.left-b.left)+Math.abs(a.top-b.top)+Math.abs(a.width-b.width)+Math.abs(a.height-b.height)}""")
+        assert delta<=4,('Dock cue not anchored to selected destination',delta)
+        details=p.locator('.bubble-processes').first
+        details.locator('summary').click()
+        expect(details).to_have_attribute('open','')
+        expect(route).to_have_count(0)
+        expect(p.locator('.motion-lab-effect[data-recipe=glass-focus]')).to_have_count(1)
+        p.locator('#nav [data-page=safety]').click()
+        expect(p.locator('#page')).to_have_attribute('data-page','safety')
+        expect(p.locator('.motion-glass-mark[data-scene=glass-glide],.motion-glass-mark[data-scene=glass-focus]')).to_have_count(0)
+        assert not errors,errors
+        print('PASS direct dock navigation anchors a live glide to the active item; process disclosure focuses; no long reflection on Safety.')
+    finally:c.close()
+
 def forced_palette(browser):
     c,p,errors=h['fresh'](browser,mode='max',count=1,size=(950,800))
     try:
@@ -152,6 +176,6 @@ if __name__=='__main__':
     with sync_playwright() as pw:
         edge=h['EDGE']
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('NULLORA_QA_CHROMIUM') or (str(edge) if edge.is_file() else shutil.which('chromium')),args=['--disable-background-networking','--no-default-browser-check','--no-first-run'])
-        try:sample_full(browser);forced_palette(browser);selectable_geometry(browser);compact(browser)
+        try:sample_full(browser);forced_palette(browser);selectable_geometry(browser);compact(browser);live_navigation(browser)
         finally:browser.close()
     print('Evidence:',out)

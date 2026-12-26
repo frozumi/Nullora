@@ -6,7 +6,7 @@ const HARD_LIMIT = 6;
 const PREVIEW_SCOPE = Symbol('motion-lab-preview');
 const byId = new Map(MOTION_RECIPES.map((recipe) => [recipe.id, recipe]));
 const CRITICAL = '.hold-confirm,.emergency-hold,[data-motion-critical],.toast.alarm,[data-tone="alarm"]';
-const SIGNATURE = Object.freeze({'shell-reveal':'glass-awaken','route-enter':'glass-glide','inspector-reveal':'glass-focus','catalog-save':'glass-seal','exit-cue':'glass-release'});
+const SIGNATURE = Object.freeze({'shell-reveal':'glass-awaken','route-enter':'glass-glide','inspector-reveal':'glass-focus','disclosure-open':'glass-focus','catalog-save':'glass-seal','exit-cue':'glass-release'});
 const FAMILY_OPTICS=Object.freeze({
   navigation:['flow','droplet'],surfaces:['swell','rim'],controls:['snap','caustic'],
   state:['ease','lens'],loading:['spring','meniscus'],feedbackLifecycle:['settling','tide']
@@ -173,7 +173,11 @@ export function createMotionEngine({ doc, win, environment, observeEnvironment =
     if(signature){
       id=signature;
       if(id==='glass-awaken')target=doc.querySelector?.('.glass-visual')||doc.querySelector?.('#nav')||target;
-      if(id==='glass-glide')target=doc.querySelector?.('#nav [aria-current="page"]')||doc.querySelector?.('#nav')||target;
+      if(id==='glass-glide'){
+        const route=doc.querySelector?.('#nav [aria-current="page"]');
+        if(route?.dataset?.page==='safety')return null;
+        target=route||doc.querySelector?.('#nav')||target;
+      }
     }
     const long=isGlass(id)&&capable&&(preview?immersive===true:(newLook()&&selected.enabled&&selected.cinematic===true));
     if(!preview&&isGlass(id)&&!long)return null;
