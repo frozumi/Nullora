@@ -166,12 +166,19 @@ function Assert-AppLaunch {
     Require ($apps.Count -eq 1) 'Installed app did not start.'
     $window=Get-NativeWindow $apps[0] 'Nullora'
     $until=[datetime]::UtcNow.AddSeconds(45)
+    # A brand new profile shows the real onboarding dialog. Its progress text
+    # contains "Welcome" but is not that exact name; the Home nav is inert.
+    $expected=@('Start setup','Quick setup','Skip')
+    $ready=$false
     do {
-        $names=@(Get-Nodes $window|ForEach-Object {$_.Current.Name})
-        if($names.Count -ge 6 -and ($names -ccontains 'Home' -or $names -ccontains 'Welcome' -or $names -ccontains 'Settings')){break}
+        $nodes=@(Get-Nodes $window)
+        $buttons=@($nodes|Where-Object {$_.Current.ControlType.ProgrammaticName -ceq 'ControlType.Button' -and $_.Current.IsEnabled}|ForEach-Object {$_.Current.Name})
+        $missing=@($expected|Where-Object {$buttons -cnotcontains $_})
+        if(!$missing.Count -and $nodes.Count -ge 6){$ready=$true;break}
         Start-Sleep -Milliseconds 300
     }while([datetime]::UtcNow -lt $until)
-    Require ($names.Count -ge 6 -and ($names -ccontains 'Home' -or $names -ccontains 'Welcome' -or $names -ccontains 'Settings')) 'Actual application accessibility content was not ready.'
+    if(!$ready){Write-Host ("Onboarding diagnostic: {0} visible nodes, {1} enabled buttons, missing: {2}." -f $nodes.Count,$buttons.Count,($missing -join ', '))}
+    Require $ready 'Installed app did not expose all three real onboarding choices.'
     Write-Host 'PASS installed Nullora.exe native window and populated WebView2 UI. No protection or network controls pressed.'
 }
 function Install-Exact([string]$Version,[bool]$Upgrade) {
