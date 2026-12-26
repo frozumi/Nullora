@@ -9,7 +9,7 @@
 - Primary action: run the existing Check. Existing review, confirmation and emergency hold remain exactly as before.
 - Deliverable: the real offline Tauri UI in Glass appearance. A private synthetic composition study precedes it; never use the study to claim runtime behavior.
 - Style: Apple-inspired Liquid Glass controls floating over a quiet uninterrupted content canvas. This is an original WebView material, not Apple framework code.
-- Tone: airy daylight pearl / midnight graphite. One physically motivated subtle blue-violet reflection under the control layer; no multicolor health meter. Emergency alone uses red as its enduring identity accent.
+- Tone: daylight pearl stays unchanged. In Dark, use deep neutral black and graphite with neutral ivory/silver edges on clear glass, not a blue-gray canvas or colored reflection. Reserve red for Emergency; no multicolor health meter or invented safety color.
 - Icon policy: use single-weight local line symbols, short text labels for every destination and existing original Nullora shield. No Apple logos, SF Symbol exports, faux macOS traffic lights or fake OS window.
 - Proof assets: no made-up network or app data. The existing service verdict and exact evidence are the only authority. Fixtures remain fixtures; screenshot provenance belongs in the caption outside the app.
 - Motion: restrained by default. Optional long material-response/route transitions animate decoration only, cancel on critical state, respect reduced motion and high contrast; never wait for the animation to close, navigate or act.
