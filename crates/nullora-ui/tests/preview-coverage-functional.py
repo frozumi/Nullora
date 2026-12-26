@@ -63,9 +63,17 @@ def open_target(page):
     expect(page.locator('.home-bubbles')).to_have_attribute('data-coverage-target','')
     page.locator('.home-bubbles').click()
 
+def check_detail(page,when_open):
+    # Glass explains the actual target on request, not as a global instruction.
+    expect(page.locator('.glass-home .state-text')).to_have_text('')
+    page.locator('.home-details').click()
+    expect(page.locator('.coverage-detail')).to_contain_text(when_open)
+    page.keyboard.press('Escape')
+    expect(page.locator('.dialog:not(.leaving)')).to_have_count(0)
+
 def exact_and_stale(page,errors):
     fixture(page)
-    expect(page.locator('.state-text')).to_contain_text('Same')
+    check_detail(page, 'Same')
     open_target(page);assert_target(page,'app','b',B)
     # A heartbeat does not reset focus or scroll, even when another observed process appears.
     page.evaluate("async ()=>{const m=await import('./js/store.js');window.__mock.lastCheck.agoS+=1;await m.refresh()}")
@@ -83,15 +91,15 @@ def exact_and_stale(page,errors):
 
 def reserved_peer_process(page,errors):
     fixture(page,{'rules':{**BASE['rules'],'reservedApps':{'a':[A],'b':[]},'coveredApps':{'a':[],'b':[]}}})
-    expect(page.locator('.state-text')).to_contain_text(re.compile('excluded',re.I))
+    check_detail(page, re.compile(r'excluded', re.I))
     open_target(page);assert_target(page,'app','a',A)
     home(page)
     fixture(page,{'bubbleServers':{'b':False}},[BUBBLES[0],{**BUBBLES[1],'vpnServer':PEER}])
-    expect(page.locator('.state-text')).to_contain_text('Fixture B')
+    check_detail(page, 'Fixture B')
     open_target(page);assert_target(page,'peer','b')
     home(page)
     fixture(page,{'rules':{**BASE['rules'],'coveredApps':{'a':[A],'b':[B]}},'bubble':{'processes':[{'pid':7,'bubble':'b','name':'Same.exe','path':A}],'coveredProcesses':[]}})
-    expect(page.locator('.state-text')).to_contain_text(re.compile('processes',re.I))
+    check_detail(page, re.compile(r'process', re.I))
     open_target(page);assert_target(page,'process','b')
     assert mark(page).evaluate('el=>el.parentElement.open')
     assert not errors,errors
@@ -104,23 +112,32 @@ def unknown_and_compact(page,errors):
     page.set_viewport_size({'width':380,'height':320})
     page.evaluate("async ()=>{const m=await import('./js/store.js'),main=await import('./js/main.js');m.setPrefs({lang:'ru',zoom:130,size:'compact'}); main.applyPrefs()}")
     expect(page.locator('.home-bubbles-label')).to_have_text('К пузырю')
-    measure=page.evaluate('''()=>{const p=document.querySelector('#page'),d=document.querySelector('.home-dock'),r=p.getBoundingClientRect();return {w:p.scrollWidth-p.clientWidth,h:p.scrollHeight-p.clientHeight,dock:d.getBoundingClientRect().bottom,page:r.bottom,whole:document.querySelector('.home-whole').getBoundingClientRect().height,emergency:document.querySelector('.home-recovery').getBoundingClientRect().height}}''')
-    assert measure['w']<=2 and measure['h']<=2 and measure['dock']<=measure['page']+2 and measure['whole']>0 and measure['emergency']>0,measure
-    folder=Path(tempfile.gettempdir())/'nullora-coverage-qa-1.7';folder.mkdir(exist_ok=True)
-    page.screenshot(path=str(folder/'compact-home.png'))
-    geometry=page.evaluate('''()=>{
-      const page=document.querySelector('#page').getBoundingClientRect(),dock=document.querySelector('.home-dock').getBoundingClientRect();
-      const box=sel=>document.querySelector(sel).getBoundingClientRect(), text=sel=>{
-        const e=document.querySelector(sel);if(!e.getClientRects().length)return [];
-        const r=document.createRange();r.selectNodeContents(e);return Array.from(r.getClientRects()).filter(x=>x.width>0&&x.height>0).map(x=>[x.left,x.top,x.right,x.bottom]);
-      };
-      const story=box('.story'),details=box('.home-details'),caption=box('.hero-caption');
-      const within=(a,b)=>a[0]>=b.left-2&&a[1]>=b.top-2&&a[2]<=b.right+2&&a[3]<=b.bottom+2;
-      const overlaps=(a,b)=>a.width>0&&a.height>0&&b.width>0&&b.height>0&&a.left<b.right-1&&a.right>b.left+1&&a.top<b.bottom-1&&a.bottom>b.top+1;
-      const title=text('.state-title'),detail=text('.home-details-coverage-label');
-      return {title,detail,titleFits:title.length>0&&title.every(x=>within(x,page)&&within(x,story)&&x[3]<=details.top+2),detailFits:detail.length>0&&detail.every(x=>within(x,page)&&within(x,details)&&x[3]<=dock.top+2),captionOverlaps:overlaps(details,caption)};
-    }''')
-    assert geometry['titleFits'] and geometry['detailFits'] and not geometry['captionOverlaps'],geometry
+    for mode in ('glass','classic'):
+        page.evaluate("async v=>{const m=await import('./js/store.js'),main=await import('./js/main.js');m.setPrefs({lookStyle:v});main.applyPrefs()}", mode)
+        if mode == 'glass':
+            for selector in ('.state-title','.home-details','.home-check','.home-whole','.home-recovery','.home-bubbles'):
+                item=page.locator(selector)
+                expect(item).to_be_visible()
+                assert item.evaluate("""e=>{let r=e.getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return e.contains(h) && r.bottom<=innerHeight+1 && r.top>=0}"""),selector
+            expect(page.locator('.state-text')).to_have_text('')
+            continue
+        measure=page.evaluate('''()=>{const p=document.querySelector('#page'),d=document.querySelector('.home-dock'),r=p.getBoundingClientRect();return {w:p.scrollWidth-p.clientWidth,h:p.scrollHeight-p.clientHeight,dock:d.getBoundingClientRect().bottom,page:r.bottom,whole:document.querySelector('.home-whole').getBoundingClientRect().height,emergency:document.querySelector('.home-recovery').getBoundingClientRect().height}}''')
+        assert measure['w']<=2 and measure['h']<=2 and measure['dock']<=measure['page']+2 and measure['whole']>0 and measure['emergency']>0,measure
+        folder=Path(tempfile.gettempdir())/'nullora-coverage-qa-1.7';folder.mkdir(exist_ok=True)
+        page.screenshot(path=str(folder/'compact-home.png'))
+        geometry=page.evaluate('''()=>{
+          const page=document.querySelector('#page').getBoundingClientRect(),dock=document.querySelector('.home-dock').getBoundingClientRect();
+          const box=sel=>document.querySelector(sel).getBoundingClientRect(), text=sel=>{
+            const e=document.querySelector(sel);if(!e.getClientRects().length)return [];
+            const r=document.createRange();r.selectNodeContents(e);return Array.from(r.getClientRects()).filter(x=>x.width>0&&x.height>0).map(x=>[x.left,x.top,x.right,x.bottom]);
+          };
+          const story=box('.story'),details=box('.home-details'),caption=box('.hero-caption');
+          const within=(a,b)=>a[0]>=b.left-2&&a[1]>=b.top-2&&a[2]<=b.right+2&&a[3]<=b.bottom+2;
+          const overlaps=(a,b)=>a.width>0&&a.height>0&&b.width>0&&b.height>0&&a.left<b.right-1&&a.right>b.left+1&&a.top<b.bottom-1&&a.bottom>b.top+1;
+          const title=text('.state-title'),detail=text('.home-details-coverage-label');
+          return {title,detail,titleFits:title.length>0&&title.every(x=>within(x,page)&&within(x,story)&&x[3]<=details.top+2),detailFits:detail.length>0&&detail.every(x=>within(x,page)&&within(x,details)&&x[3]<=dock.top+2),captionOverlaps:overlaps(details,caption)};
+        }''')
+        assert geometry['titleFits'] and geometry['detailFits'] and not geometry['captionOverlaps'],geometry
     open_target(page);assert_target(page,'app','b',B)
     page.screenshot(path=str(folder/'compact-target.png'))
     print('Synthetic QA screenshots:',folder,flush=True)
