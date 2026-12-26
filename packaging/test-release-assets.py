@@ -173,6 +173,13 @@ class FlatHelpTests(unittest.TestCase):
             # be inside the embedded installer allowlist, not only the ZIP.
             layout = (root / "crates/nullora-install/src/layout.rs").read_text(encoding="utf-8")
             shipped = set(re.findall(r'"([^"]+)"', layout.split("pub const SHIPPED_FILES:", 1)[1].split("];", 1)[0]))
+            declared = re.search(r"pub const SHIPPED_FILES: \[&str; (\d+)\]", layout)
+            aliases = dict(re.findall(r'pub const (\w+): &str = "([^"]+)";', layout))
+            array = layout.split("pub const SHIPPED_FILES:", 1)[1].split("= [", 1)[1].split("];", 1)[0]
+            entries = [part.strip() for part in array.split(",") if part.strip()]
+            resolved = [entry[1:-1] if entry.startswith('"') else aliases[entry] for entry in entries]
+            self.assertEqual(int(declared.group(1)), len(resolved))
+            self.assertEqual(len(resolved), len(set(resolved)))
             self.assertIn("NLR-HELP-SETTINGS.png", shipped)
             self.assertEqual((out / "NLR-HELP-SETTINGS.png").read_bytes(), (root / "assets/preview/glass-settings-en.png").read_bytes())
             self.assertFalse((out / "NLR-HELP-design.md").exists())
