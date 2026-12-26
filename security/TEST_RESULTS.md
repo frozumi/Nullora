@@ -1,5 +1,10 @@
 # Nullora 2.0.0 Beta 2 / offline verification
 
+### Neutral Dark revision
+
+- Cloud Chromium headless with fixture-only IPC: 80 route views, 800 dock hits and 48 Home hits, plus an independent 18-state compact contrast gate testing rest, hover, keyboard focus, reduced/forced material and three viewport/zoom combinations. Minimum measured foreground/background contrast at actual dock glyphs: 8.32:1 in the regular tested palette. All urgent controls and ten destinations remained directly reachable. Light and wide Dark were pixel-identical when rechecking the compact-only fix.
+- 282 JavaScript cases, 45 Control Center cases (with the six shell layouts repeated after the compact fix), 6 Setup and 7 first-run browser-only cases passed. Release-asset fixtures: Windows 32/32 before the dark-only changes; cloud thereafter 30 passed and two Windows-only skipped. No installer executable or VPN data-plane was tested for this final revision.
+
 - Real frontend entry in isolated headless Edge with intercepted, synthetic IPC: all ten direct routes. Geometry pass: forty route views, 400 dock hit tests and 24 Home checks, including RU compact at 130%. Classic compatibility and 45/45 Control Center cases passed.
 - First-run scenarios: 7/7. Setup wizard fixture: 6/6. Update Center preview: 4/4. Windows update metadata: 7/7 Rust unit tests. The 32 release-manifest and packaging checks exercise fixtures, not a signed release.
 - Motion coverage includes five opt-in light sequences at three captured phases, distinct optical/temporal selections, and cancellation on critical commands or system accessibility changes.
