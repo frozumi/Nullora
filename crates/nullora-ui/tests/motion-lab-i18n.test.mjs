@@ -33,6 +33,6 @@ test('every real catalog entry has a localized label and real configurable famil
   }
 });
 
-test('each new scene, rhythm, print mark and opt-in label has localized text',()=>{
+test('each new scene, rhythm, optical reflection and opt-in label has localized text',()=>{
   for(const lang of ['en','ru'])for(const key of [...Object.keys(GLASS_SCENES).map(id=>'recipe.'+id),...MOTION_PACES.map(id=>'pace.'+id),...MOTION_MARKS.map(id=>'mark.'+id),'cinematic','cinematicHint','pace','mark','long','longHint','count'])assert.ok(glassText(key,lang),lang+'/'+key);
 });

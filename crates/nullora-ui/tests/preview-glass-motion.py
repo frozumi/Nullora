@@ -74,18 +74,28 @@ def sample_full(browser):
         expect(p.locator('.motion-lab-overlay')).to_have_count(0)
         g.locator('[data-motion-preview-play]').click()
         expect(p.locator('.motion-lab-overlay')).to_have_count(0)
-        p.emulate_media(reduced_motion='no-preference',forced_colors='none')
-        p.wait_for_function('window.__nullora.fx.snapshot().tier===3')
+        assert not h['commands'](p,[x for x in ('policySet','release','pause','kill')]),h['commands'](p)
+        assert not errors,errors
+        (out/'glass-motion-receipts.json').write_text(json.dumps(summaries,indent=2),encoding='utf-8')
+        print('PASS 5 scenes / 15 distinct sampled rendered frames; stationary host, pointerless layers and live reduced-motion.')
+    finally:c.close()
+
+def forced_palette(browser):
+    c,p,errors=h['fresh'](browser,mode='max',count=1,size=(950,800))
+    try:
+        g=gallery(p)
+        g.locator('[data-motion-recipe]').select_option(ids[0])
+        g.locator('[data-sample-immersive]').check()
+        p.evaluate('id=>window.__motionFixture.pinRecipe=id',ids[0])
         g.locator('[data-motion-preview-play]').click()
         expect(p.locator('.motion-glass-mark')).to_have_count(2)
         p.emulate_media(forced_colors='active')
         expect(p.locator('.motion-lab-overlay')).to_have_count(0)
         g.locator('[data-motion-preview-play]').click()
         expect(p.locator('.motion-lab-overlay')).to_have_count(0)
-        assert not h['commands'](p,[x for x in ('policySet','release','pause','kill')]),h['commands'](p)
+        assert p.evaluate("""async()=>{const {motion}=await import('./js/motion-lab.js');return motion.snapshot(undefined,{preview:true}).reason}""")=='forcedColors'
         assert not errors,errors
-        (out/'glass-motion-receipts.json').write_text(json.dumps(summaries,indent=2),encoding='utf-8')
-        print('PASS 5 scenes / 15 distinct sampled rendered frames; stationary host, pointerless layers and live reduced-motion.')
+        print('PASS active cinematic cancelled in forced colors; subsequent Play remains static.')
     finally:c.close()
 
 def selectable_geometry(browser):
@@ -142,6 +152,6 @@ if __name__=='__main__':
     with sync_playwright() as pw:
         edge=h['EDGE']
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('NULLORA_QA_CHROMIUM') or (str(edge) if edge.is_file() else shutil.which('chromium')),args=['--disable-background-networking','--no-default-browser-check','--no-first-run'])
-        try:sample_full(browser);selectable_geometry(browser);compact(browser)
+        try:sample_full(browser);forced_palette(browser);selectable_geometry(browser);compact(browser)
         finally:browser.close()
     print('Evidence:',out)

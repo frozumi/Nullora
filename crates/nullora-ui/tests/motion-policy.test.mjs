@@ -7,6 +7,15 @@ const off=()=>defaultMotionLab();
 const on=()=>({...off(),enabled:true});
 const env={tier:3,ceiling:3,performanceTier:3,reducedMotion:false,visible:true,activeCount:0,supported:true};
 
+test('contrast palette and reduced transparency each suppress motion without misreporting OS reduced motion',()=>{
+  for(const flag of ['forcedColors','reducedTransparency']){
+    const config=on(),environment={...env,[flag]:true,preview:true};
+    assert.equal(effectiveMotionLab(config,environment).reason,flag);
+    assert.equal(effectiveMotionLab(config,environment).active,false);
+    assert.equal(effectiveMotionOccurrence(config,environment,'surfaces').active,false);
+  }
+});
+
 test('default/upgrade/malformed Lab never opt in; valid local schema preserves independent choices',()=>{
   const initial=off();assert.equal(initial.version,1);assert.equal(initial.enabled,false);
   assert.equal(MOTION_FAMILIES.length,6);assert.ok(MOTION_STYLES.length>=4);assert.equal(MOTION_INTENSITIES.length,3);

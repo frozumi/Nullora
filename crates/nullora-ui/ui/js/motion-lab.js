@@ -346,7 +346,8 @@ function browserEngine() {
   const environment = () => {
     const status = fx.snapshot();
     return { tier: status.tier, ceiling: status.ceiling, reason: status.reason,
-      visible: status.visible && !document.hidden, reducedMotion: monitors.some(query => query.matches),
+      visible: status.visible && !document.hidden, reducedMotion: reduced.matches,
+      forcedColors: contrast.matches, reducedTransparency: transparency.matches,
       minimized: status.minimized, batteryLevel: status.batteryLevel, charging: status.charging,
       onBattery: status.onBattery, batteryLow: status.batteryLow,
       ...(Number.isSafeInteger(status.performanceTier) ? { performanceTier: status.performanceTier } : {}),

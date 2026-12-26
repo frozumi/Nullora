@@ -78,7 +78,7 @@ export function parseMotionLab(raw){
 }
 
 const MODE_TIER={static:0,minimal:1,balanced:2,max:3};
-export const MOTION_REASONS=Object.freeze(['labOff','reduceMotion','hidden','minimized','offscreen','static','batteryLow','battery','lowPower','fallback',
+export const MOTION_REASONS=Object.freeze(['labOff','reduceMotion','forcedColors','reducedTransparency','hidden','minimized','offscreen','static','batteryLow','battery','lowPower','fallback',
   'unsupported','budget','adaptive','manual','ready','invalid','device','start','lowMemory','slowCpu','memoryPressure','lowFps','cpuLoad','recovered']);
 const knownReason=v=>MOTION_REASONS.includes(v)?v:null;
 const informativeReason=v=>['lowMemory','slowCpu','memoryPressure','lowFps','cpuLoad','batteryLow','battery','lowPower','reduceMotion','hidden','minimized','offscreen','fallback','unsupported','adaptive'].includes(v)?v:null;
@@ -87,6 +87,8 @@ function environmentLimit(ceiling,environment){
   // Visibility and reduced motion are required context, not guesses. A preview
   // must use the same current OS/device cap as any other moving occurrence.
   if(e.reducedMotion===true)return {ceiling:0,reason:'reduceMotion'};
+  if(e.forcedColors===true)return {ceiling:0,reason:'forcedColors'};
+  if(e.reducedTransparency===true)return {ceiling:0,reason:'reducedTransparency'};
   if(e.minimized===true)return {ceiling:0,reason:'minimized'};
   if(e.offscreen===true)return {ceiling:0,reason:'offscreen'};
   if(e.hidden===true||e.visible===false)return {ceiling:0,reason:'hidden'};
