@@ -159,4 +159,17 @@
 .motion-glass-mark[data-mark="lens"] {background:radial-gradient(ellipse at 49% 48%,transparent 31%,var(--ice) 46%,var(--frost) 50%,var(--iris) 54%,transparent 65%);}
 .motion-glass-mark[data-mark="prism"] {background:linear-gradient(var(--tilt),transparent 9%,var(--iris) 26%,transparent 33%,var(--frost) 47%,var(--ice) 54%,transparent 80%);}
 .motion-lab-cinematic-toggle {margin-block-start:8px;}
+/* The ordinary Lab frame traces a bounding box; a glass signature must never
+   turn the shield or a saved record into a temporary outlined card. Interrupt
+   the rim into two small curved light catches and leave its middle unpainted. */
+.motion-lab-effect[data-recipe^="glass-"][data-kind="frame"] {
+  border:0;box-shadow:none;border-radius:0;
+  background:
+    radial-gradient(ellipse at 48% 140%,transparent 40%,rgba(123,151,187,.68) 54%,rgba(227,241,255,.94) 62%,transparent 76%) 12% top / 44% 4px no-repeat,
+    radial-gradient(ellipse at 49% -80%,transparent 42%,rgba(172,170,216,.72) 59%,rgba(220,236,255,.88) 66%,transparent 77%) 83% bottom / 37% 4px no-repeat;
+}
+.motion-lab-effect[data-recipe^="glass-"][data-kind="frame"][data-finish="prism"]::after {
+  border:0;box-shadow:none;
+  background:linear-gradient(90deg,transparent,rgba(171,188,225,.75) 42%,rgba(238,246,255,.92) 50%,transparent 85%) 72% top / 25% 2px no-repeat;
+}
 @media (forced-colors: active),(prefers-reduced-transparency: reduce) { .motion-lab-overlay {display:none!important;} }

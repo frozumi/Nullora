@@ -52,6 +52,8 @@ def sample_full(browser):
                   return {host,tracks};
                 }''',phase)
                 assert all(1200<=t['duration']<=3600 and t['pointer']=='none' and t['aria']=='true' for t in sample['tracks']),sample
+                if primary.get_attribute('data-kind')=='frame':
+                    assert primary.evaluate("""e=>{const s=getComputedStyle(e);return s.borderTopWidth==='0px'&&s.boxShadow==='none'&&s.backgroundImage.includes('radial-gradient')}"""),'Solid frame around a cinematic target'
                 samples.append(sample)
                 path=out/f'{scene}-{round(phase*100):02}.png'
                 p.locator('.motion-lab-preview-stage').screenshot(path=str(path),animations='allow')
