@@ -190,7 +190,7 @@ try {
     $items = 'Cargo.toml', 'Cargo.lock', 'deny.toml', 'LICENSE', 'README.md', 'DISCLAIMER.md', 'PRIVACY.md',
         'THIRD_PARTY_NOTICES.md', 'TRADEMARK.md', 'SECURITY.md', 'CONTRIBUTING.md', '.gitignore', '.gitattributes',
         'AUTHORS.md', 'CHANGELOG.md', 'CODE_OF_CONDUCT.md', 'ROADMAP.md', 'SUPPORT.md',
-        'assets', 'packaging', '.github'
+        'assets', 'packaging', '.github', 'design.md'
     foreach ($item in $items) {
         Copy-Item -Recurse -LiteralPath (Join-Path $root $item) -Destination $src
     }

@@ -1,4 +1,11 @@
-# Nullora 2.0.0 Beta 1 / offline verification
+# Nullora 2.0.0 Beta 2 / offline verification
+
+- Real frontend entry in isolated headless Edge with intercepted, synthetic IPC: all ten direct routes. Geometry pass: forty route views, 400 dock hit tests and 24 Home checks, including RU compact at 130%. Classic compatibility and 45/45 Control Center cases passed.
+- First-run scenarios: 7/7. Setup wizard fixture: 6/6. Update Center preview: 4/4. Windows update metadata: 7/7 Rust unit tests. The 32 release-manifest and packaging checks exercise fixtures, not a signed release.
+- Motion coverage includes five opt-in light sequences at three captured phases, distinct optical/temporal selections, and cancellation on critical commands or system accessibility changes.
+- None of these checks installs the service, verifies a production VPN or measures per-app routing/leak prevention. Static application screenshots use synthetic data.
+
+## Earlier Beta 1 / offline verification
 
 25 December 2026. Source-level tests on Windows and isolated browser fixtures only. The new local catalog, restricted VLESS preparation, DPAPI vault, history retention and offline advice were exercised with synthetic data. The Xray 26.12.22 reference validator accepted synthetic TLS and REALITY configs without starting the server. The 1.13.2 live evidence and reviewed recovery fixes are integrated; no installed service, actual VPN, per-app data plane, or live IP-leak certification is claimed. [Beta release notes](../docs/RELEASE_NOTES_2.0.0.md).
 

@@ -1,10 +1,11 @@
-# Nullora 2.0.0 Beta 1
+# Nullora 2.0.0 Beta 2
 
 > **Экспериментальная предварительная версия.** Некоторые новые возможности неполные или могут работать нестабильно. Для повседневной защиты выбирайте последнюю проверенную стабильную ветку. Сохраните текущие настройки перед обновлением.
 
 ## Новое
 
-- **Glass и Classic.** Новая компоновка, отдельные разделы «Подключения» и «Приватность», настройка оформления и расширенная лаборатория анимации. Прежний стиль остаётся доступным.
+- **Главная и меню.** Все десять разделов видны сразу, в широком окне снизу в один ряд, в узком в два. Проверка прямо под состоянием; подробности объясняют конкретное приложение только по запросу. Весь ПК и аварийное отключение остаются под рукой.
+- **Оформление.** Новый стеклянный док, оригинальный знак Nullora, обновлённые окна установки и первого запуска. В настройках можно вернуть Classic. Пять экспериментальных световых сцен включаются явно; при уменьшенном движении и высоком контрасте они отключаются.
 - **Локальный каталог подключений.** Предпросмотр и подтверждение импорта, переименование и удаление; чувствительные конфигурации хранятся под защитой Windows DPAPI. Поддерживаемый VLESS TLS/REALITY через TCP/RAW можно проверить локально по структуре Xray 26.12.22. Подписки не скачиваются автоматически; WireGuard и OpenVPN — только хранение проверяемого подмножества форматов.
 - **Приватность.** Локальный советник показывает план перед действием; внешний ИИ не используется. Очистка истории по сроку действует только после вашего подтверждения, а при сбое показывает ожидание.
 - **Восстановление и доказательства защиты.** Перенесены исправления 1.13.2: проверка актуальности правил и состояния, безопасное повторное открытие точных выбранных приложений с отдельным результатом для каждого. Неизвестный результат больше не считается успехом.
@@ -20,7 +21,8 @@
 
 ### Highlights
 
-- Glass and Classic interfaces, Connections and Privacy pages, expanded Motion Lab and appearance controls.
+- **Home and navigation:** one visible dock exposes all ten sections in either one or two rows. Check is next to the live verdict. On-demand details explain an individual app or bubble. Whole PC and Emergency remain separate.
+- **Appearance:** new light and dark glass surfaces plus redesigned Setup and first run. Keep the previous layout by choosing Classic. Five optional motion scenes never delay a safety command; reduced-motion and contrast settings take priority.
 - Local profile catalog with explicit import review and user-bound DPAPI storage. Supported VLESS TCP/RAW TLS/REALITY format checks prepare a bounded Xray 26.12.22 configuration in memory. Subscriptions are not automatically fetched; supported WireGuard/OpenVPN input is stored only.
 - Offline Privacy Adviser with explicit review and age-based journal cleanup that surfaces pending or failed cleanup.
 - The 1.13.2 live-evidence and reviewed-recovery fixes: exact application selection, revalidation before each launch and per-row outcome, without assuming unknown results succeeded.

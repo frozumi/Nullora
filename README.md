@@ -2,16 +2,16 @@
   <img src="assets/brand/avatar/nullora-avatar-ink-1024.png" width="88" alt="Nullora logo">
 </p>
 
-<h1 align="center">Nullora 2.0.0 Beta 1</h1>
+<h1 align="center">Nullora 2.0.0 Beta 2</h1>
 
-> **Экспериментальная бета / Experimental beta.** [Что работает, что ещё нет / Capabilities and limits](docs/RELEASE_NOTES_2.0.0.md). Встроенный каталог готовит конфигурации локально, но не подключает собственный VPN и не направляет трафик через отдельный Bubble Tunnel. A managed connection engine, per-app traffic routing and full IP-leak protection are not provided by this beta. Many functions may be incomplete. The screenshots below illustrate the earlier 1.x interface, not proof of a live tunnel.
+> **Экспериментальная бета / Experimental beta.** [Что работает, что ещё нет / Capabilities and limits](docs/RELEASE_NOTES_2.0.0.md). Встроенный каталог готовит конфигурации локально, но не подключает собственный VPN и не направляет трафик через отдельный Bubble Tunnel. A managed connection engine, per-app traffic routing and full IP-leak protection are not provided by this beta. Many functions may be incomplete. The two screenshots below are the actual Beta 2 interface with synthetic service data, not evidence of a live VPN.
 
 <p align="center"><strong>Set VPN access rules for the Windows apps you choose.</strong></p>
 <p align="center">Group apps into bubbles and see what happens to their network access when the VPN drops.</p>
 
 <p align="center">
   <a href="https://github.com/frozumi/Nullora/releases/latest"><img src="https://img.shields.io/badge/Stable%20channel-Windows%20x64-292929?style=for-the-badge&logo=github&logoColor=white" alt="Download the latest stable Windows release, not the beta"></a>
-  <a href="docs/RELEASE_NOTES_2.0.0.md"><img src="https://img.shields.io/badge/Release%20notes-v2.0.0%20Beta%201-292D41?style=for-the-badge" alt="2.0.0 Beta 1 release notes"></a>
+  <a href="docs/RELEASE_NOTES_2.0.0.md"><img src="https://img.shields.io/badge/Release%20notes-v2.0.0%20Beta%202-292D41?style=for-the-badge" alt="2.0.0 Beta 2 release notes"></a>
 </p>
 
 <p align="center">Windows 10 and 11 x64 · <a href="LICENSE">GPL-3.0-or-later</a></p>
@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="assets/brand/screenshot-home.png"><img src="assets/brand/screenshot-home.png" width="960" alt="Nullora overview in the dark theme showing bubble protection, a quick check and emergency release"></a>
+  <a href="assets/preview/glass-home-ru.png"><img src="assets/preview/glass-home-ru.png" width="960" alt="Russian Home with the ten-section Dock, Check and emergency controls"></a>
 </p>
 
 ## When to use Nullora
@@ -71,7 +71,7 @@ A successful connectivity check confirms a response from the check site. Verifyi
 
 
 <p align="center">
-  <a href="assets/brand/screenshot-bubbles.png"><img src="assets/brand/screenshot-bubbles.png" width="880" alt="Bubbles in the light theme, with app groups, process details and protection status"></a>
+  <a href="assets/preview/glass-settings-en.png"><img src="assets/preview/glass-settings-en.png" width="880" alt="English Settings on the new dark Glass layout with all ten sections visible"></a>
 </p>
 
 ## Settings and data
