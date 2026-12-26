@@ -1,24 +1,26 @@
 /* Dock appearance. Classic deliberately has no match in this sheet.
    One translucent instrument above the canvas; no composited filter on copy. */
 :root[data-look-style="glass"] {
-  --canvas: #131821;
-  --canvas-foot: #242d3a;
-  --pearl: 175 193 228;
-  --iris: 80 130 199;
-  --lilac: 154 138 180;
-  --dock-fill: rgb(49 58 73 / .68);
-  --dock-line: rgb(210 228 255 / .32);
-  --dock-glint: rgb(245 249 255 / .78);
-  --dock-shadow: rgb(2 6 14 / .46);
-  --dock-active: rgb(230 239 255 / .14);
-  --desk-ink: #f6f7fc;
-  --desk-muted: #bdc5d1;
-  --desk-sub: #a9b3c3;
-  --desk-rule: rgb(225 236 255 / .17);
-  --read-raised: #222936;
-  --action: #e3ebf8;
-  --action-ink: #161e2a;
-  --edge-key: #9dc7ff;
+  /* Obsidian, a neutral black surface with silver reflection. Keep the
+     warmer daylight material in its own override below. */
+  --canvas: #080808;
+  --canvas-foot: #141414;
+  --pearl: 238 238 238;
+  --iris: 122 122 122;
+  --lilac: 202 202 202;
+  --dock-fill: rgb(33 33 33 / .67);
+  --dock-line: rgb(240 240 240 / .28);
+  --dock-glint: rgb(255 255 255 / .86);
+  --dock-shadow: rgb(0 0 0 / .53);
+  --dock-active: rgb(255 255 255 / .13);
+  --desk-ink: #f4f8ff;
+  --desk-muted: #c9c9ca;
+  --desk-sub: #b5b5b7;
+  --desk-rule: rgb(255 255 255 / .17);
+  --read-raised: #212121;
+  --action: #f4f8ff;
+  --action-ink: #0a0a0b;
+  --edge-key: #f4f8ff;
   --ink: var(--desk-ink);
   --ink-2: var(--desk-muted);
   --ink-3: var(--desk-sub);
@@ -89,6 +91,11 @@
   box-shadow:inset 0 1px 0 var(--dock-glint),inset 1px 0 1px rgb(var(--pearl) / .40),
              inset -1px -2px 2px rgb(var(--pearl) / .22),inset 0 -5px 8px -7px var(--dock-shadow);
 }
+:root[data-look-style="glass"]:where([data-theme="dark"]) #nav.glass-dock::before {
+  background:linear-gradient(170deg,rgb(255 255 255 / .12),transparent 26% 70%,rgb(255 255 255 / .07)),var(--dock-fill);
+  box-shadow:inset 0 1px 0 var(--dock-glint),inset 1px 0 1px rgb(255 255 255 / .25),
+    inset -1px -2px 2px rgb(255 255 255 / .12),inset 0 -5px 8px -7px rgb(0 0 0 / .75);
+}
 :root[data-look-style="glass"] #nav .glass-dock-items {
   display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:2px;align-items:stretch;min-width:0;
 }
@@ -110,12 +117,21 @@
   background:var(--dock-active);color:var(--desk-ink);font-weight:700;
   border-color:var(--desk-rule);box-shadow:inset 0 1px 2px rgb(var(--pearl) / .15);
 }
+:root[data-look-style="glass"]:where([data-theme="dark"]:not([data-contrast="high"])) #nav .nav-item[aria-current="page"] {
+  border-color:rgb(255 255 255 / .18);
+  box-shadow:inset 0 1px 1px rgb(255 255 255 / .22),0 2px 4px rgb(0 0 0 / .16);
+}
+:root[data-look-style="glass"]:where([data-theme="dark"]) #page :is(input,textarea)::placeholder {
+  color:var(--desk-sub);opacity:1;
+}
 :root[data-look-style="glass"] #app :is(button,a,input,select,textarea,summary,[tabindex]):focus-visible {
   outline:2px solid var(--edge-key);outline-offset:2px;
 }
 :root[data-look-style="glass"] .toasts {bottom:110px;max-width:min(400px,calc(100% - 20px));}
 @container glass-shell (max-width:730px) {
   :root[data-look-style="glass"] #nav.glass-dock {--dock-w:485px;width:min(calc(100% - 20px),var(--dock-w));padding:5px;border-radius:21px;margin:4px auto 7px;}
+  /* Keep compact text legible even where a refracted edge crosses the dock. */
+  :root[data-look-style="glass"]:where([data-theme="dark"]) #nav.glass-dock {--dock-fill:rgb(33 33 33 / .79);}
   :root[data-look-style="glass"] #nav .glass-dock-items {grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;}
   :root[data-look-style="glass"] #nav .nav-item {min-height:36px;gap:2px;border-radius:13px;padding:3px 1px;font-size:10px;}
   :root[data-look-style="glass"] #nav .nav-item svg {width:16px;height:16px;}
@@ -301,9 +317,9 @@
    The sweeping meniscus is part of the canvas, not a route chart or halo. */
 :root[data-look-style="glass"] #app:has(.glass-home) {
   background:
-    radial-gradient(ellipse 55% 57% at 50% 30%,rgb(var(--pearl) / .065),transparent 90%),
-    radial-gradient(ellipse 65% 22% at 78% 99%,rgb(var(--iris) / .22),transparent 83%),
-    linear-gradient(166deg,var(--canvas) 32%,var(--canvas-foot));
+    radial-gradient(ellipse 60% 54% at 50% 31%,rgb(var(--pearl) / .04),transparent 90%),
+    radial-gradient(ellipse 59% 24% at 83% 99%,rgb(189 189 189 / .065),transparent 83%),
+    linear-gradient(166deg,var(--canvas) 45%,var(--canvas-foot));
 }
 :root[data-look-style="glass"][data-theme="light"] #app:has(.glass-home) {
   background:
@@ -313,13 +329,13 @@
 }
 :root[data-look-style="glass"] #app:has(.glass-home)::before {
   width:140%;height:65%;inset:auto -32% -44% auto;transform:rotate(-11deg);
-  background:linear-gradient(177deg,rgb(var(--pearl) / .31),rgb(var(--iris) / .095) 19%,transparent 63%);
-  box-shadow:inset 0 2px 1px rgb(var(--pearl) / .4),inset 2px 13px 18px -15px rgb(var(--pearl) / .92);
+  background:linear-gradient(177deg,rgb(231 231 231 / .17),rgb(188 188 188 / .07) 16%,transparent 64%);
+  box-shadow:inset 0 1px 1px rgb(255 255 255 / .38),inset 2px 13px 18px -15px rgb(255 255 255 / .7);
 }
 :root[data-look-style="glass"] #app:has(.glass-home)::after {
   width:118%;height:59%;inset:auto auto -48% -8%;transform:rotate(4deg);
-  background:linear-gradient(177deg,rgb(var(--lilac) / .21),rgb(var(--iris) / .15) 34%,transparent 69%);
-  box-shadow:inset 0 1px 1px rgb(var(--pearl) / .44);
+  background:linear-gradient(177deg,rgb(226 226 226 / .11),rgb(171 171 171 / .07) 34%,transparent 69%);
+  box-shadow:inset 0 1px 1px rgb(255 255 255 / .23);
 }
 :root[data-look-style="glass"][data-theme="light"] #app:has(.glass-home)::before {
   background:linear-gradient(178deg,rgb(162 187 210 / .43),rgb(191 201 223 / .18) 39%,transparent 68%);
@@ -327,18 +343,23 @@
 }
 :root[data-look-style="glass"][data-theme="light"] #app:has(.glass-home)::after {
   background:linear-gradient(177deg,rgb(131 153 175 / .29),rgb(174 184 206 / .15) 40%,transparent 80%);
+  box-shadow:inset 0 1px 1px rgb(var(--pearl) / .44);
 }
 :root[data-look-style="glass"] #app #page[tabindex="-1"]:focus {outline:0;}
 :root[data-look-style="glass"] #nav.glass-dock {--dock-w:940px;}
 :root[data-look-style="glass"] #nav .glass-label-wide {white-space:nowrap;}
 :root[data-look-style="glass"] .glass-visual .glass-pearl {
-  --sym-top:#f3f9ff;--sym-bottom:#73879c;
-  --facet-a:#a7bdd2;--facet-b:#edf6ff;--facet-c:#a4b5c7;--facet-d:#dce8f7;
+  --sym-top:#fafbfc;--sym-bottom:#737373;
+  --facet-a:#9c9c9e;--facet-b:#fff;--facet-c:#9f9fa0;--facet-d:#e1e1e3;
 }
 :root[data-look-style="glass"][data-theme="light"] .glass-visual .glass-pearl {
   --sym-top:#344b62;--sym-bottom:#4f6379;
   --facet-a:#90a7bf;--facet-b:#dde8f4;--facet-c:#667f97;--facet-d:#bccbd9;
 }
+:root[data-look-style="glass"]:where([data-theme="dark"]) .glass-visual .glass-pearl {
+  filter:drop-shadow(0 1px 0 #818181) drop-shadow(0 2px 0 #aaa) drop-shadow(0 5px 7px rgb(0 0 0 / .57));
+}
+:root[data-look-style="glass"]:where([data-theme="dark"]) .glass-visual .shield {stroke:rgb(255 255 255 / .58);}
 :root[data-look-style="glass"] .glass-pearl .sym-pearl-a {stop-color:var(--facet-a);}
 :root[data-look-style="glass"] .glass-pearl .sym-pearl-b {stop-color:var(--facet-b);}
 :root[data-look-style="glass"] .glass-pearl .sym-pearl-c {stop-color:var(--facet-c);}
