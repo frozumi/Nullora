@@ -197,7 +197,8 @@ LEGACY_HELP = {
 }
 HELP_ART = {
     "assets/brand/avatar/nullora-avatar-ink-1024.png": "NLR-HELP-AVATAR.png",
-    "assets/brand/screenshot-home.png": "NLR-HELP-HOME.png",
+    "assets/preview/glass-home-ru.png": "NLR-HELP-HOME.png",
+    "assets/preview/glass-settings-en.png": "NLR-HELP-SETTINGS.png",
     "assets/brand/screenshot-bubbles.png": "NLR-HELP-BUBBLES.png",
 }
 HELP_DEST = re.compile(
@@ -210,7 +211,7 @@ REMOTE_BADGE = re.compile(r'<img src="https://img\.shields\.io/[^"<>]+" alt="([^
 def stage_flat_help(source, app):
     # Source is the curated release staging tree, not the checkout or vendor/.
     pages = sorted(p for directory in (source, source / "docs", source / "security")
-                   for p in directory.glob("*.md"))
+                   for p in directory.glob("*.md") if p != source / "design.md")
     targets = {"LICENSE": "LICENSE"}
     for rel, name in HELP_ART.items():
         if (source / rel).is_file():

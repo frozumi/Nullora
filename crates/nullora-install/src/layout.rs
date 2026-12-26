@@ -55,6 +55,7 @@ pub const SHIPPED_FILES: [&str; 39] = [
     "NLR-HELP-AVATAR.png",
     "NLR-HELP-HOME.png",
     "NLR-HELP-BUBBLES.png",
+    "NLR-HELP-SETTINGS.png",
     "LICENSES.zip",
     "SBOM.cdx.json",
     "BUILD-INFO.json",

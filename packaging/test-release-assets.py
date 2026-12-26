@@ -116,13 +116,13 @@ class FlatHelpTests(unittest.TestCase):
             source, out = root / "source", root / "app"
             (source / "docs").mkdir(parents=True)
             out.mkdir()
-            image = source / "assets/brand/screenshot-home.png"
+            image = source / "assets/preview/glass-home-ru.png"
             image.parent.mkdir(parents=True)
             image.write_bytes(b"fixture image")
             (source / "docs/TESTING.md").write_text("## Guide\n", encoding="utf-8")
             (source / "README.md").write_text(
                 '<a href="docs/TESTING.md#guide">Руководство</a>\n'
-                '<a href="assets/brand/screenshot-home.png"><img src="assets/brand/screenshot-home.png"></a>\n'
+                '<a href="assets/preview/glass-home-ru.png"><img src="assets/preview/glass-home-ru.png"></a>\n'
                 '<a href="https://example.invalid/"><img src="https://img.shields.io/example" alt="Release"></a>\n',
                 encoding="utf-8")
             release["stage_flat_help"](source, out)
@@ -173,6 +173,9 @@ class FlatHelpTests(unittest.TestCase):
             # be inside the embedded installer allowlist, not only the ZIP.
             layout = (root / "crates/nullora-install/src/layout.rs").read_text(encoding="utf-8")
             shipped = set(re.findall(r'"([^"]+)"', layout.split("pub const SHIPPED_FILES:", 1)[1].split("];", 1)[0]))
+            self.assertIn("NLR-HELP-SETTINGS.png", shipped)
+            self.assertEqual((out / "NLR-HELP-SETTINGS.png").read_bytes(), (root / "assets/preview/glass-settings-en.png").read_bytes())
+            self.assertFalse((out / "NLR-HELP-design.md").exists())
             for guide in (out / n for n in ("NLR-HELP-APP_ICONS.md", "NLR-HELP-FONTS.md", "NLR-HELP-BUBBLE_ORGANIZER.md", "NLR-HELP-PROCESS_INSPECTOR.md", "NLR-HELP-RELEASE_NOTES.md")):
                 self.assertTrue(guide.is_file())
                 self.assertIn(guide.name, shipped)
