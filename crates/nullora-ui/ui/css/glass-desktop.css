@@ -130,8 +130,11 @@
 :root[data-look-style="glass"] .toasts {bottom:110px;max-width:min(400px,calc(100% - 20px));}
 @container glass-shell (max-width:730px) {
   :root[data-look-style="glass"] #nav.glass-dock {--dock-w:485px;width:min(calc(100% - 20px),var(--dock-w));padding:5px;border-radius:21px;margin:4px auto 7px;}
-  /* Keep compact text legible even where a refracted edge crosses the dock. */
+  /* Keep compact dark glass opaque enough to read its labels. The older
+     mobile shell hid its nav pseudo-element at rest; this material must
+     remain visible independently of focus/hover. */
   :root[data-look-style="glass"]:where([data-theme="dark"]) #nav.glass-dock {--dock-fill:rgb(33 33 33 / .79);}
+  :root[data-look-style="glass"]:where([data-theme="dark"]) #nav.glass-dock::before {opacity:1;transition:none;}
   :root[data-look-style="glass"] #nav .glass-dock-items {grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;}
   :root[data-look-style="glass"] #nav .nav-item {min-height:36px;gap:2px;border-radius:13px;padding:3px 1px;font-size:10px;}
   :root[data-look-style="glass"] #nav .nav-item svg {width:16px;height:16px;}
