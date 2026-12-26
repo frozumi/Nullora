@@ -327,7 +327,7 @@ export function startOnboarding({ rerun = false } = {}) {
   const STEPS = {
     welcome(body) {
       body.innerHTML = `<div class="welcome">
-        <p class="lead">${esc(t('ob.w.lead'))}</p>
+        ${heading(t('ob.w.title'), t('ob.w.lead'))}
         <ul class="points"><li>${icon('shield')}${esc(t('ob.w.p1'))}</li><li>${icon('lock')}${esc(t('ob.w.p2'))}</li><li>${icon('info')}${esc(t('ob.w.p3'))}</li></ul></div>`;
       const row = root.querySelector('.ob-nav');
       row.innerHTML = `<button class="btn big solid" data-focus data-start>${icon('play')}${esc(t('ob.w.start'))}</button><button class="btn" data-quick>${esc(t('ob.w.quick'))}</button>`;

@@ -1,0 +1,112 @@
+/* First run uses the same material hierarchy as the Glass shell. The Classic
+   wizard remains unmodified. No routing, consent, or application state in CSS. */
+html[data-look-style=glass] .onboarding {
+  --entry-ground: #10151c;
+  --entry-wave: #28313d;
+  --entry-dock: rgba(37, 44, 54, .90);
+  --entry-edge: rgba(229, 240, 254, .25);
+  --entry-glint: rgba(255, 255, 255, .14);
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  isolation: isolate;
+  overflow: hidden;
+  background: radial-gradient(ellipse 115% 65% at 110% 112%, var(--entry-wave), transparent 77%), var(--entry-ground);
+  backdrop-filter: none;
+}
+html[data-look-style=glass][data-theme=light] .onboarding {
+  --entry-ground: #f7f9fc;
+  --entry-wave: #c6d3e0;
+  --entry-dock: rgba(234, 240, 247, .91);
+  --entry-edge: rgba(66, 83, 101, .24);
+  --entry-glint: rgba(255, 255, 255, .94);
+}
+html[data-look-style=glass] .onboarding .ob-stage {
+  position: absolute;
+  inset: 20px auto auto max(24px, calc((100% - 840px) / 2));
+  display: grid;
+  padding: 0;
+  pointer-events: none;
+}
+html[data-look-style=glass] .onboarding .ob-stage-host { width: 55px; }
+html[data-look-style=glass] .onboarding.no-stage .ob-stage { display: none; }
+html[data-look-style=glass] .onboarding .ob-main {
+  width: min(100%, 896px);
+  height: 100%;
+  margin-inline: auto;
+  padding: 20px 28px 22px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+html[data-look-style=glass] .onboarding .ob-top {
+  min-height: 48px;
+  padding-inline-start: 69px;
+  gap: 12px;
+}
+html[data-look-style=glass] .onboarding.no-stage .ob-top { padding-inline-start: 0; }
+html[data-look-style=glass] .onboarding .ob-steps { width: min(21%, 152px); }
+html[data-look-style=glass] .onboarding .ob-count { color: var(--ink); }
+html[data-look-style=glass] .onboarding .ob-body {
+  padding: clamp(18px, 4vh, 36px) 4px;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+html[data-look-style=glass] .onboarding .ob-body:has(.welcome) { justify-content: safe center; }
+html[data-look-style=glass] .onboarding .ob-body h1 {
+  font: 600 clamp(25px, 3.6vw, 45px)/1.08 var(--font-display);
+  letter-spacing: -.038em;
+  max-width: 24ch;
+  margin: 0;
+  color: var(--ink);
+  text-wrap: balance;
+}
+html[data-look-style=glass] .onboarding .welcome .lead {
+  margin-top: 12px;
+  max-width: 52ch;
+  color: var(--ink-2);
+}
+html[data-look-style=glass] .onboarding .points { max-width: 62ch; margin-top: 22px; }
+html[data-look-style=glass] .onboarding .ob-nav {
+  isolation: isolate;
+  padding: 8px 10px;
+  min-width: 0;
+  border-radius: 19px;
+  border: 1px solid var(--entry-edge);
+  background: var(--entry-dock);
+  box-shadow: inset 0 1px 0 var(--entry-glint), 0 6px 18px rgb(10 19 30 / .11);
+}
+html[data-look-style=glass] .onboarding .ob-nav .btn {
+  border-radius: 11px;
+  min-height: 39px;
+  box-shadow: none;
+}
+html[data-look-style=glass] .onboarding .ob-nav [data-start] { margin-inline-start: 0; }
+html[data-look-style=glass] .onboarding .ob-nav .btn:not(.solid) { background: transparent; }
+html[data-look-style=glass] .onboarding .ob-nav .btn:not(.solid):hover { background: var(--hover); }
+html[data-look-style=glass] .onboarding .lang-cards { gap: 0; }
+html[data-look-style=glass] .onboarding .lang-card {
+  border: 0;
+  border-radius: 0;
+  border-block-end: 1px solid var(--line-2);
+  box-shadow: none;
+  background: transparent;
+}
+html[data-look-style=glass] .onboarding .lang-card[aria-checked=true] { background: var(--plane-2); }
+html[data-look-style=glass] .onboarding .lang-card:hover { transform: none; }
+@media (max-width: 760px), (max-height: 520px) {
+  html[data-look-style=glass] .onboarding .ob-main { width: 100%; padding: 9px 12px 10px; }
+  html[data-look-style=glass] .onboarding .ob-stage { inset: 9px auto auto 12px; }
+  html[data-look-style=glass] .onboarding .ob-stage-host { width: 33px; }
+  html[data-look-style=glass] .onboarding .ob-top { min-height: 34px; gap: 4px 8px; padding-inline-start: 42px; }
+  html[data-look-style=glass] .onboarding .ob-steps { width: min(18%, 90px); }
+  html[data-look-style=glass] .onboarding .ob-body { padding: 10px 2px; }
+  html[data-look-style=glass] .onboarding .points { margin-top: 12px; gap: 8px; }
+  html[data-look-style=glass] .onboarding .ob-nav { padding: 4px 5px; gap: 6px; border-radius: 13px; }
+  html[data-look-style=glass] .onboarding .ob-nav .btn { min-height: 35px; }
+}
+@media (max-width: 560px) {
+  html[data-look-style=glass] .onboarding .ob-steps { width: 100%; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  html[data-look-style=glass] .onboarding { background: var(--paper); }
+  html[data-look-style=glass] .onboarding .ob-nav { background: var(--paper); border: 1px solid currentColor; box-shadow: none; }
+}
+html[data-look-style=glass][data-contrast=high] .onboarding,
+html[data-look-style=glass][data-contrast=high] .onboarding .ob-nav { background: var(--paper); box-shadow: none; }
