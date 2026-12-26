@@ -223,7 +223,7 @@ mod tests {
     #[test]
     fn candidate_identity_offers_same_core_stable_without_offering_prereleases() {
         let installed = super::super::VERSION;
-        assert_eq!(installed, "2.0.0-beta.1");
+        assert_eq!(installed, "2.0.0-beta.2");
         let available = release_status(installed, &stable("v2.0.0"), 1).unwrap();
         assert_eq!(available["status"], "available");
         assert_eq!(available["currentVersion"], installed);

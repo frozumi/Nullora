@@ -9,7 +9,7 @@ import { mountParticles, trackButtonLight } from './motion.js';
 import { refreshPalette } from './stage.js';
 import { customColor, loadPolicy, on, refresh, setPref, state, store } from './store.js';
 import { createSymbol } from './symbol.js';
-import { dismissMenu, el, esc, menu, toast } from './ui.js';
+import { dismissMenu, el, esc, toast } from './ui.js';
 import { verdict } from './verdict.js';
 import * as about from './pages/about.js';
 import * as bubbles from './pages/bubbles.js';
@@ -35,9 +35,16 @@ const CLASSIC_NAV = [
   ['safety', 'shield'],
   ['about', 'info'],
 ];
-const GLASS_NAV = [['home','home'],['bubbles','bubble'],['connections','globe'],['privacy','shield'],['history','history'],['settings','settings']];
-const UTILITY_NAV = [['check','check'],['safety','lock'],['help','help'],['about','info']];
-const navOrder=()=>store.prefs.lookStyle==='classic'?CLASSIC_NAV:[...GLASS_NAV,...UTILITY_NAV];
+// Short captions are always visible. The full translated destination is also
+// the accessible name; no destination depends on a level, screen width or popover.
+const GLASS_NAV = [
+  ['home','home','Home','Главная'], ['bubbles','bubble','Bubbles','Пузыри'],
+  ['connections','globe','VPN','VPN'], ['check','check','Check','Тест'],
+  ['history','history','History','Журнал'], ['privacy','shield','Privacy','Данные'],
+  ['safety','lock','Safety','Защита'], ['settings','settings','Settings','Опции'],
+  ['help','help','Help','Помощь'], ['about','info','About','Инфо'],
+];
+const navOrder=()=>store.prefs.lookStyle==='classic'?CLASSIC_NAV:GLASS_NAV;
 const POLL_MS = 1000;
 const POLL_HIDDEN_MS = 5000;
 
@@ -185,6 +192,34 @@ function bindTitlebarDoubleClick() {
 function renderNav() {
   const nav = document.getElementById('nav');
   const focusedPage = nav.contains(document.activeElement) ? document.activeElement.dataset.page : null;
+  const glass = store.prefs.lookStyle !== 'classic';
+  nav.classList.toggle('glass-dock', glass);
+  nav.setAttribute('aria-label', store.prefs.lang === 'ru' ? 'Разделы' : 'Navigation');
+  if (glass) {
+    navSymbol?.destroy();
+    navSymbol = null;
+    const dock = el('<div class="glass-dock-items"></div>');
+    for (const [id, glyph, en, ru] of GLASS_NAV) {
+      const label = store.prefs.lang === 'ru' ? ru : en;
+      const name = t(`nav.${id}`);
+      const wide = store.prefs.lang === 'ru' ? ({settings:'Настройки', check:'Проверка', about:'О Nullora', privacy:'Приватность', connections:'Подключения'}[id] || label) : ({connections:'Connections'}[id] || label);
+      const button = el(`<button type="button" class="nav-item" data-page="${id}" title="${esc(name)}" aria-label="${esc(name)}">${icon(glyph)}<span class="glass-dock-label"><span class="glass-label-wide">${esc(wide)}</span><span class="glass-label-short">${esc(label)}</span></span></button>`);
+      if (id === current) button.setAttribute('aria-current', 'page');
+      button.addEventListener('click', () => go(id));
+      dock.append(button);
+    }
+    dock.addEventListener('keydown', event => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const buttons = [...dock.children], i = buttons.indexOf(document.activeElement);
+      if (i < 0) return;
+      const to = { ArrowRight:(i+1)%buttons.length, ArrowLeft:(i+buttons.length-1)%buttons.length, Home:0, End:buttons.length-1 };
+      if (Object.hasOwn(to,event.key)) { event.preventDefault(); buttons[to[event.key]].focus(); }
+    });
+    nav.replaceChildren(dock);
+    syncChrome(true);
+    if (focusedPage) dock.querySelector(`[data-page="${focusedPage}"]`)?.focus({preventScroll:true});
+    return;
+  }
   const previous = nav.querySelector('[aria-current="page"]');
   const previousCount=nav.querySelector('.nav-item[data-page=bubbles] .count')?.textContent ?? null;
   const previousNav=previous?.dataset.page;
@@ -195,10 +230,6 @@ function renderNav() {
   nav.innerHTML = `<span class="nav-pip" aria-hidden="true"></span><div class="nav-items"></div><div class="nav-spacer"></div>
     <div class="nav-status"><span class="who">Nullora</span><div class="what"></div></div>`;
   const list = nav.querySelector('.nav-items');
-  const glass=store.prefs.lookStyle!=='classic';
-  const secondary=glass?el('<div class="nav-secondary"></div>'):null;
-  if(secondary)list.after(secondary);
-  const primaryIds=new Set(GLASS_NAV.map(([id])=>id));
   for (const [id, ic] of items) {
     const b = el(`<button class="nav-item ${id === 'history' ? 'extra' : ''}" data-page="${id}" ${id === current ? 'aria-current="page"' : ''} title="${esc(t(`nav.${id}`))}">${icon(ic)}<span>${esc(t(`nav.${id}`))}</span></button>`);
     if (id === 'bubbles') {
@@ -206,13 +237,7 @@ function renderNav() {
       if (n) b.append(el(`<span class="count">${n}</span>`));
     }
     b.addEventListener('click', () => go(id));
-    (secondary&&!primaryIds.has(id)?secondary:list).append(b);
-  }
-  if(glass){
-    const more=el(`<button type="button" class="nav-item nav-more" data-nav-more aria-haspopup="menu" aria-expanded="false" title="${esc(t('nav.more'))}" aria-label="${esc(t('nav.more'))}">${icon('more')}<span>${esc(t('nav.more'))}</span></button>`);
-    if(UTILITY_NAV.some(([id])=>id===current))more.dataset.activeUtility='';
-    more.addEventListener('click',()=>menu(more,UTILITY_NAV.map(([id,ic])=>({label:t(`nav.${id}`),icon:ic,page:id,run:()=>go(id)}))));
-    list.append(more);
+    list.append(b);
   }
   const status = nav.querySelector('.nav-status');
   navSymbol.el.classList.add('nav-sym');

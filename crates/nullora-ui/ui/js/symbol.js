@@ -20,17 +20,18 @@ export const FACE_NAMES = [...Object.keys(FACES), 'off'];
 
 let uid = 0;
 
-export function createSymbol({ face = 'ok', tone = 'calm', idle = false, tier = () => fx.tier() } = {}) {
+export function createSymbol({ face = 'ok', tone = 'calm', idle = false, material = 'plain', tier = () => fx.tier() } = {}) {
   const id = `sy${++uid}`;
   const el = document.createElement('span');
-  el.className = 'symbol';
+  const pearl = material === 'pearl';
+  el.className = pearl ? 'symbol glass-pearl' : 'symbol';
   el.dataset.tone = tone;
   const faces = Object.entries(FACES)
     .map(([name, body]) => `<g class="f" data-face="${name}">${body}</g>`)
     .join('');
   el.innerHTML = `<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">
     <defs>
-      <linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="sym-top"/><stop offset="1" class="sym-bottom"/></linearGradient>
+      <linearGradient id="${id}g" x1="0" y1="0" x2="${pearl ? 0.86 : 0}" y2="1"><stop offset="0" class="sym-top"/>${pearl ? '<stop offset=".26" class="sym-pearl-a"/><stop offset=".43" class="sym-pearl-b"/><stop offset=".6" class="sym-pearl-c"/><stop offset=".81" class="sym-pearl-d"/>' : ''}<stop offset="1" class="sym-bottom"/></linearGradient>
       <linearGradient id="${id}s" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset=".5" class="sym-glint"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
       <clipPath id="${id}c"><path d="${SHIELD}"/></clipPath>
       <mask id="${id}m"><rect width="64" height="64" fill="#fff"/><g fill="#000" stroke="#000">${faces}</g></mask>

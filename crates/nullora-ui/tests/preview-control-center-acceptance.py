@@ -207,15 +207,14 @@ def tr(p,key):return p.evaluate("async k=>(await import('/js/i18n.js')).t(k)",ke
 
 def navigate(p,page):
     item=p.locator(f".nav-item[data-page={page}]")
-    if item.count() and item.is_visible():item.click()
+    if p.locator("html").get_attribute("data-look-style") == "glass":
+        expect(item).to_be_visible()
+        item.click()
+    elif item.count() and item.is_visible():
+        item.click()
     else:
-        more=p.locator("[data-nav-more],.nav-more").first
-        if more.count() and more.is_visible():
-            more.click()
-            p.locator(f"[data-page={page}]:visible").last.click()
-        else:
-            p.locator(".nav-item[data-page=settings]").click()
-            p.locator("[data-open-"+page+"]").click()
+        p.locator(".nav-item[data-page=settings]").click()
+        p.locator("[data-open-"+page+"]").click()
     expect(p.locator("#page")).to_have_attribute("data-page",page)
 def center(p):
     navigate(p,"connections")

@@ -30,7 +30,7 @@ LONG_NOTES = chr(10).join([
     "END_OF_SYNTHETIC_RELEASE_NOTES",
 ])
 def reply(status):
-    data={"status":status,"currentVersion":"2.0.0" if status=="current" else "2.0.0-beta.1","repository":REPO,"checkedAt":NOW}
+    data={"status":status,"currentVersion":"2.0.0" if status=="current" else "2.0.0-beta.2","repository":REPO,"checkedAt":NOW}
     if status in ("available","current","ahead"):
         version={"available":"1234567890.1234567890.1234567890","current":"2.0.0","ahead":"1.13.1"}[status]
         tag="v"+version

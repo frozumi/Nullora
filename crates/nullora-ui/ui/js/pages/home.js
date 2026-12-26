@@ -6,6 +6,7 @@ import { motion } from '../motion-lab.js';
 const labStateActive=()=>{try{return motion.isActive('state');}catch{return false;}};
 import { icon } from '../icons.js';
 import { feed } from '../scene.js';
+import { createSymbol } from '../symbol.js';
 import { Stage } from '../stage.js';
 import { command, loadPolicy, on, refresh, savePolicy, store } from '../store.js';
 import { isProtected, ruleEvidence, scopeUnconfirmed, verdict } from '../verdict.js';
@@ -350,18 +351,21 @@ async function showDetails() {
 }
 
 export function mount(root, params = {}) {
-  root.innerHTML = `<div class="home">
+  const glass = store.prefs.lookStyle !== 'classic';
+  const hero = glass ? `<div class="home glass-home"><div class="glass-hero">
+    <div class="glass-visual" aria-hidden="true"></div><section class="glass-verdict">` : `<div class="home">
     <div class="home-main">
       <div class="hero-visual"><div class="hero-stage"></div></div>
       <p class="hero-caption"><span></span></p>
-      <section class="story">
+      <section class="story">`;
+  root.innerHTML = `${hero}
         <h1 class="state-title" aria-live="polite"></h1>
         <p class="state-text"></p>
         <button type="button" class="btn quiet home-details" aria-haspopup="dialog">${icon('info')}<span class="home-details-default">${esc(t('home.details'))}</span><span class="home-details-coverage-label"></span></button>
         <p class="home-quick-result" role="status" aria-live="polite"></p>
       </section>
     </div>
-    <div class="home-dock">
+    <div class="${glass ? 'glass-controls' : 'home-dock'}">
       <div class="home-actions">
         <button type="button" class="btn solid home-check" data-phase="idle">
           <span class="home-check-icon" aria-hidden="true">
@@ -383,6 +387,14 @@ export function mount(root, params = {}) {
       </div>
     </div>
   </div>`;
+  // The real Check command is the primary Home action, not a second mock
+  // button. Move the existing element before binding so Classic stays intact.
+  if (glass) {
+    const row = el('<div class="glass-verdict-actions"></div>');
+    const details = root.querySelector('.home-details');
+    details.before(row);
+    row.append(root.querySelector('.home-check'), details);
+  }
   const bubblesButton = root.querySelector('[data-go]');
   const bubbleCount = bubblesButton.querySelector('.home-bubble-count');
   const countValue = bubbleCount.firstElementChild;
@@ -400,10 +412,11 @@ export function mount(root, params = {}) {
   if (params.recovery) queueMicrotask(() => { if (recovery.isConnected) recovery.click(); });
   if (params.outage) refresh().then(() => { if (recovery.isConnected) showClosedPrograms(); });
   if (params.wholePc) queueMicrotask(() => { if (whole.isConnected) whole.click(); });
-  const stageHost = root.querySelector('.hero-stage');
-  stageHost.addEventListener('stage:icon', () => go('bubbles'));
-  const stage = new Stage(stageHost, { variant: 'hero', intro: !store.introPlayed });
-  store.introPlayed = true;
+  const stageHost = root.querySelector(glass ? '.glass-visual' : '.hero-stage');
+  const stage = glass ? null : new Stage(stageHost, { variant: 'hero', intro: !store.introPlayed });
+  const shield = glass ? createSymbol({ face:'off', idle:false, material:'pearl' }) : null;
+  if (shield) stageHost.append(shield.el);
+  if (stage) { stageHost.addEventListener('stage:icon', () => go('bubbles')); store.introPlayed = true; }
   const title = root.querySelector('.state-title');
   const text = root.querySelector('.state-text');
   const caption = root.querySelector('.hero-caption span');
@@ -460,7 +473,7 @@ export function mount(root, params = {}) {
       quick.dataset.phase = quickResult.dataset.tone;
       setText(quickResult, t(`home.quick.${note}`));
       quickResult.title = tunnels?.join(', ') || '';
-      stage.pulse(note === 'found');
+      stage?.pulse(note === 'found');
       try{motion.cancelScope('home-quick');motion.play(quickResult,note==='found'?'notice-change':note==='unavailable'?'loading-failure':'notice-change',{scope:'home-quick'});}catch{}
     } finally {
       quick.disabled = false;
@@ -475,10 +488,11 @@ export function mount(root, params = {}) {
     const left = s?.pauseLeftS ?? s?.portalLeftS ?? null;
     pauseTotal = left == null ? 0 : Math.max(pauseTotal, left);
     const enabled = list.filter((bubble) => bubble.enabled);
-    feed(stage, enabled);
-    stage.set({ id: v.id, progress: left != null && pauseTotal ? left / pauseTotal : null });
+    if (shield) { shield.setTone(v.tone); shield.setFace(v.face); }
+    if (stage) feed(stage, enabled);
+    stage?.set({ id: v.id, progress: left != null && pauseTotal ? left / pauseTotal : null });
     const ago0 = s?.lastCheck?.agoS;
-    if (ago0 != null && ago0 < prevAgo && prevAgo !== Infinity) stage.pulse(!!s.lastCheck.ok);
+    if (ago0 != null && ago0 < prevAgo && prevAgo !== Infinity) stage?.pulse(!!s.lastCheck.ok);
     prevAgo = ago0 ?? Infinity;
 
     const oldVerdict=lastId;
@@ -498,18 +512,18 @@ export function mount(root, params = {}) {
         : v.id === 'partial' && v.waitingServers ? 'waitingServers' : v.id;
     shownCoverage = v.coverageTarget && resolveCoverageTarget(store,v.coverageTarget);
     const detailParams = shownCoverage && coverageParams(shownCoverage);
-    const briefText = shownCoverage ? t(`coverage.home.${shownCoverage.reason}`, detailParams) : t(`home.brief.${brief}`);
+    const briefText = glass && shownCoverage ? '' : shownCoverage ? t(`coverage.home.${shownCoverage.reason}`, detailParams) : t(`home.brief.${brief}`);
     setText(text,briefText);
     text.classList.toggle('coverage-home-text',Boolean(shownCoverage));
-    text.title = shownCoverage ? t(`coverage.reason.${shownCoverage.reason}`,detailParams) : '';
+    text.title = !glass && shownCoverage ? t(`coverage.reason.${shownCoverage.reason}`,detailParams) : '';
     detailsButton.toggleAttribute('data-coverage-target',Boolean(shownCoverage));
-    setText(compactDetail, shownCoverage ? t('coverage.detailsCompact',{name:shownCoverage.kind==='app'?detailParams.app:detailParams.bubble}) : '');
-    if (shownCoverage) detailsButton.setAttribute('aria-label',`${t('home.details')}: ${text.title}`);
+    setText(compactDetail, !glass && shownCoverage ? t('coverage.detailsCompact',{name:shownCoverage.kind==='app'?detailParams.app:detailParams.bubble}) : '');
+    if (!glass && shownCoverage) detailsButton.setAttribute('aria-label',`${t('home.details')}: ${text.title}`);
     else detailsButton.removeAttribute('aria-label');
     bubblesButton.toggleAttribute('data-coverage-target', Boolean(shownCoverage));
     setText(bubblesLabel, t(shownCoverage ? 'coverage.openCompact' : 'home.bubbles'));
     const seal = t(`cap.${v.id}`);
-    setText(caption, seal.charAt(0).toUpperCase() + seal.slice(1));
+    if (caption) setText(caption, seal.charAt(0).toUpperCase() + seal.slice(1));
     const wholeStatus = wholePcStatus(s);
     whole.classList.toggle('is-on', wholeStatus === 'home.whole.on');
     whole.setAttribute('aria-busy', String(store.policyPending));
@@ -551,6 +565,7 @@ export function mount(root, params = {}) {
     off();
     clearTimeout(rollTimer);
     try{motion.cancelScope('home');motion.cancelScope('home-quick');}catch{}
-    stage.destroy();
+    stage?.destroy();
+    shield?.destroy();
   };
 }

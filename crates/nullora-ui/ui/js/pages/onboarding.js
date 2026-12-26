@@ -326,7 +326,7 @@ export function startOnboarding({ rerun = false } = {}) {
 
   const STEPS = {
     welcome(body) {
-      body.innerHTML = `<div class="welcome"><div class="slogan" aria-label="Nothing leaves.">${[...'Nothing leaves.'].map((c, i) => `<span style="--i:${i}">${c === ' ' ? '&nbsp;' : c}</span>`).join('')}</div>
+      body.innerHTML = `<div class="welcome">
         <p class="lead">${esc(t('ob.w.lead'))}</p>
         <ul class="points"><li>${icon('shield')}${esc(t('ob.w.p1'))}</li><li>${icon('lock')}${esc(t('ob.w.p2'))}</li><li>${icon('info')}${esc(t('ob.w.p3'))}</li></ul></div>`;
       const row = root.querySelector('.ob-nav');
