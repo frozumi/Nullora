@@ -5,7 +5,7 @@ import { allowsMotion } from '../fx.js';
 import { motion } from '../motion-lab.js';
 const labStateActive=()=>{try{return motion.isActive('state');}catch{return false;}};
 import { icon } from '../icons.js';
-import { unconfirmedBlockKey } from '../home-feedback.js';
+import { alarmRuleNote } from '../home-feedback.js';
 import { feed } from '../scene.js';
 import { createSymbol } from '../symbol.js';
 import { Stage } from '../stage.js';
@@ -147,7 +147,7 @@ function titleOf(v) {
 }
 
 function textOf(v, s) {
-  const blockNote = unconfirmedBlockKey(v.id, s);
+  const blockNote = alarmRuleNote(v.id, s, v.scopePending);
   if (blockNote) return t(blockNote);
   const params = {
     tunnel: s?.tunnel?.alias || 'VPN',
@@ -515,7 +515,7 @@ export function mount(root, params = {}) {
         : v.id === 'partial' && v.waitingServers ? 'waitingServers' : v.id;
     shownCoverage = v.coverageTarget && resolveCoverageTarget(store,v.coverageTarget);
     const detailParams = shownCoverage && coverageParams(shownCoverage);
-    const blockNote = unconfirmedBlockKey(v.id, s);
+    const blockNote = alarmRuleNote(v.id, s, v.scopePending);
     const redundant = glass && (shownCoverage || ['partial', 'checking', 'recovering', 'diagnosing', 'unknown', 'error'].includes(brief));
     const briefText = blockNote ? t(blockNote) : redundant ? '' : shownCoverage
       ? t(`coverage.home.${shownCoverage.reason}`, detailParams) : t(`home.brief.${brief}`);
