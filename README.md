@@ -17,6 +17,7 @@
   <a href="https://github.com/frozumi/Nullora/releases/latest"><img src="https://img.shields.io/badge/Get%20Nullora-Windows%20x64-292929?style=for-the-badge&amp;labelColor=111111&amp;logo=github&amp;logoColor=white" alt="Get Nullora for Windows x64 on the official latest release page"></a>
   <a href="https://github.com/frozumi/Nullora/releases/latest"><img src="https://img.shields.io/github/v/release/frozumi/Nullora?style=for-the-badge&amp;label=Stable&amp;labelColor=3b3b3b&amp;color=111111" alt="Latest published stable release"></a>
   <a href="https://github.com/frozumi/Nullora/releases/tag/v1.13.2-rc.1"><img src="https://img.shields.io/badge/Preview-v1.13.2%20RC-535353?style=for-the-badge&amp;labelColor=111111" alt="Download the 1.13.2 release candidate with recovery and status fixes"></a>
+  <a href="https://github.com/frozumi/Nullora/releases/tag/v2.0.0-beta.1"><img src="https://img.shields.io/badge/Experimental-2.0%20Beta%201-535353?style=for-the-badge&amp;labelColor=111111" alt="Nullora 2.0 Beta 1 experimental download"></a>
 </p>
 
 <p align="center"><sub><strong>Source: 1.13.2</strong> · <a href="https://github.com/frozumi/Nullora/releases/tag/v1.13.2-rc.1">1.13.2 preview · status and recovery fixes</a> · stable releases are a separate channel.</sub></p>
@@ -99,7 +100,15 @@ Move or copy selected apps between bubbles in one reviewed change. The preview s
 
 ## Published releases
 
-Use the [latest stable release page](https://github.com/frozumi/Nullora/releases/latest) and select the Windows x64 setup from its assets. The release page contains the release notes and the downloadable files for that version. If the old setup window shows only a logo and a language menu, close it and use [the 1.13.2 installer](https://github.com/frozumi/Nullora/releases/tag/v1.13.2-rc.1). Its welcome and license screens were [checked on Windows](https://github.com/frozumi/Nullora/actions/runs/51815305910/job/160189571057). The stable channel may be older.
+| Channel | Windows x64 | What you get |
+| :--- | :--- | :--- |
+| Stable | [v1.3.1](https://github.com/frozumi/Nullora/releases/tag/v1.3.1) | GitHub’s stable channel. Read the note on protection status in its release notes. |
+| Maintenance preview | [v1.13.2-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.13.2-rc.1) | The newest 1.x candidate. Protection status uses fresh evidence; recovery checks each selected app before opening it. |
+| Experimental beta | [v2.0.0-beta.1](https://github.com/frozumi/Nullora/releases/tag/v2.0.0-beta.1) | Try Glass or Classic, the local profile catalog and the offline Privacy Adviser. Managed VPN connections and per-bubble VPN routing are not available. |
+
+[Browse every version, sorted by number](https://github.com/frozumi/Nullora/blob/main/docs/RELEASE_INDEX.md).
+
+If an older installer opens with only the logo and the language menu, close it. The [1.13.2 installer](https://github.com/frozumi/Nullora/releases/tag/v1.13.2-rc.1) includes the missing setup files; [independent Windows lifecycle tests](https://github.com/frozumi/Nullora/actions/runs/51954105880) passed both scenarios: clean installation, launch and removal, and upgrade from 1.13.1 with settings preserved followed by removal. VPN routing and IP/DNS leak protection were not tested in those scenarios.
 
 Before running setup, obtain its `SHA256SUMS.txt` from the same official release, compare the SHA-256 and read `BUILD-INFO.json` for the file's signature status. Published builds are unsigned on Windows; SmartScreen may show a warning or block execution. A matching checksum does not establish safety. Do not bypass Windows security protections or organizational policies. [Detailed verification guide](docs/RELEASE.md).
 
@@ -191,13 +200,23 @@ Nullora code is available under `GPL-3.0-or-later`, GNU GPL version 3 or later. 
 
 ## Nullora на русском
 
-**Исходный код main: 1.13.2.** [Скачать 1.13.2 RC с исправленным установщиком](https://github.com/frozumi/Nullora/releases/tag/v1.13.2-rc.1). Если в старом окне виден только логотип и переключатель языка, закройте его и запустите установщик 1.13.2. Стабильный канал указан отдельно.
+**Какую версию скачать:**
+
+| Канал | Windows x64 | Отличие |
+| :--- | :--- | :--- |
+| Стабильный | [v1.3.1](https://github.com/frozumi/Nullora/releases/tag/v1.3.1) | Стабильный выпуск на GitHub. В описании есть примечание об индикаторе защиты. |
+| Кандидат 1.x | [v1.13.2-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.13.2-rc.1) | Текущая версия исходного кода в `main`. Исправлены установщик, индикация защиты и восстановление выбранных приложений. |
+| Экспериментальная бета | [v2.0.0-beta.1](https://github.com/frozumi/Nullora/releases/tag/v2.0.0-beta.1) | Glass и Classic, локальный каталог профилей и офлайн-советник. Встроенного подключения к VPN и отдельной маршрутизации для пузырей в этой бете нет. |
+
+[Все выпуски по номеру версии](https://github.com/frozumi/Nullora/blob/main/docs/RELEASE_INDEX.md). Если в старом установщике видны только логотип и меню языка, закройте его: в 1.13.2 это исправлено.
+
+[Две независимые проверки установки на Windows](https://github.com/frozumi/Nullora/actions/runs/51954105880) для 1.13.2 прошли: чистая установка, запуск и удаление, а также обновление с 1.13.1 с сохранением настроек и последующее удаление. Проверки маршрутизации VPN и утечек IP/DNS не проводились.
 
 **Новое в 1.13: Инспектор процессов.** Откройте «Пузыри → Посмотреть процессы», чтобы сравнить настройки с наблюдениями службы. Можно отдельно посмотреть дочерние и общие процессы, сравнить два снимка или скопировать сводку без имён, путей и PID. [Руководство](docs/PROCESS_INSPECTOR.md).
 
 <!-- nullora:web-gallery:ru -->
 <details>
-  <summary><strong>Скриншоты интерфейса 1.13 на русском</strong></summary>
+  <summary><strong>Скриншоты интерфейса 1.13.0 на русском · демонстрационные данные</strong></summary>
   <p align="center">
     <a href="assets/brand/screenshot-home-ru.png"><img src="assets/brand/screenshot-home-ru.png" width="880" alt="Главная Nullora 1.13 с аватарками приложений, быстрой проверкой и аварийным отключением"></a>
     <br><sub>Главная · пример состояния интерфейса.</sub>
