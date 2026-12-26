@@ -4,6 +4,7 @@ import { EVIDENCE_EN, EVIDENCE_RU } from './process-evidence-strings.js';
 export const RU2 = {
   ...EVIDENCE_RU,
   ...BETA_RU,
+  'home.brief.rulesUnknown': 'Windows не подтвердила блокировку трафика.',
   "binding.reservedWarning": "Некоторые записи программ ({n}) зарезервированы для системного или VPN-транспорта. Их защита не подтверждена.",
   "binding.size": "Настройки превышают допустимый размер.",
   "org.reservedPossible": "Возможные пересечения с зарезервированными записями: {count}. Маршрут не подтверждён.",
@@ -1700,6 +1701,7 @@ export const RU2 = {
 export const EN2 = {
   ...EVIDENCE_EN,
   ...BETA_EN,
+  'home.brief.rulesUnknown': 'Windows has not confirmed that traffic is blocked.',
   "binding.reservedWarning": "Some configured app selectors ({n}) are reserved for system or VPN transport. Their protection is not confirmed.",
   "binding.size": "The resulting configuration is too large.",
   "org.reservedPossible": "Possible overlaps with reserved selectors: {count}. The route is not verified.",
