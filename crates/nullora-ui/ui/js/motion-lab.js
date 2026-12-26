@@ -1,11 +1,17 @@
 import { fx } from './fx.js';
 import { effectiveMotionLab, isMotionLabConfig, normalizeMotionLab } from './motion-policy.js';
-import { MOTION_RECIPES, recipeFor } from './motion-recipes.js';
+import { MOTION_RECIPES, GLASS_SCENES, recipeFor } from './motion-recipes.js';
 
 const HARD_LIMIT = 6;
 const PREVIEW_SCOPE = Symbol('motion-lab-preview');
 const byId = new Map(MOTION_RECIPES.map((recipe) => [recipe.id, recipe]));
 const CRITICAL = '.hold-confirm,.emergency-hold,[data-motion-critical],.toast.alarm,[data-tone="alarm"]';
+const SIGNATURE = Object.freeze({'shell-reveal':'glass-awaken','route-enter':'glass-glide','inspector-reveal':'glass-focus','catalog-save':'glass-seal','exit-cue':'glass-release'});
+const FAMILY_OPTICS=Object.freeze({
+  navigation:['flow','droplet'],surfaces:['swell','rim'],controls:['snap','caustic'],
+  state:['ease','lens'],loading:['spring','meniscus'],feedbackLifecycle:['settling','tide']
+});
+const isGlass=id=>Object.hasOwn(GLASS_SCENES,id);
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 
 function intersect(a, b) {
@@ -92,7 +98,8 @@ export function createMotionEngine({ doc, win, environment, observeEnvironment =
     const normalized = normalizeMotionLab(override);
     return { ...gate(override, { preview }), config: normalized,
       activeCount: records.size,
-      activeRecipes: [...records].map(({ id, family, style, intensity, preview }) => ({ id, family, style, intensity, preview })),
+      cinematicActive: [...records].some(record=>record.long),
+      activeRecipes: [...records].map(({ id, family, style, intensity, preview, long }) => ({ id, family, style, intensity, preview, long })),
     };
   }
 
@@ -108,6 +115,7 @@ export function createMotionEngine({ doc, win, environment, observeEnvironment =
   function cleanup(record, status) {
     if (!records.delete(record)) return;
     win.clearTimeout(record.timer);
+    for(const other of record.secondary)try{other.cancel();}catch{/* release both ornaments */}
     record.clip.remove();
     if (!records.size) { overlay?.remove(); overlay = null; removalObserver?.disconnect(); removalObserver = null; }
     emit({ type: status, recipeId: record.id, family: record.family, style: record.style, intensity: record.intensity, preview: record.preview });
@@ -120,7 +128,7 @@ export function createMotionEngine({ doc, win, environment, observeEnvironment =
     cleanup(record, 'cancelled');
   }
 
-  const isDeparture = (record) => ['dialog-exit', 'toast-exit', 'exit-cue'].includes(record.id);
+  const isDeparture = (record) => ['dialog-exit', 'toast-exit', 'exit-cue','glass-release'].includes(record.id);
   function watchRemoval() {
     if (removalObserver || typeof win.MutationObserver !== 'function') return;
     // Observe only while finite cues exist. This is cancellation-only, never an
@@ -143,14 +151,46 @@ export function createMotionEngine({ doc, win, environment, observeEnvironment =
     finally { cancelling = false; }
   }
 
+  const newLook=()=>doc.documentElement?.dataset?.lookStyle==='glass';
+  function cancelCinematic(event){
+    // The gallery Stop command must stay enabled through its real click/key
+    // activation. That command cancels via its own handler; every other input
+    // interrupts the scenery before normal app handling.
+    const stop=event?.target?.closest?.('[data-motion-preview-stop]');
+    if(stop&&(event.type==='pointerdown'||(event.type==='keydown'&&['Enter',' '].includes(event.key))))return;
+    for(const record of [...records])if(record.long)cancel(record);
+  }
   function play(target, id, options = {}) {
-    const { direction = 1, finish = 'edge', scope = target, preview = false, config: override, onFinish } = options;
+    const { direction = 1, finish = 'edge', scope = target, preview = false, config: override, onFinish, immersive=false } = options;
+    let {pace=null,mark=null}=options;
+    const selected = preview ? override ?? config : config;
+    if(destroyed||cancelling||!target?.isConnected||target.closest?.(CRITICAL)||!isMotionLabConfig(selected))return null;
+    const before=gate(selected,{preview});
+    const capable=before.active&&before.tier===3;
+    // On the new look only, explicit Apply enables long signatures. A gallery
+    // Play action may preview a selected scene without saving a preference.
+    const signature=!preview&&newLook()&&selected.enabled&&selected.cinematic===true&&capable&&Object.hasOwn(SIGNATURE,id)?SIGNATURE[id]:null;
+    if(signature){
+      id=signature;
+      if(id==='glass-awaken')target=doc.querySelector?.('.glass-visual')||doc.querySelector?.('#nav')||target;
+      if(id==='glass-glide')target=doc.querySelector?.('#nav [aria-current="page"]')||doc.querySelector?.('#nav')||target;
+    }
+    const long=isGlass(id)&&capable&&(preview?immersive===true:(newLook()&&selected.enabled&&selected.cinematic===true));
+    if(!preview&&isGlass(id)&&!long)return null;
     const recipe = byId.get(id);
     if (destroyed || cancelling || !recipe || !target?.isConnected || !doc.body || target.closest?.('[hidden],[inert]') || target.closest?.(CRITICAL)) return null;
     if (target.closest?.('.dialog')?.querySelector?.('.hold-confirm,.emergency-hold,[data-motion-critical]')) return null;
     if (recipe.family === 'controls' && target.closest?.(':disabled,[aria-disabled="true"]')) return null;
-    const selected = preview ? override ?? config : config;
-    if (!isMotionLabConfig(selected)) return null;
+    // The long sequence is a single composition, never queued behind other
+    // ornaments; keep at most three decorative layers during it.
+    if(long)cancelAll();
+    else if([...records].some(v=>v.long))return null;
+    if(!preview&&capable&&newLook()&&selected.cinematic===true&&!isGlass(id)){
+      [pace,mark]=FAMILY_OPTICS[recipe.family];
+    }
+    // A constrained device gets the original short one-node fallback, even
+    // if a richer gallery selection was requested.
+    if(!capable){pace=null;mark=null;}
     // At most one occurrence of the same family+target/scope; another action may
     // replace it, but a full unrelated budget simply drops an optional effect.
     const prior = [...records].find((record) => record.scope === scope && record.id === id);
@@ -158,7 +198,7 @@ export function createMotionEngine({ doc, win, environment, observeEnvironment =
     const effective = gate(selected, { preview, budget: true });
     const family = effective.families?.[recipe.family];
     if (!effective.active || !family?.active || records.size >= Math.min(HARD_LIMIT, effective.maxConcurrent)) return null;
-    const planned = recipeFor(id, family, { direction, finish });
+    const planned = recipeFor(id, family, { direction, finish, pace, mark, cinematic:long });
     if (!planned) return null;
     const box = visibleRect(target, win);
     if (!box) return null;
@@ -189,14 +229,38 @@ export function createMotionEngine({ doc, win, environment, observeEnvironment =
       return null;
     }
     let animation;
-    const duration = Math.min(effective.maxDurationMs, family.maxDurationMs ?? effective.maxDurationMs, planned.options.duration);
-    try { animation = art.animate(planned.frames, { ...planned.options, duration }); }
+    const duration = long ? Math.min(3600,planned.options.duration) : Math.min(effective.maxDurationMs, family.maxDurationMs ?? effective.maxDurationMs, planned.options.duration);
+    const secondary=[];
+    try {
+      animation = art.animate(planned.frames, { ...planned.options, duration });
+      // Reflections remain in a very narrow perimeter band, away from the
+      // semantic contents. Only complete, distinct layers are painted.
+      if(capable&&planned.ornament){
+        for(const [index,etch] of [planned.ornament.primary,planned.ornament.counter].entries()){
+          if(!etch)continue;
+          const plate=doc.createElement('div');
+          plate.className='motion-glass-mark';
+          plate.dataset.mark=etch.mark;
+          plate.dataset.pace=planned.ornament.pace;
+          plate.dataset.axis=index===0?planned.axis:(planned.axis==='x'?'y':'x');
+          plate.dataset.edge=index===0?'first':'counter';
+          plate.dataset.scene=id;
+          plate.setAttribute('aria-hidden','true');
+          clip.append(plate);
+          const track=plate.animate(etch.frames,{duration,iterations:1,fill:'none',easing:'linear'});
+          track.finished.catch(()=>{});
+          secondary.push(track);
+        }
+      }
+    }
     catch {
+      if(animation){animation.finished.catch(()=>{});animation.cancel();}
+      for(const v of secondary)try{v.cancel();}catch{/* cleanup */}
       clip.remove(); if (!records.size) { overlay?.remove(); overlay = null; }
       return null;
     }
     const record = { id, family: recipe.family, style: planned.style, intensity: planned.intensity,
-      preview, previewConfig: preview ? selected : undefined, scope, target, clip, animation, duration, onFinish, timer: 0 };
+      preview, previewConfig: preview ? selected : undefined, scope, target, clip, animation, secondary, long, enriched:secondary.length>0, duration, onFinish, timer: 0 };
     records.add(record);
     watchRemoval();
     // Finished rejects on cancel; cleanup is idempotent and there is a bounded
@@ -210,15 +274,17 @@ export function createMotionEngine({ doc, win, environment, observeEnvironment =
   let lastGate = '';
   function syncGate() {
     const live = snapshot();
-    const fingerprint = JSON.stringify([live.active, live.tier, live.reason, live.families]);
+    const fingerprint = JSON.stringify([live.active, live.tier, live.reason, live.families,newLook()]);
     // Check previews separately because intentionally disabled Lab can preview.
     let remainingLimit = HARD_LIMIT;
     for (const record of [...records]) {
       const current = gate(record.preview ? record.previewConfig ?? config : config, { preview: record.preview });
       const family = current.families?.[record.family];
       const departing = isDeparture(record);
-      if (!current.active || !family?.active || family.intensity !== record.intensity || family.style !== record.style ||
-          record.duration > Math.min(current.maxDurationMs, family.maxDurationMs ?? current.maxDurationMs) || (!departing && !record.target.isConnected)) cancel(record);
+      const cinemaInvalid=record.long&&(current.tier!==3||(!record.preview&&(!newLook()||config.cinematic!==true)));
+      const cap=record.long?3600:Math.min(current.maxDurationMs,family?.maxDurationMs??current.maxDurationMs);
+      if (cinemaInvalid||(record.enriched&&(current.tier!==3||!record.preview&&!newLook()))||!current.active || !family?.active || family.intensity !== record.intensity || family.style !== record.style ||
+          record.duration > cap || (!departing && !record.target.isConnected)) cancel(record);
       else remainingLimit = Math.min(remainingLimit, current.maxConcurrent);
     }
     // On a budget reduction, retain the newest still-valid cue(s) only.
@@ -233,10 +299,10 @@ export function createMotionEngine({ doc, win, environment, observeEnvironment =
     syncGate();
   }
 
-  function preview(target, id, override, { onFinish, direction = 1, finish = 'edge' } = {}) {
+  function preview(target, id, override, { onFinish, direction = 1, finish = 'edge', pace = null, mark = null, immersive = false } = {}) {
     cancelScope(PREVIEW_SCOPE);
     const selected = override ?? config;
-    const animation = play(target, id, { direction, finish, scope: PREVIEW_SCOPE, preview: true, config: selected, onFinish });
+    const animation = play(target, id, { direction, finish, pace, mark, immersive, scope: PREVIEW_SCOPE, preview: true, config: selected, onFinish });
     let stopped = false;
     if (!animation) queueMicrotask(() => { if (!stopped) try { onFinish?.({ status: 'unavailable' }); } catch { /* decorative only */ } });
     return () => { stopped = true; const record = [...records].find((item) => item.animation === animation); if (record) cancel(record); };
@@ -248,6 +314,10 @@ export function createMotionEngine({ doc, win, environment, observeEnvironment =
   win.addEventListener?.('scroll', cancelAll, { capture: true, passive: true });
   win.addEventListener?.('resize', cancelAll, { passive: true });
   win.addEventListener?.('pagehide', cancelAll);
+  // Input always interrupts long scenery before the ordinary app listener.
+  // These passive/capture listeners cannot consume a click or key.
+  win.addEventListener?.('pointerdown',cancelCinematic,{capture:true,passive:true});
+  win.addEventListener?.('keydown',cancelCinematic,{capture:true,passive:true});
   doc.addEventListener?.('visibilitychange', syncGate);
   syncGate();
 
@@ -261,6 +331,8 @@ export function createMotionEngine({ doc, win, environment, observeEnvironment =
       win.removeEventListener?.('scroll', cancelAll, true);
       win.removeEventListener?.('resize', cancelAll);
       win.removeEventListener?.('pagehide', cancelAll);
+      win.removeEventListener?.('pointerdown',cancelCinematic,true);
+      win.removeEventListener?.('keydown',cancelCinematic,true);
       doc.removeEventListener?.('visibilitychange', syncGate);
     },
   };
@@ -268,10 +340,13 @@ export function createMotionEngine({ doc, win, environment, observeEnvironment =
 
 function browserEngine() {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const contrast = matchMedia('(forced-colors: active)');
+  const transparency = matchMedia('(prefers-reduced-transparency: reduce)');
+  const monitors = [reduced, contrast, transparency];
   const environment = () => {
     const status = fx.snapshot();
     return { tier: status.tier, ceiling: status.ceiling, reason: status.reason,
-      visible: status.visible && !document.hidden, reducedMotion: reduced.matches,
+      visible: status.visible && !document.hidden, reducedMotion: monitors.some(query => query.matches),
       minimized: status.minimized, batteryLevel: status.batteryLevel, charging: status.charging,
       onBattery: status.onBattery, batteryLow: status.batteryLow,
       ...(Number.isSafeInteger(status.performanceTier) ? { performanceTier: status.performanceTier } : {}),
@@ -281,16 +356,20 @@ function browserEngine() {
   };
   const observeEnvironment = (listener) => {
     const off = fx.on(listener);
-    if (reduced.addEventListener) reduced.addEventListener('change', listener);
-    else reduced.addListener?.(listener);
+    for (const query of monitors) {
+      if (query.addEventListener) query.addEventListener('change', listener);
+      else query.addListener?.(listener);
+    }
     // The existing status chrome sets this attribute on true alarm. Cancel
     // optional effects immediately even if there is no fx tier change.
     const observer = typeof MutationObserver === 'function' && document.documentElement ? new MutationObserver(listener) : null;
-    observer?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-state-tone'] });
+    observer?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-state-tone','data-look-style'] });
     return () => {
       off();
-      if (reduced.removeEventListener) reduced.removeEventListener('change', listener);
-      else reduced.removeListener?.(listener);
+      for (const query of monitors) {
+        if (query.removeEventListener) query.removeEventListener('change', listener);
+        else query.removeListener?.(listener);
+      }
       observer?.disconnect();
     };
   };

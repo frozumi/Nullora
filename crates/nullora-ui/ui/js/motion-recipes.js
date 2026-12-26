@@ -1,3 +1,5 @@
+import { MOTION_PACES, MOTION_MARKS, GLASS_SCENES, paceFrames, accentPlan } from './motion-glass.js';
+export { MOTION_PACES, MOTION_MARKS, GLASS_SCENES };
 // Nullora Motion Lab: original, finite decorative recipes. A style changes
 // shape, trajectory and timing; intensity changes travel/duration/visibility.
 // Every recipe describes an existing UI event, never a service operation.
@@ -60,6 +62,13 @@ export const MOTION_RECIPES = Object.freeze([
   define('scope-filter','controls','bottom','rail','x','settle',172,.58,.81),
   define('history-detail','surfaces','start','rail','y','reveal',258,.76,.62),
   define('more-open','navigation','end','marker','y','reveal',203,.62,.7),
+  // Five long-form signatures. Normal and Classic mode do not automatically
+  // substitute them; the explicit gallery can always sample a short version.
+  define('glass-awaken','feedbackLifecycle','frame','frame','x','reveal',318,1.23,.96),
+  define('glass-glide','navigation','top','rail','x','sweep',299,1.22,.79),
+  define('glass-focus','surfaces','end','rail','y','tick',293,.82,.84),
+  define('glass-seal','feedbackLifecycle','frame','frame','y','settle',282,.59,.74),
+  define('glass-release','feedbackLifecycle','bottom','rail','x','depart',254,1.04,.81),
 ]);
 
 export const MOTION_DIRECTIONS = Object.freeze(['forward','reverse','across']);
@@ -67,7 +76,7 @@ export const MOTION_FINISHES = Object.freeze(['edge','prism']);
 // These counts are combinations of finite, manually previewable controls.
 // Never call the number of combinations a count of individually drawn cues.
 export function motionCatalogSize() {
-  const motions=MOTION_RECIPES.length*Object.keys(STYLE).length*Object.keys(INTENSITY).length*MOTION_DIRECTIONS.length;
+  const motions=MOTION_RECIPES.length*Object.keys(STYLE).length*Object.keys(INTENSITY).length*MOTION_DIRECTIONS.length*MOTION_PACES.length*MOTION_MARKS.length;
   return {recipes:MOTION_RECIPES.length,motions,effects:motions*MOTION_FINISHES.length};
 }
 const byId = new Map(MOTION_RECIPES.map((recipe) => [recipe.id, recipe]));
@@ -107,7 +116,7 @@ const transform = (x, y, sx, sy, rotate = 0, skew = 0) =>
 // One animated decorative node, no text blur/filter, no layout properties.
 // Relative directions alter only visual travel; the real destination has already
 // been committed by the caller. All effects return to invisible and are removed.
-export function recipeFor(id, { style, intensity } = {}, { direction = 1, finish = 'edge' } = {}) {
+export function recipeFor(id, { style, intensity } = {}, { direction = 1, finish = 'edge', pace = null, mark = null, cinematic = false } = {}) {
   const recipe = byId.get(id);
   if (!Object.hasOwn(STYLE, style) || !Object.hasOwn(INTENSITY, intensity)) return null;
   const profile = STYLE[style];
@@ -116,7 +125,8 @@ export function recipeFor(id, { style, intensity } = {}, { direction = 1, finish
   const g = GESTURE[recipe.gesture];
   const sign = direction === -1 || direction==='reverse' ? -1 : 1;
   const axis = direction==='across' ? (recipe.axis==='x'?'y':'x') : recipe.axis;
-  if (!MOTION_FINISHES.includes(finish)) return null;
+  if (!MOTION_FINISHES.includes(finish)||![1,-1,...MOTION_DIRECTIONS].includes(direction)
+      || (pace!==null&&!MOTION_PACES.includes(pace)) || (mark!==null&&!MOTION_MARKS.includes(mark))) return null;
   const amount = Math.min(20, level.amplitude * recipe.travel) * g.drift;
   const growth = g.grow * (level.amplitude / 16);
   const x = axis === 'x' ? amount * sign : 0;
@@ -175,9 +185,11 @@ export function recipeFor(id, { style, intensity } = {}, { direction = 1, finish
       k(.68, o, x * .25, y * .25, 1 + growth * .18, 1 + growth * .18),
       k(1, 0, pulse ? 0 : x * .85, pulse ? 0 : y * .85, depart ? .87 : 1.05, depart ? .87 : 1.05, 0, recipe.kind === 'rail' ? 7 * sign : 0)];
   }
-  const duration = Math.min(level.cap, Math.max(75, Math.round(recipe.ms * level.duration * profile.speed)));
+  const ornament=accentPlan(id,{pace,mark,axis,sign,level,intensity,cinematic:cinematic===true});
+  const duration = ornament?.duration || Math.min(level.cap, Math.max(75, Math.round(recipe.ms * level.duration * profile.speed)));
+  const timedFrames=paceFrames(frames,ornament?.pace);
   return {
     ...recipe, axis, style, intensity, finish, shape: profile.shape, thickness: level.thickness,
-    frames, options: { duration, easing: profile.easing, iterations: 1, fill: 'none' },
+    frames: timedFrames, ornament, options: { duration, easing: profile.easing, iterations: 1, fill: 'none' },
   };
 }

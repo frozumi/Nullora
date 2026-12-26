@@ -140,3 +140,23 @@
   background:linear-gradient(100deg,transparent 17%,currentColor 36%,transparent 50%) top / 100% 1px no-repeat,
              linear-gradient(265deg,transparent 2%,currentColor 28%,transparent 62%) bottom / 100% 1px no-repeat;
 }
+
+/* Curved, stationary edge optics. All light lives in a narrow, clipped strip;
+   neither the foreground nor any interactive hit target is filtered or moved. */
+.motion-glass-mark { position:absolute;pointer-events:none;z-index:0;opacity:0;border-radius:50%;--frost:rgb(218 237 255);--ice:rgb(169 207 255);--iris:rgb(183 177 239);--edge:currentColor; }
+.motion-glass-mark[data-axis="x"] {left:8%;right:8%;height:min(8px,14%);--tilt:96deg;}
+.motion-glass-mark[data-axis="y"] {top:8%;bottom:8%;width:min(8px,14%);--tilt:5deg;}
+.motion-glass-mark[data-axis="x"][data-edge="first"] {top:0;transform-origin:28% 50%;}
+.motion-glass-mark[data-axis="x"][data-edge="counter"] {bottom:0;transform-origin:71% 50%;}
+.motion-glass-mark[data-axis="y"][data-edge="first"] {left:0;transform-origin:50% 31%;}
+.motion-glass-mark[data-axis="y"][data-edge="counter"] {right:0;transform-origin:50% 69%;}
+.motion-glass-mark[data-mark="rim"] {background:linear-gradient(var(--tilt),transparent 2%,var(--ice) 26%,var(--frost) 43%,var(--edge) 47%,transparent 91%);}
+.motion-glass-mark[data-mark="caustic"] {background:radial-gradient(ellipse at 41% 125%,transparent 27%,var(--frost) 41%,var(--ice) 46%,transparent 59%),radial-gradient(ellipse at 70% -60%,transparent 55%,var(--iris) 68%,transparent 77%);}
+.motion-glass-mark[data-mark="meniscus"] {background:radial-gradient(ellipse at 52% 155%,transparent 39%,var(--edge) 48%,var(--ice) 53%,var(--frost) 58%,transparent 69%);}
+.motion-glass-mark[data-mark="doublet"] {background:radial-gradient(ellipse at 30% 49%,var(--frost) 4%,var(--ice) 15%,transparent 37%),radial-gradient(ellipse at 73% 74%,var(--iris) 3%,transparent 31%);}
+.motion-glass-mark[data-mark="droplet"] {background:radial-gradient(ellipse at 29% 34%,var(--frost) 0 5%,var(--ice) 12%,transparent 25%),radial-gradient(ellipse at 45% 78%,var(--edge) 0 3%,transparent 48%);}
+.motion-glass-mark[data-mark="tide"] {background:radial-gradient(ellipse at 25% -85%,transparent 48%,var(--ice) 62%,transparent 70%),radial-gradient(ellipse at 66% 194%,transparent 47%,var(--frost) 61%,var(--iris) 64%,transparent 73%);}
+.motion-glass-mark[data-mark="lens"] {background:radial-gradient(ellipse at 49% 48%,transparent 31%,var(--ice) 46%,var(--frost) 50%,var(--iris) 54%,transparent 65%);}
+.motion-glass-mark[data-mark="prism"] {background:linear-gradient(var(--tilt),transparent 9%,var(--iris) 26%,transparent 33%,var(--frost) 47%,var(--ice) 54%,transparent 80%);}
+.motion-lab-cinematic-toggle {margin-block-start:8px;}
+@media (forced-colors: active),(prefers-reduced-transparency: reduce) { .motion-lab-overlay {display:none!important;} }

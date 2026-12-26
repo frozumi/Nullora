@@ -22,9 +22,11 @@ export const MOTION_PACKS=Object.freeze({
   orbital:preset(MOTION_FAMILIES.map(()=> 'orbital'),MOTION_FAMILIES.map(()=> 'expressive')),
   dynamic:preset(['orbital','elastic','elastic','aperture','orbital','cinematic'],['expressive','expressive','showcase','expressive','expressive','showcase']),
 });
-export function defaultMotionLab(){return {version:MOTION_VERSION,enabled:false,families:families('cinematic','showcase')};}
+export function defaultMotionLab(){return {version:MOTION_VERSION,enabled:false,cinematic:false,families:families('cinematic','showcase')};}
 export function isMotionLabConfig(value){
-  return exact(value,['version','enabled','families'])&&value.version===MOTION_VERSION&&typeof value.enabled==='boolean'&&familiesValid(value.families);
+  return (exact(value,['version','enabled','families'])||
+    (exact(value,['version','enabled','cinematic','families'])&&typeof value.cinematic==='boolean'))&&
+    value.version===MOTION_VERSION&&typeof value.enabled==='boolean'&&familiesValid(value.families);
 }
 export function normalizeMotionLab(value,{allowEnabled=true}={}){
   const result=defaultMotionLab();
@@ -36,6 +38,7 @@ export function normalizeMotionLab(value,{allowEnabled=true}={}){
     if(familyValid(pick))result.families[family]={style:pick.style,intensity:pick.intensity};
   }
   result.enabled=allowEnabled===true&&isMotionLabConfig(value)&&value.enabled===true;
+  result.cinematic=result.enabled&&value.cinematic===true;
   return result;
 }
 export function motionLabPack(id,draft){

@@ -5,7 +5,8 @@ import {
   MOTION_FAMILIES, MOTION_STYLES, MOTION_INTENSITIES, MOTION_PACKS,
   MOTION_REASONS, MOTION_COMBINATIONS,
 } from '../ui/js/motion-policy.js';
-import { MOTION_RECIPES, recipeFor } from '../ui/js/motion-recipes.js';
+import { glassText } from '../ui/js/motion-glass-i18n.js';
+import { MOTION_RECIPES, GLASS_SCENES, MOTION_PACES, MOTION_MARKS, recipeFor } from '../ui/js/motion-recipes.js';
 
 test('every real catalog entry has a localized label and real configurable family/style/intensity', () => {
   const keys=[
@@ -14,7 +15,7 @@ test('every real catalog entry has a localized label and real configurable famil
     ...MOTION_INTENSITIES.map(x=>`motionLab.intensity.${x}`),
     ...Object.keys(MOTION_PACKS).flatMap(x=>[`motionLab.pack.${x}`,`motionLab.packHint.${x}`]),
     ...MOTION_REASONS.map(x=>`motionLab.reason.${x}`),
-    ...MOTION_RECIPES.map(x=>`motionLab.recipe.${x.id}`),
+    ...MOTION_RECIPES.filter(x=>!Object.hasOwn(GLASS_SCENES,x.id)).map(x=>`motionLab.recipe.${x.id}`),
   ];
   for (const key of keys) {
     assert.ok(RU2[key],`Missing Russian label ${key}`);
@@ -30,4 +31,8 @@ test('every real catalog entry has a localized label and real configurable famil
         for(const intensity of MOTION_INTENSITIES)
           assert.ok(recipeFor(recipe.id,{style,intensity}),`No recipe for ${recipe.id}/${style}/${intensity}`);
   }
+});
+
+test('each new scene, rhythm, print mark and opt-in label has localized text',()=>{
+  for(const lang of ['en','ru'])for(const key of [...Object.keys(GLASS_SCENES).map(id=>'recipe.'+id),...MOTION_PACES.map(id=>'pace.'+id),...MOTION_MARKS.map(id=>'mark.'+id),'cinematic','cinematicHint','pace','mark','long','longHint','count'])assert.ok(glassText(key,lang),lang+'/'+key);
 });

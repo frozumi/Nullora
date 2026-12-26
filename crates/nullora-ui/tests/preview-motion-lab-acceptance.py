@@ -4,6 +4,8 @@ Run from repo root: python -B crates/nullora-ui/tests/preview-motion-lab-accepta
 Use --red-baseline before applying the Motion Lab source changes.
 """
 import argparse
+import shutil
+import os
 import json
 import runpy
 import sys
@@ -15,7 +17,14 @@ if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(errors='backslashreplace')
 helper = runpy.run_path(str(Path(__file__).with_name('preview-functional.py')))
 EDGE, UI, PREFS = (helper[key] for key in ('EDGE', 'UI', 'PREFS'))
-sync_playwright, expect, nav = (helper[key] for key in ('sync_playwright', 'expect', 'nav'))
+sync_playwright, expect = (helper[key] for key in ('sync_playwright', 'expect'))
+NAV_JS = """
+  (id)=>{document.querySelector('#nav [data-page='+id+']').click();}
+"""
+def nav(page,name):
+    page.evaluate(NAV_JS,name)
+    expect(page.locator('#page')).to_have_attribute('data-page',name)
+
 
 INIT = r"""
 Object.defineProperty(window,'__TAURI__',{value:undefined,writable:false});
@@ -313,8 +322,8 @@ def recipe_catalog(browser,output):
 
 def critical_actions(browser,output):
     traces={}
-    for enabled,reduced in ((False,'no-preference'),(True,'no-preference'),(True,'reduce')):
-        context,page,errors=fresh(browser,mode='max',count=1,reduced=reduced,extra={'motionLab':lab_config(enabled=enabled)})
+    for enabled,reduced,cinematic in ((False,'no-preference',False),(True,'no-preference',False),(True,'reduce',False),(True,'no-preference',True)):
+        context,page,errors=fresh(browser,mode='max',count=1,reduced=reduced,extra={'motionLab':{**lab_config(enabled=enabled),'cinematic':cinematic}})
         try:
             page.locator('.home-recovery').click()
             hold=current_dialog(page).locator('.hold-confirm')
@@ -347,7 +356,7 @@ def critical_actions(browser,output):
             assert trace['call'] and trace['call']['time']-trace['before']<50,('Exit waited on a cosmetic animation',trace)
             action_trace=[(c['cmd'],c.get('confirm')) for c in commands(page) if c['cmd'] in ('emergencyRelease','exit_app','policySet','setupDone')]
             assert action_trace==[('emergencyRelease',True),('exit_app',None)],action_trace
-            traces[f'{enabled}:{reduced}']={'commands':action_trace,'holdMs':elapsed,'exitMs':trace['call']['time']-trace['before']}
+            traces[f'{enabled}:{reduced}:cinema={cinematic}']={'commands':action_trace,'holdMs':elapsed,'exitMs':trace['call']['time']-trace['before']}
             assert not errors,errors
         finally: context.close()
     assert all(t['commands']==next(iter(traces.values()))['commands'] for t in traces.values())
@@ -357,7 +366,7 @@ def runtime_limits(browser,output):
     context,page,errors=fresh(browser,mode='max',count=32,extra={'motionLab':lab_config()})
     try:
         subscribe(page)
-        page.evaluate("document.querySelector('#nav [data-page=bubbles]').click()")
+        page.evaluate(NAV_JS,'bubbles')
         expect(page.locator('#page')).to_have_attribute('data-page','bubbles')
         visible_effect(page)
         page.evaluate('window.__motionFixture.setHidden(true)')
@@ -368,7 +377,7 @@ def runtime_limits(browser,output):
         after=recordings(page)[before:]
         assert all(r['recipe']=='shell-wake' for r in after),('Resuming visibility replayed stale decoration',after)
         page.wait_for_timeout(550)
-        page.evaluate("document.querySelector('#nav [data-page=home]').click()")
+        page.evaluate(NAV_JS,'home')
         visible_effect(page)
         page.emulate_media(reduced_motion='reduce')
         try:
@@ -377,17 +386,17 @@ def runtime_limits(browser,output):
             print('Dynamic reduce diagnostic:',page.evaluate("async()=>({direct:matchMedia('(prefers-reduced-motion: reduce)').matches,fx:window.__nullora.fx.snapshot(),effective:(await import('./js/motion-lab.js')).motion.snapshot(),overlays:document.querySelectorAll('.motion-lab-effect').length,visibility:document.visibilityState})"),flush=True)
             raise
         expect(page.locator(EFFECT)).to_have_count(0,timeout=2000)
-        page.evaluate("document.querySelector('#nav [data-page=bubbles]').click()")
+        page.evaluate(NAV_JS,'bubbles')
         expect(page.locator('#page')).to_have_attribute('data-page','bubbles')
         assert page.locator(EFFECT).count()==0
         page.emulate_media(reduced_motion='no-preference')
         page.wait_for_function('window.__nullora.fx.snapshot().tier>0',polling=50,timeout=4000)
-        page.evaluate("document.querySelector('#nav [data-page=home]').click()")
+        page.evaluate(NAV_JS,'home')
         visible_effect(page)
         page.evaluate('window.__motionFixture.setBattery(.1,false)')
         page.wait_for_function('window.__nullora.fx.snapshot().tier<=1')
         expect(page.locator(EFFECT)).to_have_count(0,timeout=2000)
-        page.evaluate("document.querySelector('#nav [data-page=bubbles]').click()")
+        page.evaluate(NAV_JS,'bubbles')
         assert state(page)['activeCount']<=1
         assert page.locator(EFFECT).count()<=1
         page.evaluate('window.__motionFixture.setBattery(1,true)')
@@ -484,7 +493,7 @@ def real_trigger_samples(browser,output):
     try:
         subscribe(page)
         screenshot(page,output,'lab-home-idle')
-        results.append(sample_real(page,'route-enter',lambda:page.evaluate("document.querySelector('#nav [data-page=bubbles]').click()"),output))
+        results.append(sample_real(page,'route-enter',lambda:page.evaluate(NAV_JS,'bubbles'),output))
         expect(page.locator('#page')).to_have_attribute('data-page','bubbles')
         results.append(sample_real(page,'menu-enter',lambda:page.evaluate("document.querySelector('.bubble-card [data-act=more]').click()"),output))
         expect(page.locator('.menu')).to_be_visible()
@@ -541,7 +550,7 @@ def main():
     parser.add_argument('--case',choices=['default_reduced','draft_apply_preview','appearance_import_no_optin','recipe_catalog','critical_actions','runtime_limits','status_truth','compact_layout','real_trigger_samples'],action='append')
     args=parser.parse_args()
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(executable_path=str(EDGE),headless=True,args=['--disable-background-networking','--no-default-browser-check'])
+        browser=pw.chromium.launch(executable_path=os.environ.get('NULLORA_QA_CHROMIUM') or (str(EDGE) if EDGE.is_file() else shutil.which('chromium')),headless=True,args=['--disable-background-networking','--no-default-browser-check'])
         try:
             if args.red_baseline: red_baseline(browser)
             else:

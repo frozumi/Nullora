@@ -118,3 +118,18 @@ test('actual local prefs store can enable only explicit valid Apply; import/rese
   assert.equal(reload.setMotionLab(on()),true);reload.resetPrefs();assert.equal(reload.store.prefs.motionLab.enabled,false);
   assert.equal(reload.store.prefs.fxMode,'adaptive');
 });
+test('cinema is separate explicit local opt-in; old settings and shares cannot start long scenes',()=>{
+  const old=on();delete old.cinematic;
+  assert.equal(isMotionLabConfig(old),true);
+  assert.equal(normalizeMotionLab(old).enabled,true);
+  assert.equal(normalizeMotionLab(old).cinematic,false);
+  const long={...on(),cinematic:true};
+  assert.equal(normalizeMotionLab(long).cinematic,true);
+  assert.equal(normalizeMotionLab({...long,enabled:false}).cinematic,false);
+  assert.equal(normalizeMotionLab({...long,cinematic:'yes'}).enabled,false);
+  assert.equal(normalizeMotionLab(long,{allowEnabled:false}).cinematic,false);
+  const share=serializeMotionLab(long);
+  assert.equal(Object.hasOwn(JSON.parse(share),'cinematic'),false);
+  assert.equal(parseMotionLab(share).config.cinematic,false);
+  assert.equal(parseMotionLab(JSON.stringify({...JSON.parse(share),cinematic:true})).ok,false);
+});

@@ -2,9 +2,10 @@ import {
   MOTION_FAMILIES, MOTION_STYLES, MOTION_INTENSITIES, MOTION_PACKS,
   defaultMotionLab, normalizeMotionLab, motionLabPack,
 } from '../motion-policy.js';
-import { MOTION_RECIPES, MOTION_DIRECTIONS, MOTION_FINISHES, motionCatalogSize } from '../motion-recipes.js';
+import { MOTION_RECIPES, MOTION_DIRECTIONS, MOTION_FINISHES, MOTION_PACES, MOTION_MARKS, GLASS_SCENES, motionCatalogSize } from '../motion-recipes.js';
 import { motion, previewMotion } from '../motion-lab.js';
 import { t } from '../i18n.js';
+import { glassText } from '../motion-glass-i18n.js';
 import { icon } from '../icons.js';
 import { dialog, el, esc } from '../ui.js';
 
@@ -18,7 +19,8 @@ const packs = ids(MOTION_PACKS);
 const familyText = id => t(`motionLab.family.${id}`);
 const styleText = id => t(`motionLab.style.${id}`);
 const intensityText = id => t(`motionLab.intensity.${id}`);
-const recipeText = id => t(`motionLab.recipe.${id}`);
+const A=(key,args)=>glassText(key,document.documentElement.lang,args);
+const recipeText = id => A('recipe.'+id)||t(`motionLab.recipe.${id}`);
 const clone = value => structuredClone(value);
 const same = (a,b) => JSON.stringify(a) === JSON.stringify(b);
 const configOf = value => normalizeMotionLab(value);
@@ -93,6 +95,10 @@ export function motionLabView({value,baseMode,onApply}) {
       <button class="btn motion-lab-gallery-open" type="button" data-motion-lab-gallery>${icon('play')}${esc(t('motionLab.openGallery'))}</button>
     </div>
     <div class="motion-lab-settings">
+      <label class="motion-lab-enable motion-lab-cinematic-toggle">
+        <input type="checkbox" data-motion-lab-cinematic>
+        <span><strong>${esc(A('cinematic'))}</strong><span>${esc(A('cinematicHint'))}</span></span>
+      </label>
       <div class="motion-lab-presets">
         <label class="motion-lab-field">
           <span>${esc(t('motionLab.pack'))}</span>
@@ -123,6 +129,7 @@ export function motionLabView({value,baseMode,onApply}) {
   </section>`);
   const q=selector=>root.querySelector(selector);
   const check=q('[data-motion-lab-enabled]'), pack=q('[data-motion-lab-pack]');
+  const cinematic=q('[data-motion-lab-cinematic]');
   const intensity=q('[data-motion-lab-intensity]'), mix=q('.motion-lab-family-list');
   const status=q('[data-motion-lab-effective]'), dirtyLine=q('[data-motion-lab-dirty]');
   const apply=q('[data-motion-lab-apply]'), discard=q('[data-motion-lab-cancel]');
@@ -161,6 +168,8 @@ export function motionLabView({value,baseMode,onApply}) {
   }
   function render(){
     check.checked=draft.enabled;
+    cinematic.checked=draft.cinematic;
+    cinematic.disabled=!draft.enabled;
     const id=packOf(draft);
     pack.value=id;
     packNote.textContent=t(id==='custom'?'motionLab.customHint':'motionLab.packHint.'+id);
@@ -182,7 +191,8 @@ export function motionLabView({value,baseMode,onApply}) {
     draft=configOf(next);
     render();
   }
-  check.addEventListener('change',()=>edit({...draft,enabled:check.checked}));
+  check.addEventListener('change',()=>edit({...draft,enabled:check.checked,cinematic:check.checked&&draft.cinematic}));
+  cinematic.addEventListener('change',()=>edit({...draft,cinematic:draft.enabled&&cinematic.checked}));
   pack.addEventListener('change',()=>{if(packs.includes(pack.value))edit(motionLabPack(pack.value,draft));});
   intensity.addEventListener('change',()=>{
     if(!intensities.includes(intensity.value))return;
@@ -249,7 +259,11 @@ export function motionLabView({value,baseMode,onApply}) {
           <label class="motion-lab-field"><span>${esc(t('motionLab.intensityLabel'))}</span><select class="field" data-sample-strength>${option('',t('motionLab.fromFamily'))}${choices(intensities,intensityText)}</select></label>
           <label class="motion-lab-field"><span>${esc(t('motionLab.previewDirection'))}</span><select class="field" data-sample-direction>${choices(MOTION_DIRECTIONS,id=>t(`motionLab.direction.${id}`))}</select></label>
           <label class="motion-lab-field"><span>${esc(t('motionLab.previewFinish'))}</span><select class="field" data-sample-finish>${choices(MOTION_FINISHES,id=>t(`motionLab.finish.${id}`))}</select></label>
-        </div><p class="motion-lab-hint">${esc(t('motionLab.galleryCounts',{recipes:formatted(counts.recipes),motions:formatted(counts.motions),effects:formatted(counts.effects)}))}</p>
+          <label class="motion-lab-field"><span>${esc(A('pace'))}</span><select class="field" data-sample-pace>${choices(MOTION_PACES,id=>A('pace.'+id))}</select></label>
+          <label class="motion-lab-field"><span>${esc(A('mark'))}</span><select class="field" data-sample-mark>${choices(MOTION_MARKS,id=>A('mark.'+id))}</select></label>
+        </div>
+        <label class="motion-lab-enable"><input type="checkbox" data-sample-immersive><span><strong>${esc(A('long'))}</strong><span>${esc(A('longHint'))}</span></span></label>
+        <p class="motion-lab-hint">${esc(A('count',{recipes:formatted(counts.recipes),motions:formatted(counts.motions),effects:formatted(counts.effects)}))}</p>
       </details>
       <div class="motion-lab-gallery-slot"></div>
       <div class="motion-lab-gallery-actions">
@@ -263,6 +277,8 @@ export function motionLabView({value,baseMode,onApply}) {
     body.querySelector('.motion-lab-gallery-slot').append(stage);
     const sampleStyle=body.querySelector('[data-sample-style]'),sampleStrength=body.querySelector('[data-sample-strength]'),
       sampleDirection=body.querySelector('[data-sample-direction]'),sampleFinish=body.querySelector('[data-sample-finish]');
+    const samplePace=body.querySelector('[data-sample-pace]'),sampleMark=body.querySelector('[data-sample-mark]'),
+      sampleImmersive=body.querySelector('[data-sample-immersive]');
     const sampleConfig=family=>{
       const c=clone(previewConfig);
       if(sampleStyle.value)c.families[family].style=sampleStyle.value;
@@ -300,6 +316,7 @@ export function motionLabView({value,baseMode,onApply}) {
       const recipe=recipeMap.get(id);
       if(!recipe)return;
       recipeSelect.value=id;
+      sampleImmersive.disabled=!Object.hasOwn(GLASS_SCENES,id);
       stageCaption.textContent=recipeText(id);
       const selected=sampleConfig(recipe.family).families[recipe.family];
       styleLine.textContent=t('motionLab.galleryStyle',{family:familyText(recipe.family),style:styleText(selected.style),intensity:intensityText(selected.intensity)});
@@ -342,7 +359,7 @@ export function motionLabView({value,baseMode,onApply}) {
           }else announce('motionLab.previewStopped');
         };
         let request;
-        try{request=previewMotion(stage,id,sampleConfig(recipeMap.get(id).family),{onFinish:finished,direction:sampleDirection.value,finish:sampleFinish.value});}
+        try{request=previewMotion(stage,id,sampleConfig(recipeMap.get(id).family),{onFinish:finished,direction:sampleDirection.value,finish:sampleFinish.value,pace:samplePace.value,mark:sampleMark.value,immersive:sampleImmersive.checked&&!sampleImmersive.disabled});}
         catch{finished({status:'unavailable'});}
         if(!finishedSynchronously&&typeof request==='function'&&epoch===my)cancel=request;
       };
@@ -361,7 +378,7 @@ export function motionLabView({value,baseMode,onApply}) {
       return true;
     }
     select(first.id);
-    for(const choice of [sampleStyle,sampleStrength,sampleDirection,sampleFinish])choice.addEventListener('change',()=>{stop(false);select(recipeSelect.value);announce('motionLab.previewReady');});
+    for(const choice of [sampleStyle,sampleStrength,sampleDirection,sampleFinish,samplePace,sampleMark,sampleImmersive])choice.addEventListener('change',()=>{stop(false);select(recipeSelect.value);announce('motionLab.previewReady');});
     recipeSelect.addEventListener('change',()=>{stop(false);select(recipeSelect.value);announce('motionLab.previewReady');});
     // Focusing/clicking a below-fold control can dispatch its automatic
     // scroll event after the click even when the stage is already visible.
