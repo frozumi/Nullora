@@ -1,14 +1,6 @@
 [
   {
-    "version": "1.4.2",
-    "sha": "5ed776d12ea33381049f3ef3bf1bfd7ac4c69573"
-  },
-  {
-    "version": "1.5.1",
-    "sha": "f469f0d1efd9c9e4f48b3a831e232d87012af7ff"
-  },
-  {
     "version": "2.0.0",
-    "sha": "1b47ed63eaed69f77317557a98e49d20e82397fc"
+    "sha": "5d21bb3881f1e45ba07cf40e834cf8f17c21d53f"
   }
 ]
