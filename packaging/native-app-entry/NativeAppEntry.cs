@@ -23,6 +23,7 @@ public static class NativeAppEntry {
     }
     [StructLayout(LayoutKind.Sequential)] struct PROCESS_INFORMATION { public IntPtr hProcess,hThread; public int dwProcessId,dwThreadId; }
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left,Top,Right,Bottom; }
+    [StructLayout(LayoutKind.Sequential)] struct POINT { public int X,Y; }
     [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
     [DllImport("kernel32.dll",SetLastError=true)] static extern bool CloseHandle(IntPtr h);
     [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr h);
@@ -48,6 +49,8 @@ public static class NativeAppEntry {
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out int pid);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd,out RECT rect);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT point);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd,uint flags);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll",SetLastError=true)] public static extern bool PostMessageW(IntPtr hwnd,uint msg,IntPtr w,IntPtr l);
 
@@ -161,6 +164,16 @@ public static class NativeAppEntry {
             if(label!=IntPtr.Zero) Marshal.FreeHGlobal(label);
             if(environment!=IntPtr.Zero) Marshal.FreeHGlobal(environment);
         }
+    }
+    public static bool OwnVisibleRectangle(IntPtr hwnd,int expectedPid) {
+        int pid;GetWindowThreadProcessId(hwnd,out pid);RECT r;
+        if(pid!=expectedPid||!IsWindow(hwnd)||!IsWindowVisible(hwnd)||IsIconic(hwnd)||!GetWindowRect(hwnd,out r)||GetForegroundWindow()!=hwnd) return false;
+        int w=r.Right-r.Left,h=r.Bottom-r.Top;if(w<300||h<240)return false;
+        foreach(int x in new[]{1,5,9})foreach(int y in new[]{1,5,9}) {
+            IntPtr under=WindowFromPoint(new POINT{X=r.Left+w*x/10,Y=r.Top+h*y/10});
+            if(under==IntPtr.Zero||GetAncestor(under,2)!=hwnd)return false;
+        }
+        return true;
     }
     public static bool AnyVisibleWindow(int pid) {
         bool visible=false;

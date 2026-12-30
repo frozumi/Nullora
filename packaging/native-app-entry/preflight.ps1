@@ -13,9 +13,13 @@ if(!$checkedPath.StartsWith($work+[IO.Path]::DirectorySeparatorChar,[StringCompa
    !$receipt.StartsWith($work+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase) -or
    (Test-Path -LiteralPath $receipt)){throw 'Unexpected exact-artifact/receipt path.'}
 function Assert-Clean {
-    if((Get-Service -Name 'Nullora*' -ErrorAction SilentlyContinue) -or
+    if((Get-Service -Name 'Nullora*' -ErrorAction SilentlyContinue) -or (Get-Process -Name 'nullora-svc' -ErrorAction SilentlyContinue) -or
        (Test-Path -LiteralPath "$env:ProgramFiles/Nullora") -or
        (Test-Path -LiteralPath "$env:ProgramData/Nullora")){throw 'A real Nullora service or installation exists/was created. UI-only test aborted.'}
+    # Enumerate names only; never connect to either named pipe. Unknown
+    # enumeration is a failure, not proof that the service is missing.
+    $pipes=@([IO.Directory]::EnumerateFiles('\\.\pipe\') | ForEach-Object {[IO.Path]::GetFileName($_)})
+    if(@($pipes|Where-Object {$_ -in @('nullora','nullora-dry')}).Count){throw 'A real or dry Nullora IPC pipe exists; no product launch permitted.'}
 }
 Assert-Clean
 if(Get-Process -Name Nullora -ErrorAction SilentlyContinue){throw 'Unexpected pre-existing application, do not terminate it.'}
@@ -72,11 +76,11 @@ function Wait-Hidden([Diagnostics.Process]$Process,[IntPtr]$Original){
     }while($watch.ElapsedMilliseconds -lt 3000)
     throw 'Native window did not hide.'
 }
-function Capture([IntPtr]$Handle,[string]$Label,[int]$Elapsed){
+function Capture([IntPtr]$Handle,[int]$ExpectedPid,[string]$Label,[int]$Elapsed){
     # Capture only the actual foreground app rectangle in the disposable guest.
     # Never collect the runner desktop or another window.
     if([NativeAppEntry]::GetForegroundWindow() -ne $Handle){[NativeAppEntry]::SetForegroundWindow($Handle)|Out-Null}
-    if([NativeAppEntry]::GetForegroundWindow() -ne $Handle){return}
+    if(![NativeAppEntry]::OwnVisibleRectangle($Handle,$ExpectedPid)){return}
     $r=[NativeAppEntry+RECT]::new();if(![NativeAppEntry]::GetWindowRect($Handle,[ref]$r)){return}
     $w=$r.Right-$r.Left;$h=$r.Bottom-$r.Top
     $bounds=[System.Windows.Forms.Screen]::FromHandle($Handle).Bounds
@@ -85,18 +89,18 @@ function Capture([IntPtr]$Handle,[string]$Label,[int]$Elapsed){
     try {
         $g.CopyFromScreen($r.Left,$r.Top,0,0,$bmp.Size,[Drawing.CopyPixelOperation]::SourceCopy)
         $g.Dispose();$g=$null
-        if([NativeAppEntry]::GetForegroundWindow() -ne $Handle){return}
+        if(![NativeAppEntry]::OwnVisibleRectangle($Handle,$ExpectedPid)){return}
         $colors=[Collections.Generic.HashSet[int]]::new()
         foreach($x in 1..15){foreach($y in 1..15){$colors.Add($bmp.GetPixel([int]($w*$x/16),[int]($h*$y/16)).ToArgb())|Out-Null}}
         $file=Join-Path $receipt ($Label+'.png');$bmp.Save($file,[Drawing.Imaging.ImageFormat]::Png)
         $frames.Add([pscustomobject]@{label=$Label;elapsedMs=$Elapsed;sha256=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant();width=$w;height=$h;sampleColors=$colors.Count})
     }finally{if($g){$g.Dispose()};$bmp.Dispose()}
 }
-function Burst([IntPtr]$Handle,[string]$Prefix){
+function Burst([IntPtr]$Handle,[int]$ExpectedPid,[string]$Prefix){
     $watch=[Diagnostics.Stopwatch]::StartNew()
     for($i=0;$i -lt 14;$i++){
         if(![NativeAppEntry]::IsWindowVisible($Handle)){break}
-        Capture $Handle ('{0}-{1:00}' -f $Prefix,$i) ([int]$watch.ElapsedMilliseconds)
+        Capture $Handle $ExpectedPid ('{0}-{1:00}' -f $Prefix,$i) ([int]$watch.ElapsedMilliseconds)
         Start-Sleep -Milliseconds 55
     }
     $shot=@($frames|Where-Object label -like "$Prefix-*")
@@ -154,20 +158,28 @@ function Quit-App([Diagnostics.Process]$Primary,[IntPtr]$Handle){
         Start-Sleep -Milliseconds 170
     }while([datetime]::UtcNow -lt $until)
     if($q.Count -ne 1){throw 'Actual explicit Quit unavailable.'}
+    if($q[0].Current.IsOffscreen){
+        $scroll=$null
+        if($q[0].TryGetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern,[ref]$scroll)){$scroll.ScrollIntoView()}
+        else{$q[0].SetFocus()} # exact named target, never a blind key/click
+        $until=[datetime]::UtcNow.AddSeconds(4)
+        do {$q=@(Button @(Nodes $Handle) 'Quit the window');if($q.Count -eq 1){break};Start-Sleep -Milliseconds 100}while([datetime]::UtcNow -lt $until)
+    }
+    if($q.Count -ne 1 -or $q[0].Current.IsOffscreen){throw 'Actual explicit Quit could not be brought into view.'}
     Invoke-Button $q[0]
     if(!$Primary.WaitForExit(10000) -or $Primary.ExitCode -ne 0){throw 'Candidate did not quit cleanly.'}
 }
 try {
     $p=Launch '' $true;$h=Wait-Visible $p
-    Burst $h 'cold'
-    $close=Wait-Home $h;Capture $h 'home-ready' 0
+    Burst $h $p.Id 'cold'
+    $close=Wait-Home $h;Capture $h $p.Id 'home-ready' 0;Assert-Clean
     $checks.Add([pscustomobject]@{case='cold';result='visible real restricted-token HWND, Home controls, no-service status unknown'})
-    Invoke-Button $close;$ms=Wait-Hidden $p $h
+    Invoke-Button $close;$ms=Wait-Hidden $p $h;Assert-Clean
     $checks.Add([pscustomobject]@{case='caption-hide-no-service';result='native hide, original process alive (unknown status intentionally bypasses discretionary delay)';observedMs=$ms})
-    $restore=Restore $p $h;$h=$restore.handle;Burst $h 'restore';Confirm-Second $restore;$close=Wait-Home $h
+    $restore=Restore $p $h;$h=$restore.handle;Burst $h $p.Id 'restore';Confirm-Second $restore;$close=Wait-Home $h;Assert-Clean
     $checks.Add([pscustomobject]@{case='single-instance-restore';result='original HWND restored; second invocation exited'})
     if(![NativeAppEntry]::PostMessageW($h,0x0010,[IntPtr]::Zero,[IntPtr]::Zero)){throw 'Could not request OS close on own HWND.'}
-    $ms=Wait-Hidden $p $h;$checks.Add([pscustomobject]@{case='native-close';result='immediate OS hide path; original process alive';observedMs=$ms})
+    $ms=Wait-Hidden $p $h;Assert-Clean;$checks.Add([pscustomobject]@{case='native-close';result='immediate OS hide path; original process alive';observedMs=$ms})
     $restore=Restore $p $h;$h=$restore.handle;Confirm-Second $restore;[void](Wait-Home $h);Quit-App $p $h;Assert-Clean
     $checks.Add([pscustomobject]@{case='explicit-about-quit';result='actual process exited 0 without service'})
     $p=Launch '--tray' $true
@@ -177,7 +189,8 @@ try {
         if([NativeAppEntry]::AnyVisibleWindow($p.Id)){throw 'Hidden autostart was foregrounded.'}
         Start-Sleep -Milliseconds 25
     }while($watch.ElapsedMilliseconds -lt 2600)
-    $restore=Restore $p;$h=$restore.handle;Burst $h 'hidden-reopen';Confirm-Second $restore;[void](Wait-Home $h);Quit-App $p $h;Assert-Clean
+    Assert-Clean
+    $restore=Restore $p;$h=$restore.handle;Burst $h $p.Id 'hidden-reopen';Confirm-Second $restore;[void](Wait-Home $h);Quit-App $p $h;Assert-Clean
     $checks.Add([pscustomobject]@{case='hidden-autostart';result='never foregrounded through watchdog; explicit reopen and exit succeeded'})
     Write-Host 'PASS: exact product, restricted medium token; real HWND cold/restore/hidden start, no-service truthful Home, caption hide, OS hide and explicit quit (no installer/service/VPN).'
 }finally{
