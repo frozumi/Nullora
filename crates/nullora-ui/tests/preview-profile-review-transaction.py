@@ -4,6 +4,7 @@ responses are fixtures and expose writes so cancelled/stale reviews are testable
 Run from the repo root: python -B crates/nullora-ui/tests/preview-profile-review-transaction.py
 """
 import json
+import re
 import runpy
 import sys
 from pathlib import Path
@@ -26,7 +27,7 @@ def route_request(route):
   const profileFixture = {
     writes: [], reads: 0, behavior: 'normal', requireConfirmation: false, staged: null,
     alter() { policy.autoQuarantineS = 42; },
-    exactCoverage() {
+    exactCoverage(complete = true) {
       const first = 'C:\\Synthetic\\First\\Twin.exe', second = 'C:\\Synthetic\\Second\\Twin.exe';
       policy.mode = 'bubble';
       policy.bubbles = [
@@ -37,7 +38,10 @@ def route_request(route):
       Object.assign(status, {mode:'bubble',state:'OK',dryRun:false,lastFailure:null,canary:null,
         checksEnabled:true,lastCheck:{ok:true,viaTunnel:true,agoS:2,ms:12},
         bubble:{processes:[],coveredProcesses:[]},bubbleServers:{}});
-      status.rules={set:'normal',filters:20,verified:true,coveredApps:{first:[first],second:[]},reservedApps:{first:[],second:[]},paths:[],learned:{}};
+      // Native reservation evidence includes every configured group, even
+      // disabled/empty ones. The deliberately incomplete variant must never
+      // produce a precise application target.
+      status.rules={set:'normal',filters:20,verified:true,coveredApps:{first:[first],second:[]},reservedApps:{first:[],second:[],...(complete?{disabled:[]}:{})},paths:[],learned:{}};
     },
     swapCoverage() {
       const first = policy.bubbles[0].apps[0].path, second = policy.bubbles[1].apps[0].path;
@@ -71,10 +75,12 @@ def route_request(route):
           }""")
     route.fulfill(status=200, content_type="text/javascript", body=script)
 
-def fresh(browser, size=(860, 680), lang="en", zoom=100):
+def fresh(browser, size=(860, 680), lang="en", zoom=100, look=None):
     context = browser.new_context(viewport={"width": size[0], "height": size[1]}, service_workers="block")
     context.route("**/*", route_request)
     initial = {**PREFS, "lang": lang, "zoom": zoom, "size": "compact" if size[0] <= 420 else "normal", "closeToTray": True, "notify": True}
+    if look is not None:
+        initial["lookStyle"] = look
     context.add_init_script(
         "Object.defineProperty(window, '__TAURI__', {value: undefined, writable: false});"
         "localStorage.setItem('nullora.prefs', " + json.dumps(json.dumps(initial)) + ");"
@@ -333,43 +339,169 @@ def compact_review(page):
     no_dialogs(page)
     assert writes(page) == []
 
-def prepare_coverage(page):
-    page.evaluate("""async () => {
-      window.__profileFixture.exactCoverage();
+FIRST_PATH=r"C:\Synthetic\First\Twin.exe"
+SECOND_PATH=r"C:\Synthetic\Second\Twin.exe"
+
+def proof(page):
+    return page.evaluate("""async()=>{const {store}=await import('./js/store.js');
+      const c=await import('./js/coverage-evidence.js');
+      const report=c.coverageReport(store);return {
+        exact:c.exactCoverageContext(store),target:report.target,targets:report.targets,
+        incomplete:report.incomplete,policyIds:store.policy.bubbles.map(b=>b.id),
+        buckets:Object.keys(store.status.rules.reservedApps),
+        state:store.status.state,dryRun:store.status.dryRun,mode:store.status.mode,
+        tunnel:typeof store.status.tunnel?.alias==='string'&&!!store.status.tunnel.alias.trim(),
+        checked:store.status.checksEnabled&&store.status.lastCheck?.ok===true&&store.status.lastCheck?.viaTunnel===true&&store.status.lastCheck.agoS<=90,
+        verified:store.status.rules.verified,covered:store.status.rules.coveredApps,
+        policyFresh:store.policyFresh};
+    }""")
+
+def prepare_coverage(page, complete=True):
+    page.evaluate("""async (complete) => {
+      window.__profileFixture.exactCoverage(complete);
       const m = await import('./js/store.js');
       await m.loadPolicy();
-      await m.refresh();
-    }""")
+      // Latest-wins polling may supersede a caller's sample. Assert the
+      // accepted fixture rather than an unaccepted mutable preview object.
+      for(let i=0;i<4;i++){
+        await m.refresh();
+        if(m.store.policy?.bubbles?.length===3&&m.store.policyFresh&&
+          !!Object.hasOwn(m.store.status?.rules?.reservedApps||{},'disabled')===complete)return;
+      }
+      throw Error('Expected synthetic coverage was not accepted');
+    }""",complete)
     page.locator("#nav [data-page='home']").click()
     expect(page.locator("#page")).to_have_attribute("data-page", "home")
-    target = page.locator(".home-bubbles[data-coverage-target]")
+    accepted=proof(page)
+    assert accepted["policyIds"]==["first","second","disabled"],accepted
+    # The missing-bucket negative differs ONLY in completeness of reservation
+    # evidence; otherwise this fixture is an accepted, currently checked route.
+    assert accepted["state"]=="OK" and accepted["mode"]=="bubble" and accepted["dryRun"] is False,accepted
+    assert accepted["tunnel"] and accepted["checked"] and accepted["verified"] and accepted["policyFresh"],accepted
+    assert accepted["covered"]=={"first":[FIRST_PATH],"second":[]},accepted
+    assert accepted["exact"] is complete,accepted
+    assert set(accepted["buckets"])==({"first","second","disabled"} if complete else {"first","second"}),accepted
+    target=page.locator(".home-bubbles")
     expect(target).to_be_visible()
+    if complete:
+        assert accepted["target"]["kind"]=="app" and accepted["target"]["bubbleId"]=="second" and accepted["target"]["appPath"]==SECOND_PATH,accepted
+        assert len(accepted["targets"])==1,accepted
+        expect(target).to_have_attribute("data-coverage-target","")
+    else:
+        assert accepted["incomplete"] and accepted["target"] is None and accepted["targets"]==[],accepted
+        expect(page.locator(".home-bubbles[data-coverage-target],.home-details[data-coverage-target]")).to_have_count(0)
     return target
 
-def exact_home_target(page):
-    target = prepare_coverage(page)
-    assert "Second Twin" in page.locator(".state-text").inner_text()
-    target.click()
+def center_hit(locator):
+    assert locator.evaluate("""b=>{const r=b.getBoundingClientRect();return r.width>0&&r.height>0&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}"""),"Control is not pointer-hittable"
+
+def verify_home_detail(page):
+    look=page.locator("html").get_attribute("data-look-style")
+    if look=="classic":
+        # Keep the legacy exact visible text contract in the Classic look.
+        state=page.locator(".state-text")
+        expect(state).to_be_visible()
+        expect(state).to_contain_text("Second Twin")
+        expect(state).to_have_attribute("title",re.compile(r"Second Twin.*Second fixture"))
+    else:
+        assert look=="glass",look
+        # Glass intentionally moved redundant Home paragraph text into the
+        # actual Details surface; both the exact reason and real target action
+        # must be present, legible and hit-testable there.
+        detail=page.locator(".home-details[data-coverage-target]")
+        expect(detail).to_be_visible()
+        center_hit(detail)
+        detail.click()
+        dialog=active_dialog(page)
+        reason=dialog.locator(".coverage-detail")
+        expect(reason).to_be_visible()
+        expect(reason).to_contain_text('Second Twin')
+        expect(reason).to_contain_text('Second fixture')
+        assert 'First Twin' not in reason.inner_text() and 'Disabled Twin' not in reason.inner_text()
+        action=dialog.locator(".dialog-actions button.solid")
+        expect(action).to_be_visible()
+        center_hit(action)
+        return action
+    return None
+
+def assert_exact_destination(page):
     expect(page.locator("#page")).to_have_attribute("data-page", "bubbles")
-    focused = page.locator(".bubble-card[data-focus-key='second'] .app-row[data-coverage-focus]")
+    focused=page.locator(".bubble-card[data-focus-key='second'] .app-row[data-coverage-focus]")
     expect(focused).to_be_visible()
     expect(focused).to_be_focused()
-    assert "Second Twin" in focused.inner_text()
-    expect(page.locator(".bubble-card[data-focus-key='first'] [data-coverage-focus]")).to_have_count(0)
+    expect(focused).to_have_attribute("data-focus-key","coverage-app:"+SECOND_PATH)
+    expect(focused).to_contain_text("Second Twin")
+    expect(page.locator("[data-coverage-focus]")).to_have_count(1)
+    expect(page.locator(".bubble-card[data-focus-key='first'] [data-coverage-focus],.bubble-card[data-focus-key='disabled'] [data-coverage-focus]")).to_have_count(0)
     page.evaluate("async () => { const m=await import('./js/store.js'); await m.refresh(); }")
     expect(focused).to_be_focused()
-    assert writes(page) == []
+    expect(focused).to_have_attribute("data-focus-key","coverage-app:"+SECOND_PATH)
+    assert writes(page)==[]
+
+def exact_home_target(page, via_details=False):
+    target=prepare_coverage(page)
+    prefs=persisted(page)
+    policy=current(page)
+    action=verify_home_detail(page)
+    if via_details:
+        assert action is not None
+        action.click()
+    else:
+        if action is not None:
+            active_dialog(page).locator(".dialog-actions button").first.click()
+            expect(page.locator(".dialog,.backdrop")).to_have_count(0)
+        center_hit(target)
+        target.click()
+    assert_exact_destination(page)
+    assert persisted(page)==prefs and current(page)==policy
 
 def stale_home_target(page):
-    prepare_coverage(page)
+    target=prepare_coverage(page)
+    prefs=persisted(page)
+    policy=current(page)
+    center_hit(target)
     page.evaluate("""() => {
+      // The already-rendered target names Second. Before its real action
+      // reaches the destination, current service evidence instead points to
+      // First. Never opportunistically redirect to that different path.
       window.__profileFixture.swapCoverage();
       document.querySelector('.home-bubbles[data-coverage-target]').click();
     }""")
     expect(page.locator("#page")).to_have_attribute("data-page", "bubbles")
-    expect(page.locator(".coverage-target-note[role=status]")).to_be_visible()
+    note=page.locator(".coverage-target-note[role=status]")
+    expect(note).to_be_visible()
+    expect(note).to_be_focused()
     expect(page.locator("[data-coverage-focus]")).to_have_count(0)
-    assert writes(page) == []
+    page.evaluate("async () => { const m=await import('./js/store.js'); await m.refresh(); }")
+    accepted=proof(page)
+    assert accepted["exact"] and accepted["target"]["bubbleId"]=="first" and accepted["target"]["appPath"]==FIRST_PATH,accepted
+    expect(note).to_be_visible()
+    expect(note).to_be_focused()
+    expect(page.locator("[data-coverage-focus]")).to_have_count(0)
+    assert writes(page)==[] and persisted(page)==prefs and current(page)==policy
+
+def incomplete_home_target(page):
+    target=prepare_coverage(page,complete=False)
+    prefs=persisted(page)
+    policy=current(page)
+    detail=page.locator(".home-details")
+    center_hit(detail)
+    detail.click()
+    dialog=active_dialog(page)
+    expect(dialog.locator(".coverage-detail")).to_have_count(0)
+    expect(dialog.locator(".dialog-actions button")).to_have_count(1)
+    dialog.locator(".dialog-actions button").first.click()
+    expect(page.locator(".dialog,.backdrop")).to_have_count(0)
+    center_hit(target)
+    target.click()
+    expect(page.locator("#page")).to_have_attribute("data-page","bubbles")
+    expect(page.locator("[data-coverage-focus]")).to_have_count(0)
+    expect(page.locator(".coverage-target-note")).to_be_hidden()
+    # The remaining configured groups exist, but their application coverage
+    # is unknown: absent reserved evidence does not count as an empty bucket.
+    for bubble in ("first","second"):
+        expect(page.locator(f".bubble-card[data-focus-key='{bubble}'] .app-row .app-coverage")).to_have_class("app-coverage unknown")
+    assert writes(page)==[] and persisted(page)==prefs and current(page)==policy
 
 def main(browser):
     cases = [
@@ -387,8 +519,13 @@ def main(browser):
         ("legacy full replace cancelled", legacy_cancel, {}),
         ("legacy full replace applied", legacy_apply, {}),
         ("RU compact review 130%", compact_review, {"size": (380, 320), "lang": "ru", "zoom": 130}),
-        ("exact Home target, shared basename", exact_home_target, {}),
-        ("stale Home target, no redirect", stale_home_target, {}),
+        ("exact Home target, shared basename", exact_home_target, {"look":"classic"}),
+        ("stale Home target, no redirect", stale_home_target, {"look":"classic"}),
+        ("Glass exact Home target, shared basename", exact_home_target, {"look":"glass"}),
+        ("Glass exact Details target, shared basename", lambda p:exact_home_target(p,via_details=True), {"look":"glass"}),
+        ("Glass stale Home target, no redirect", stale_home_target, {"look":"glass"}),
+        ("Classic incomplete reservation evidence", incomplete_home_target, {"look":"classic"}),
+        ("Glass incomplete reservation evidence", incomplete_home_target, {"look":"glass"}),
     ]
     selected = sys.argv[1:]
     if selected:
