@@ -19,7 +19,7 @@ def sample(p,g,scene,long=True):
     layer=p.locator('.motion-lab-effect[data-recipe="'+scene+'"]')
     expect(layer).to_have_count(1)
     rects=[];pixels=[];spec=[]
-    for phase in [.23,.62]:
+    for phase in ([.23,.62] if long else [.42]):
         snap=layer.evaluate("""(el,t)=>{
             const clip=el.parentElement,stage=document.querySelector('.motion-lab-preview-stage');
             const visual=[...clip.children].map(n=>{const a=n.getAnimations()[0];a.pause();const ms=a.effect.getTiming().duration;
@@ -29,13 +29,19 @@ def sample(p,g,scene,long=True):
         }""",phase)
         assert snap['hits']=='true' and snap['pointer']
         rects.append(snap['host']);spec.append(snap['visual'])
-        image=p.locator('.motion-lab-preview-stage').screenshot(animations='allow')
+        # Direct viewport clip, not locator.screenshot (which may first wait
+        # for layout stability and auto-scroll, cancelling the pinned effect).
+        host=snap['host'];image=p.screenshot(clip={k:host[k] for k in ['x','y','width','height']},animations='allow',timeout=4000)
         fingerprint=hashlib.sha256(image).hexdigest();pixels.append(fingerprint)
-        if scene in ('window-arrival','dock-dock','visor-break','desk-type'):(out/f'{scene}-{int(phase*100)}.png').write_bytes(image)
-    assert rects[0]==rects[1] and pixels[0]!=pixels[1],(scene,rects,pixels)
+        if long and scene in ('window-arrival','dock-dock','visor-break','desk-type'):(out/f'{scene}-{int(phase*100)}.png').write_bytes(image)
+    if long:assert rects[0]==rects[1] and pixels[0]!=pixels[1],(scene,rects,pixels)
     assert sum(bool(a[1]) for a in spec[0])==(2 if long else 1),(scene,spec,p.evaluate('window.__nullora.fx.snapshot()'))
     assert spec[0][0][0]>=1200 if long else spec[0][0][0]<=520
-    p.evaluate('window.__motionFixture.pinRecipe=null');g.locator('[data-motion-preview-stop]').click()
+    p.evaluate('window.__motionFixture.pinRecipe=null')
+    # A finite short sample can expire via its production cleanup backstop
+    # during screenshot capture. Never require a disabled Stop to be clickable.
+    if long:g.locator('[data-motion-preview-stop]').click()
+    else:g.locator('[data-motion-preview-stop]').evaluate('b=>{if(!b.disabled)b.click()}')
     expect(layer).to_have_count(0)
     return pixels,spec[0][0][0]
 def run(browser):

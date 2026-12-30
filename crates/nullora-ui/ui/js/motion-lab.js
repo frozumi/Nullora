@@ -215,7 +215,11 @@ export function createMotionEngine({ doc, win, environment, observeEnvironment =
     clip.className = 'motion-lab-clip';
     boxStyle(clip, box);
     const shot=capable&&(preview||newLook())&&studioShot(id);
-    if(shot){clip.dataset.studio=preview?'preview':'live';clip.dataset.chapter=shot.chapter;}
+    if(shot){
+      clip.dataset.studio=preview?'preview':'live';clip.dataset.chapter=shot.chapter;
+      if(!preview&&target.matches?.('.glass-visual'))clip.dataset.stage='hero';
+      if(!preview&&target.matches?.('#titlebar .spacer'))clip.dataset.stage='caption';
+    }
     const art = doc.createElement('div');
     art.className = 'motion-lab-effect';
     art.dataset.recipe = id;
