@@ -1,3 +1,6 @@
+import { catalogue, emphasisMode, GROUPS, label as findLabel, rankFind } from '../settings-finder.js';
+import { bindResultKeys, resultButton } from './find-view.js';
+import { dockSettingsRows } from './dock-settings.js';
 import { runsAtLogin, setRunAtLogin, setWindowSize, svc } from '../api.js';
 import { fx, MODES } from '../fx.js';
 import { t } from '../i18n.js';
@@ -19,7 +22,9 @@ import { startOnboarding } from './onboarding.js';
 import { configureWholePc } from './wholepc.js';
 
 const LEVELS = { basic: 0, plus: 1, dev: 2 };
-const SECTIONS = ['general', 'appearance', 'motion', 'access', 'apps', 'connection', 'security', 'service', 'notify', 'privacy', 'logging', 'diag', 'emergency', 'backup', 'reset'];
+const SECTIONS = GROUPS.flatMap(([, ids]) => ids);
+let currentFind = null;
+export function revealSetting(entry) { if (!currentFind) return false; currentFind(entry); return true; }
 
 const APPEARANCE_FORMAT = 'nullora-appearance';
 const APPEARANCE_VERSION = 1;
@@ -34,6 +39,7 @@ function appearanceFrom(prefs) {
     windowTint: customColor(prefs.windowTint),
     zoom: [90, 100, 115, 130].includes(prefs.zoom) ? prefs.zoom : 100,
     contrast: prefs.contrast === true,
+    textEmphasis: emphasisMode(prefs),
     fxMode: MODES.includes(prefs.fxMode) ? prefs.fxMode : 'adaptive',
   };
 }
@@ -49,7 +55,7 @@ function downloadJson(name, data) {
 
 function appearanceFromFile(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(t('set.lookImportError'));
-  const settings = { font: store.prefs.font, lookStyle:store.prefs.lookStyle, ...value };
+  const settings = { font: store.prefs.font, lookStyle:store.prefs.lookStyle, textEmphasis:emphasisMode(store.prefs), ...value };
   const safe = appearanceFrom(settings);
   if (Object.entries(safe).some(([key, field]) => settings[key] !== field)) throw new Error(t('set.lookImportError'));
   return safe;
@@ -246,7 +252,7 @@ function control(kind, spec) {
 }
 
 const copy = (text) => navigator.clipboard.writeText(text).then(() => toast(t('set.copied'), 'ok'));
-const SEARCH_DEBOUNCE_MS = 140;
+
 
 function colorControl(key, label, baseColor) {
   const value = customColor(store.prefs[key]);
@@ -293,7 +299,7 @@ function colorControl(key, label, baseColor) {
   return box;
 }
 
-export function mount(root, { section } = {}) {
+export function mount(root, { section, find } = {}) {
   let query = '';
   let picker = null;
   let pickerLang = '';
@@ -302,15 +308,18 @@ export function mount(root, { section } = {}) {
   let typographyOpen = false;
   let typographyRequest = null;
   let disposed = false;
-  let searchTimer = 0;
+  let matches = [];
+  let revealed = null;
+  let entries = [];
   let importing = false;
   root.innerHTML = `<div class="page-inner settings">
     <header class="page-head"><div><h1>${esc(t('nav.settings'))}</h1></div>
-      <div class="actions"><div class="search set-search">${icon('search')}<input type="search" placeholder="${esc(t('set.search'))}" aria-label="${esc(t('set.search'))}"></div><select class="field set-compact-nav" aria-label="${esc(t('set.compactSection'))}"></select></div></header>
+      <div class="actions"><div class="search set-search">${icon('search')}<input type="search" maxlength="160" placeholder="${esc(t('set.search'))}" aria-label="${esc(t('set.search'))}"></div><select class="field set-compact-nav" aria-label="${esc(t('set.compactSection'))}"></select></div></header>
     <div class="set-layout">
       <nav class="set-nav" aria-label="${esc(t('nav.settings'))}"></nav>
       <div class="set-scroll" tabindex="0" aria-label="${esc(t('nav.settings'))}">
-        <div class="set-body"></div><div class="page-footer"></div>
+        <div class="settings-listing"><div class="set-body"></div><div class="page-footer"></div></div>
+        <div class="settings-results" hidden><p class="find-count" role="status" aria-live="polite"></p><div class="set-find-results"></div><button type="button" class="btn quiet" data-find-clear></button></div>
       </div>
     </div></div>`;
   root.querySelector('.page-footer').append(legalFooter());
@@ -319,8 +328,12 @@ export function mount(root, { section } = {}) {
   const scroller = root.querySelector('.set-scroll');
   const input = root.querySelector('input[type=search]');
   const compactNav = root.querySelector('.set-compact-nav');
+  const listing=root.querySelector('.settings-listing'),panel=root.querySelector('.settings-results');
+  const hitList=panel.querySelector('.set-find-results'), resultCount=panel.querySelector('.find-count');
+  const clearButton=panel.querySelector('[data-find-clear]');
+  clearButton.textContent=findLabel('clear');input.setAttribute('aria-label',findLabel('search'));
   const compactMedia = matchMedia('(max-height: 430px) and (max-width: 560px)');
-  const updateSearchPlaceholder = () => { input.placeholder = t(compactMedia.matches ? 'set.compactSearch' : 'set.search'); };
+  const updateSearchPlaceholder = () => { input.placeholder = findLabel(compactMedia.matches ? 'compact' : 'search'); };
   compactMedia.addEventListener('change', updateSearchPlaceholder);
   updateSearchPlaceholder();
   const startup = el(`<button type="button" class="btn" id="run-at-login" disabled>${esc(t('set.startupEnable'))}</button>`);
@@ -364,6 +377,7 @@ export function mount(root, { section } = {}) {
   }
 
   function syncSection() {
+    if(query.trim())return;
     const sections = [...body.querySelectorAll('.group')];
     if (!sections.length) return markSection(null);
     const top = scroller.getBoundingClientRect().top + 24;
@@ -377,6 +391,7 @@ export function mount(root, { section } = {}) {
   }
 
   function jump(id) {
+    if(query.trim()){input.value=query='';paintFind();}
     const target = body.querySelector(`#set-${id}`);
     if (!target) return;
     scroller.scrollTop += sectionOffset(target) - 4;
@@ -553,6 +568,13 @@ export function mount(root, { section } = {}) {
       row(t('set.size'), '', control('seg', { options: [['mini', t('set.size.mini')], ['compact', t('set.size.compact')], ['normal', t('set.size.normal')], ['large', t('set.size.large')]], value: p.size, on: changeWindowSize }), { keys: 'window size размер окна' }),
       row(t('set.zoom'), t('set.zoomDesc'), control('seg', { options: [['90', '90%'], ['100', '100%'], ['115', '115%'], ['130', '130%']], value: String(p.zoom || 100), on: (v) => { setPref('zoom', Number(v)); applyPrefs({ rerender: false }); } }), { keys: 'zoom text size масштаб' }),
     ];
+    const emphasis = control('toggle', {value:emphasisMode(p)==='strong',label:findLabel('important'),on:value=>{
+      setPref('textEmphasis',value?'strong':'standard');applyPrefs({rerender:false});
+    }});
+    emphasis.dataset.importanceWeight='';
+    const importantRow=row(findLabel('important'),findLabel('importantHint'),emphasis,{keys:'bold main text headline weight strong жирный жирным главное заголовки толщина'});
+    importantRow.dataset.settingId='emphasis';
+    out.appearance.splice(2,0,importantRow,...dockSettingsRows({row,control}));
     out.motion = [];
     out.access = [
       row(t('set.contrast'), t('set.contrastDesc'), control('toggle', { value: !!p.contrast, label: t('set.contrast'), on: (v) => { setPref('contrast', v); applyPrefs({ rerender: false }); } }), { keys: 'contrast контраст' }),
@@ -796,7 +818,8 @@ export function mount(root, { section } = {}) {
     const anchor = body.querySelector(`#set-${activeSection}`);
     const anchorOffset = anchor ? sectionOffset(anchor) : 0;
     const sections = build();
-    const q = query.trim().toLowerCase();
+    const index=catalogue();
+    entries=index.filter(e=>e.route||e.selector);
     const frag = [];
     const hidden = { n: 0 };
     const shortcuts = [];
@@ -804,8 +827,7 @@ export function mount(root, { section } = {}) {
       const sec = el(`<section class="group" id="set-${id}"><h2>${esc(t(`set.s.${id}`))}</h2>${t(`set.h.${id}`) !== `set.h.${id}` ? `<p class="hint">${esc(t(`set.h.${id}`))}</p>` : ''}<div class="rows"></div></section>`);
       const rows = sec.querySelector('.rows');
       if (id === 'motion') {
-        const matchesMotion = !q || `${t('set.s.motion')} ${t('set.h.motion')}`.toLowerCase().includes(q);
-        const matchesLab = matchesMotion || `${t('motionLab.title')} ${t('motionLab.searchKeys')}`.toLowerCase().includes(q);
+        const matchesMotion=true, matchesLab=true;
         if (matchesLab) {
           const slot = el('<div class="row motion-lab-row" data-keys="motionlab"></div>');
           slot.append(ensureLab().el);
@@ -817,13 +839,19 @@ export function mount(root, { section } = {}) {
           rows.append(slot);
         }
       }
-      for (const r of sections[id] || []) {
+      for (const [ordinal,r] of (sections[id] || []).entries()) {
+        const title=r.querySelector('.title')?.textContent.trim();
+        const known=index.find(e=>e.section===id && (r.dataset.settingId ? e.id===r.dataset.settingId : e.title===title));
+        const rid=known?.id||r.dataset.settingId||id+':'+ordinal;
+        r.dataset.findRow=rid;
+        if(title)entries.push({...(known||{}),id:rid,title,section:id,group:t(`set.s.${id}`),
+          description:r.querySelector('.desc')?.textContent||'',keywords:(known?.keywords||'')+' '+(r.dataset.keys||'')});
         const lvl = Number(r.dataset.lvl);
-        if (lvl > level()) {
+        if (lvl > level() && rid!==revealed) {
           hidden.n += 1;
           continue;
         }
-        if (q && !r.dataset.keys.includes(q)) continue;
+        if(lvl>level()) r.dataset.advanced=findLabel('level');
         rows.append(r);
       }
       if (rows.children.length) {
@@ -835,46 +863,98 @@ export function mount(root, { section } = {}) {
       }
     }
     if (!frag.length) frag.push(el(`<div class="empty">${esc(t('set.nothing'))}</div>`));
-    if (hidden.n && !q) {
+    if (hidden.n) {
       const more = el(`<div class="set-more"><button class="btn quiet">${icon('down')}${esc(t('set.showAdvanced', { n: hidden.n }))}</button></div>`);
       more.querySelector('button').addEventListener('click', () => {
-        setPref('level', 'plus');
+        setPref('level', level()===0?'plus':'dev');
         applyPrefs({ rerender: false });
         build_();
       });
       frag.push(more);
     }
     body.replaceChildren(...frag);
-    nav.replaceChildren(...shortcuts);
-    compactNav.replaceChildren(...shortcuts.map(button => {
-      const option = document.createElement('option');
-      option.value = button.dataset.id;
-      option.textContent = t(`set.compact.${button.dataset.id}`);
-      option.title = t(`set.s.${button.dataset.id}`);
-      return option;
+    nav.replaceChildren(...GROUPS.flatMap(([group,ids])=>{
+      const groupButtons=shortcuts.filter(b=>ids.includes(b.dataset.id));
+      if(!groupButtons.length)return [];
+      const heading=el('<span class="set-category-label"></span>');heading.textContent=findLabel(group);
+      return [heading,...groupButtons];
+    }));
+    compactNav.replaceChildren(...GROUPS.flatMap(([group,ids])=>{
+      const optgroup=document.createElement('optgroup');optgroup.label=findLabel(group);
+      for(const b of shortcuts.filter(b=>ids.includes(b.dataset.id))){
+        const option=document.createElement('option');option.value=b.dataset.id;
+        option.textContent=t(`set.compact.${b.dataset.id}`);option.title=t(`set.s.${b.dataset.id}`);optgroup.append(option);
+      }
+      return optgroup.children.length?[optgroup]:[];
     }));
     if (!shortcuts.length) compactNav.append(el(`<option value="">${esc(t('set.nothing'))}</option>`));
     compactNav.disabled = !shortcuts.length;
     const restored = anchor && body.querySelector(`#${anchor.id}`);
     if (restored) scroller.scrollTop += sectionOffset(restored) - anchorOffset;
     syncSection();
+    paintFind();
     if (labFocus?.isConnected) {labFocus.focus({ preventScroll: true });return;}
     if (!focusKey) return;
     const again = [...body.querySelectorAll('.row')].find((r) => r.dataset.keys === focusKey);
     again?.querySelector('button, select, input, [role="switch"]')?.focus({ preventScroll: true });
   }
 
-  input.addEventListener('input', () => {
-    query = input.value;
-    scroller.scrollTop = 0;
-    activeSection = null;
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(build_, SEARCH_DEBOUNCE_MS);
-  });
+  function paintFind() {
+    const searching=Boolean(query.trim());
+    const focused=hitList.contains(document.activeElement)?document.activeElement?.dataset.findResult:null;
+    listing.hidden=searching;panel.hidden=!searching;
+    if(!searching){hitList.replaceChildren();return;}
+    matches=rankFind(entries,query);
+    resultCount.textContent=matches.length?findLabel('result')+': '+matches.length:findLabel('none')+'. '+findLabel('hint');
+    hitList.replaceChildren(...matches.map(entry=>resultButton(entry,()=>selectFound(entry))));
+    if(focused)[...hitList.children].find(b=>b.dataset.findResult===focused)?.focus({preventScroll:true});
+  }
+  function selectFound(entry) {
+    if(disposed||!entry)return;
+    if(entry.query){input.value=query=String(entry.query).slice(0,160);scroller.scrollTop=0;paintFind();input.focus();return;}
+    if(entry.route){go(entry.route);return;}
+    input.value=query='';paintFind();
+    const findRow=()=>[...body.querySelectorAll('[data-find-row]')].find(r=>r.dataset.findRow===entry.id);
+    if(!entry.selector&&!findRow()&&entries.some(e=>e.id===entry.id)){
+      revealed=entry.id;build_();
+    }
+    const region=body.querySelector('#set-'+entry.section);
+    if(!region){toast(findLabel('missing'));input.focus();return;}
+    const rowNode=entry.selector?region.querySelector(entry.selector):findRow();
+    if(!rowNode){jump(entry.section);toast(findLabel('missing'));input.focus();return;}
+    let dest=entry.selector?rowNode:rowNode.querySelector('button:not([disabled]),select:not([disabled]),input:not([disabled]),textarea:not([disabled]),[role=switch]:not([disabled])')||rowNode;
+    if(dest.disabled){dest=dest.closest('label')||rowNode;dest.tabIndex=-1;}
+    if(dest===rowNode&&!entry.selector)dest.tabIndex=-1;
+    scroller.scrollTop+=sectionOffset(rowNode)-8;
+    markSection(entry.section);
+    dest.focus({preventScroll:true});
+    // A wrapped description can be taller than the mini viewport. Keep the
+    // action (not merely the beginning of its row) inside the actual scroll
+    // pane; zoomed DOMRects use viewport px rather than scrollTop units.
+    function keepTargetVisible(){
+      if(disposed||!dest.isConnected||document.activeElement!==dest)return;
+      const r=dest.getBoundingClientRect(), v=scroller.getBoundingClientRect();
+      const z=scroller.currentCSSZoom||v.height/scroller.offsetHeight||1;
+      const gap=Math.min(4,Math.max(0,(v.height-r.height)/2));
+      const delta=r.height>v.height ? (r.top+r.bottom-v.top-v.bottom)/2 :
+        r.bottom>v.bottom-gap ? r.bottom-v.bottom+gap : r.top<v.top+gap ? r.top-v.top-gap : 0;
+      scroller.scrollTop+=delta/z;
+    }
+    keepTargetVisible();requestAnimationFrame(keepTargetVisible);
+    if(entry.id==='gallery')dest.click();
+  }
+  currentFind=selectFound;
+  input.addEventListener('input',()=>{query=input.value;scroller.scrollTop=0;paintFind();});
+  function clearFind(){query=input.value='';paintFind();input.focus();syncSection();}
+  clearButton.addEventListener('click',clearFind);
+  root.addEventListener('keydown',key);
+  function key(e){if(e.key==='Escape'&&query&&(panel.contains(e.target)||e.target===input)){e.preventDefault();clearFind();}}
+  bindResultKeys(input,hitList);
   build_();
-  if (SECTIONS.includes(section)) requestAnimationFrame(() => jump(section));
+  if(find)requestAnimationFrame(()=>selectFound(find));
+  else if (SECTIONS.includes(section)) requestAnimationFrame(() => jump(section));
   loadPolicy();
-  const signature = () => JSON.stringify([store.policy, { ...store.prefs, fxMode: 0, motionLab: 0 }]);
+  const signature = () => JSON.stringify([store.policy, { ...store.prefs, fxMode: 0, motionLab: 0, dockLayout: 0 }]);
   let last = signature();
   const offTypography = fontRuntime.on(event => {
     if (disposed || event?.type !== 'effective') return;
@@ -894,7 +974,8 @@ export function mount(root, { section } = {}) {
   });
   return () => {
     disposed = true;
-    clearTimeout(searchTimer);
+    if(currentFind===selectFound)currentFind=null;
+    root.removeEventListener('keydown',key);
     cancelAnimationFrame(scrollFrame);
     compactMedia.removeEventListener('change', updateSearchPlaceholder);
     off();

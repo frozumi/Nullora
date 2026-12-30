@@ -1,3 +1,5 @@
+import { openFinder } from './pages/find-view.js';
+import { emphasisMode, label as findLabel } from './settings-finder.js';
 import { exitApp, inApp, onTrayProblem, setTrayLanguage, setTrayNotifications, setWindowSize, win } from './api.js';
 import { allowsMotion, fx } from './fx.js';
 import { motion } from './motion-lab.js';
@@ -160,6 +162,20 @@ export function go(page, params = {}) {
   }
 }
 
+function findInApp() {
+  if(document.querySelector('.backdrop,.onboarding,[aria-modal="true"]'))return;
+  void openFinder(result=>{
+    if(result.route){go(result.route);return;}
+    if(current==='settings' && settings.revealSetting(result))return;
+    go('settings',{find:result});
+  });
+}
+document.addEventListener('keydown',e=>{
+  if(e.defaultPrevented||e.repeat||e.isComposing||!e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.key.toLowerCase()!=='k')return;
+  if(e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"]),.backdrop,.onboarding')||
+    document.querySelector('.backdrop,.onboarding,[aria-modal="true"]'))return;
+  e.preventDefault();findInApp();
+});
 function renderTitlebar() {
   const bar = document.getElementById('titlebar');
   const compact = store.prefs.size === 'compact';
@@ -175,6 +191,11 @@ function renderTitlebar() {
       <button data-act="max" title="${esc(t('tb.max'))}" aria-label="${esc(t('tb.max'))}">${icon('max')}</button>
       <button class="close" data-act="close" title="${esc(t('tb.close'))}" aria-label="${esc(t('tb.close'))}">${icon('close')}</button>
     </div>`;
+  if(store.prefs.lookStyle!=='classic'){
+    const findButton=el('<button type="button" data-app-find aria-keyshortcuts="Control+K">'+icon('search')+'</button>');
+    findButton.setAttribute('aria-label',findLabel('find'));findButton.title=findLabel('find')+' (Ctrl+K)';
+    findButton.addEventListener('click',findInApp);bar.querySelector('.caption').prepend(findButton);
+  }
   bar.prepend(titleSymbol.el);
   bar.querySelector('[data-act="size"]').addEventListener('click', () => {
     const next = mini ? (store.prefs.restoreSize || 'normal') : compact ? 'normal' : 'compact';
@@ -377,6 +398,7 @@ export function applyPrefs({ rerender = true } = {}) {
   const themeChanged=applyTheme();
   applyColors();
   document.documentElement.dataset.lookStyle = store.prefs.lookStyle==='classic'?'classic':'glass';
+  document.documentElement.dataset.textEmphasis = emphasisMode(store.prefs);
   document.documentElement.dataset.font = store.prefs.font || 'inter';
   syncTypographyPreference();
   if (fx.mode() !== store.prefs.fxMode) fx.setMode(store.prefs.fxMode);
