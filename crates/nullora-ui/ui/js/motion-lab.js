@@ -91,7 +91,7 @@ export function createMotionEngine({ doc, win, environment, observeEnvironment =
     const env = environment();
     return effectiveMotionLab(override, {
       ...env, preview, activeCount: budget ? records.size : 0,
-      fallback: doc.documentElement?.dataset?.stateTone === 'alarm' || Boolean(env.fallback),
+      fallback: doc.documentElement?.dataset?.stateTone === 'alarm' || doc.documentElement?.dataset?.historicalAlarm==='true' || Boolean(env.fallback),
     });
   }
 
@@ -378,7 +378,7 @@ function browserEngine() {
     // The existing status chrome sets this attribute on true alarm. Cancel
     // optional effects immediately even if there is no fx tier change.
     const observer = typeof MutationObserver === 'function' && document.documentElement ? new MutationObserver(listener) : null;
-    observer?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-state-tone','data-look-style'] });
+    observer?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-state-tone','data-historical-alarm','data-look-style'] });
     return () => {
       off();
       for (const query of monitors) {

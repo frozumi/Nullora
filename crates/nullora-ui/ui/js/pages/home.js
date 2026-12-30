@@ -333,9 +333,10 @@ function openCoverage(requested) {
 }
 
 async function showDetails() {
-  const status = store.prefs.lookStyle !== 'classic' ? homeObservation(store,performance.now()).status : store.offline ? null : store.status;
+  const observation=homeObservation(store,performance.now()),status=observation.status;
   const v = verdict({...store,status});
   const target = v.coverageTarget;
+  const historicalAlarm=Boolean(observation.lastAlarm);
   const body = el(`<div class="proof">${v.evidence.map((row) => `<div class="proof-row ${row.state}">
     <span class="glyph" aria-hidden="true">${GLYPH[row.state] ? icon(GLYPH[row.state]) : ''}</span>
     <span class="label">${esc(proofLabel(row))}</span><span class="when">${esc(proofWhen(row))}</span></div>`).join('')}</div>`);
@@ -348,7 +349,8 @@ async function showDetails() {
     body.append(note);
   }
   const choice = await dialog({
-    title: titleOf(v), lead: store.forbidden ? t('security.accessText') : textOf(v, status), body,
+    title:store.prefs.lookStyle!=='classic'&&v.id==='down'?t('home.vpnUnavailable'):titleOf(v),
+    lead:store.forbidden?t('security.accessText'):historicalAlarm?t('home.cachedAlarm'):textOf(v,status),body,
     actions: [{ label: t('btn.done'), value: 'done' },
       ...(target ? [{label:t('coverage.open'),value:'coverage',kind:'solid'}] : [])],
   });
@@ -409,6 +411,7 @@ export function mount(root, params = {}) {
   bubblesButton.addEventListener('click', () => openCoverage(shownCoverage));
   const detailsButton = root.querySelector('.home-details');
   const compactDetail = detailsButton.querySelector('.home-details-coverage-label');
+  const defaultDetail=detailsButton.querySelector('.home-details-default');
   detailsButton.addEventListener('click', showDetails);
   const whole = root.querySelector('.home-whole');
   whole.addEventListener('click', () => openWholePc(whole));
@@ -512,6 +515,7 @@ export function mount(root, params = {}) {
     }else if(cachedAlarm)title.setAttribute('aria-description',visualNote);
     else title.removeAttribute('aria-description');
     if (visualStage) feed(visualStage, enabled);
+    if(stage&&(cachedAlarm?stage.forced!==0:stage.forced===0))stage.setTier(cachedAlarm?0:null);
     stage?.set({ id: v.id, progress });
     const ago0 = s?.lastCheck?.agoS;
     if (ago0 != null && ago0 < prevAgo && prevAgo !== Infinity) visualStage?.pulse(!!s.lastCheck.ok);
@@ -543,8 +547,15 @@ export function mount(root, params = {}) {
     text.title = !glass && shownCoverage ? t(`coverage.reason.${shownCoverage.reason}`,detailParams) : '';
     detailsButton.toggleAttribute('data-coverage-target',Boolean(shownCoverage));
     setText(compactDetail, !glass && shownCoverage ? t('coverage.detailsCompact',{name:shownCoverage.kind==='app'?detailParams.app:detailParams.bubble}) : '');
-    if (!glass && shownCoverage) detailsButton.setAttribute('aria-label',`${t('home.details')}: ${text.title}`);
-    else detailsButton.removeAttribute('aria-label');
+    setText(defaultDetail,glass&&cachedAlarm?t('home.priorAlarm'):t('home.details'));
+    if(glass&&cachedAlarm){
+      detailsButton.title=t('home.cachedAlarm');
+      detailsButton.setAttribute('aria-label',t('home.details')+': '+t('home.cachedAlarm'));
+    }else{
+      detailsButton.removeAttribute('title');
+      if(!glass&&shownCoverage)detailsButton.setAttribute('aria-label',`${t('home.details')}: ${text.title}`);
+      else detailsButton.removeAttribute('aria-label');
+    }
     bubblesButton.toggleAttribute('data-coverage-target', Boolean(shownCoverage));
     setText(bubblesLabel, t(shownCoverage ? 'coverage.openCompact' : 'home.bubbles'));
     const seal = t(`cap.${v.id}`);

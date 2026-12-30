@@ -129,7 +129,7 @@ const criticalSurfaces=[
 ].join(',');
 const isCriticalView=()=>current==='safety'||!!document.querySelector(criticalSurfaces);
 const departure=createCaptionDeparture({
-  eligible:()=>lifecycleAllowed()&&!isCriticalView()&&document.documentElement.dataset.stateTone!=='alarm'&&
+  eligible:()=>lifecycleAllowed()&&!isCriticalView()&&document.documentElement.dataset.stateTone!=='alarm'&&document.documentElement.dataset.historicalAlarm!=='true'&&
     ordinaryDeparture(store,verdict(store).id,performance.now(),FRESH_CHECK_S),
   duration:()=>cinematicWindow()?CINEMATIC_EXIT_MS:CAPTION_EXIT_MS,
   draw:(ms,kind)=>surface.drawExit(ms,kind)
@@ -422,7 +422,8 @@ function syncChrome(force = false) {
   lastVerdict = key;
   if(lastId!==v.id&&BAD.has(v.id))clearMotion();
   announce(v);
-  document.documentElement.dataset.stateTone = v.tone === 'alarm'||historicalAlarm ? 'alarm' : 'calm';
+  document.documentElement.dataset.stateTone = v.tone === 'alarm' ? 'alarm' : 'calm';
+  document.documentElement.dataset.historicalAlarm=String(historicalAlarm);
   syncAmbient();
   const neutralDown=store.prefs.lookStyle==='glass'&&v.id==='down';
   // Outside mounted Home there is no observed continuity. Never label a
@@ -643,7 +644,7 @@ async function boot() {
   fx.init(store.prefs.fxMode, win);
   bindTitlebarDoubleClick();
   const field = mountParticles(document.getElementById('field'));
-  const syncField = () => {try{field.setActive(fx.tier()===3&&fx.active()&&!['settings','safety'].includes(current)&&!BAD.has(lastId)&&!(store.prefs.lookStyle==='glass'&&store.prefs.size==='mini'&&current==='home'));}catch{}};
+  const syncField = () => {try{field.setActive(fx.tier()===3&&fx.active()&&!['settings','safety'].includes(current)&&!BAD.has(lastId)&&document.documentElement.dataset.historicalAlarm!=='true'&&!(store.prefs.lookStyle==='glass'&&store.prefs.size==='mini'&&current==='home'));}catch{}};
   syncAmbient=syncField;
   fx.on(syncField);
   syncField();

@@ -73,9 +73,9 @@ export function createPearlSymbol(options){
   return sym;
 }
 export function createGlassMascot(host,{intro=false}={}) {
-  let prefs=null;
+  let prefs=null,historical=false;
   const media=matchMedia(PEARL_REDUCE_MEDIA);
-  const cap=()=>media.matches||prefs?.contrast?0:null;
+  const cap=()=>media.matches||prefs?.contrast||historical?0:null;
   const stage=new Stage(host,{
     variant:'hero',intro:false,tier:cap(),alarmPalette:false,tinyOrnaments:true,peerRadius:.315,peerScale:.84,
     symbolFactory:createPearlSymbol
@@ -122,7 +122,7 @@ export function createGlassMascot(host,{intro=false}={}) {
   return {
     el, stage,
     update(v, sample, pipe, nextPrefs, progress) {
-      prefs=nextPrefs;gate();
+      prefs=nextPrefs;historical=Boolean(sample.lastAlarm);gate();
       const next=read(v,sample,pipe);
       if(last!==next)cancelIntro();
       last=next;
