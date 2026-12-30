@@ -4,18 +4,37 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 pub struct FirstPresentation {
     waiting: AtomicBool,
+    requested: AtomicBool,
 }
 
 impl FirstPresentation {
     pub fn new(start_hidden: bool) -> Self {
         Self {
             waiting: AtomicBool::new(!start_hidden),
+            requested: AtomicBool::new(false),
         }
     }
 
     /// Only the first of HTML layout, native timeout or user demand wins.
     pub fn take(&self) -> bool {
         self.waiting.swap(false, Ordering::SeqCst)
+    }
+
+    /// The single-instance Win32 callback can reenter the main thread while
+    /// WebView construction is still pumping native messages. Before HWND
+    /// registration an explicit user Open must be remembered, not dropped.
+    pub fn request_open(&self) {
+        self.requested.store(true, Ordering::SeqCst);
+    }
+
+    pub fn take_open_request(&self) -> bool {
+        self.requested.swap(false, Ordering::SeqCst)
+    }
+
+    /// Ordered with actual native hide on the UI thread.
+    pub fn dismiss(&self) {
+        self.take();
+        self.take_open_request();
     }
 }
 
@@ -36,6 +55,30 @@ mod tests {
         let gate = FirstPresentation::new(false);
         assert!(gate.take());
         assert!(!gate.take());
+    }
+
+    #[test]
+    fn user_open_before_hidden_webview_registration_is_not_lost_or_doubled() {
+        let gate = FirstPresentation::new(true);
+        gate.request_open();
+        gate.request_open(); // Multiple opens coalesce before creation.
+        assert!(!gate.take());
+        assert!(gate.take_open_request());
+        assert!(!gate.take_open_request());
+        assert!(!gate.take());
+    }
+
+    #[test]
+    fn os_dismissal_before_registration_revokes_older_open_and_cold_watchdog() {
+        for start_hidden in [false, true] {
+            let gate = FirstPresentation::new(start_hidden);
+            gate.request_open();
+            gate.dismiss();
+            assert!(!gate.take());
+            assert!(!gate.take_open_request());
+            gate.request_open(); // A later explicit Open is still honored.
+            assert!(gate.take_open_request());
+        }
     }
 
     #[test]
