@@ -163,8 +163,21 @@ async fn check_app_paths(paths: Vec<String>) -> Value {
 }
 
 #[tauri::command]
-fn exit_app(app: AppHandle) {
-    app.exit(0);
+fn exit_app(window: tauri::WebviewWindow) {
+    if window.label() != "main" {
+        return;
+    }
+    let w = window.clone();
+    // OS hide/minimize may have won while the renderer was painting a caption
+    // departure. Never turn a late JS timer into Quit from the tray. The tray's
+    // own explicit Quit still exits independently, even when no window is shown.
+    window
+        .run_on_main_thread(move || {
+            if w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(true) {
+                w.app_handle().exit(0);
+            }
+        })
+        .ok();
 }
 
 #[tauri::command]
@@ -436,6 +449,7 @@ fn main() {
                 api.prevent_close();
                 // OS close/Alt+F4 keeps its existing immediate hide semantics.
                 window.state::<presentation::FirstPresentation>().take();
+                window.emit("window-dismissed", "os-hide").ok();
                 window.hide().ok();
             }
         })

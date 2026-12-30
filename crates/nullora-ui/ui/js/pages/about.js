@@ -1,8 +1,8 @@
-import { buildInfo, checkForUpdates, exitApp, openUpdateRelease, previewUpdateVersion } from '../api.js';
+import { buildInfo, checkForUpdates, openUpdateRelease, previewUpdateVersion } from '../api.js';
 import { getLang, t } from '../i18n.js';
 import { icon } from '../icons.js';
 import { openDoc } from '../legal.js';
-import { go, legalFooter } from '../main.js';
+import { go, legalFooter, requestWindowQuit } from '../main.js';
 import { Stage } from '../stage.js';
 import { copyIcon, copyText, esc, toast } from '../ui.js';
 import { createUpdateCenter } from '../update-center.js';
@@ -197,7 +197,7 @@ export function mount(root, params = {}) {
   root.querySelector('.about-footer').append(legalFooter());
   root.querySelector('[data-about="authors"]').addEventListener('click', () => openDoc('AUTHORS.md'));
   root.querySelector('[data-about="safety"]').addEventListener('click', () => go('safety'));
-  root.querySelector('[data-about="exit"]').addEventListener('click', exitApp);
+  root.querySelector('[data-about="exit"]').addEventListener('click', requestWindowQuit);
   const buildPromise = buildInfo().catch(() => null);
   showBuild(root.querySelector('.about-build'), buildPromise);
   const closeUpdates = showUpdates(root.querySelector('.about-updates'), buildPromise);

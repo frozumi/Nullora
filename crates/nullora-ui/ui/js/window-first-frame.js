@@ -24,6 +24,20 @@
     void veil.getBoundingClientRect().width;
     const native = window.__TAURI__?.core;
     if (native) {
+      const close=veil.querySelector('[data-window-close]');
+      if(close){
+        close.hidden=false;
+        const label=prefs.closeToTray===false
+          ? (root.lang==='ru'?'Закрыть Nullora':'Quit Nullora')
+          : (root.lang==='ru'?'Скрыть в трей':'Hide to tray');
+        close.setAttribute('aria-label',label);close.title=label;
+        close.addEventListener('click',()=>{
+          if(!['boot','unavailable'].includes(veil.dataset.phase))return;
+          // No observation is available; an explicit early close is immediate.
+          try {const action=prefs.closeToTray===false?native.invoke('exit_app'):
+            window.__TAURI__.window.getCurrentWindow().hide();Promise.resolve(action).catch(()=>{});}catch{}
+        });
+      }
       let signalled = false;
       const signal=()=>{
         if(signalled)return;
@@ -38,7 +52,10 @@
       try {
         // Register before requesting the initial show. A bad listener may not
         // hold the native shell hostage; the host also has its own watchdog.
-        Promise.resolve(window.__TAURI__.event?.listen('window-presented',receive)).then(signal,signal);
+        const events=window.__TAURI__.event;
+        Promise.all([events?.listen('window-presented',receive),events?.listen('window-dismissed',({payload}={})=>{
+          if(payload==='os-hide')document.dispatchEvent(new Event('nullora:window-dismissed'));
+        })]).then(signal,signal);
         setTimeout(signal,65);
       } catch { signal(); }
     } else root.dataset.windowPresentation = 'web';
@@ -59,9 +76,22 @@
     return true;
   }
   if (!ready()) {
-    const watch = new MutationObserver(() => { if (ready()) watch.disconnect(); });
-    watch.observe(root, {childList:true, subtree:true});
-    const retry=()=>{if(!firstShown&&!ready())return;watch.disconnect();window.removeEventListener('load',retry,true);};
+    // CSS layout can become ready *without* a DOM mutation; DOMContentLoaded
+    // waits for deferred modules. Observe paint-ready layout independently even
+    // if the complete main module graph is intentionally held or fails to load.
+    let timer=0,tries=0;
+    const stop=()=>{
+      watch.disconnect();clearTimeout(timer);
+      document.removeEventListener('load',retry,true);
+      window.removeEventListener('load',retry,true);
+      document.removeEventListener('DOMContentLoaded',retry);
+    };
+    const retry=()=>{if(firstShown||ready()){stop();return true;}return false;};
+    const watch=new MutationObserver(retry);
+    watch.observe(root,{childList:true,subtree:true});
+    const probe=()=>{if(!retry()&&++tries<84)timer=setTimeout(probe,24);};
+    timer=setTimeout(probe,0);
+    document.addEventListener('load',retry,true);
     window.addEventListener('load',retry,true);
     document.addEventListener('DOMContentLoaded',retry,{once:true});
   }

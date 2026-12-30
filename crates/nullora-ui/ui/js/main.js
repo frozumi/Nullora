@@ -136,6 +136,7 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden){departure.cancel();surface.cancel();return;}
   syncWindowMotion();
 });
+document.addEventListener('nullora:window-dismissed',()=>{departure.cancel();surface.cancel();});
 document.addEventListener('nullora:window-presented',e=>{
   if(!['cold','restore'].includes(e.detail))return;
   const present=()=>{if(!isCriticalView())surface.present(e.detail);};
@@ -145,7 +146,7 @@ document.addEventListener('nullora:window-presented',e=>{
 for(const type of ['pointerdown','keydown'])window.addEventListener(type,e=>{
   if(!departure.waiting&&!departure.holding){surface.cancel();return;}
   const activate=type==='pointerdown'?e.button===0:['Enter',' '].includes(e.key);
-  if(activate&&e.target?.closest?.('#titlebar [data-act=close]'))departure.finish();
+  if(activate&&e.target?.closest?.('#titlebar [data-act=close],[data-about=exit]'))departure.finish();
   else departure.cancel();
 },{capture:true,passive:true});
 window.addEventListener('pagehide',()=>{departure.cancel();surface.cancel();});
@@ -222,6 +223,9 @@ document.addEventListener('keydown',e=>{
     document.querySelector('.backdrop,.onboarding,[aria-modal="true"]'))return;
   e.preventDefault();findInApp();
 });
+export function requestWindowQuit() {
+  clearMotion();departure.request(exitApp,'exit');
+}
 function renderTitlebar() {
   const bar = document.getElementById('titlebar');
   const compact = store.prefs.size === 'compact';

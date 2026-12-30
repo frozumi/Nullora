@@ -50,6 +50,13 @@
 .window-message:empty {display:none}
 .window-retry {pointer-events:auto;position:relative;z-index:1;min-height:36px;border:1px solid var(--wl-edge);
   color:var(--wl-ink);background:var(--wl-ground);padding:5px 14px;border-radius:6px}
+.window-first-close {display:none}
+#window-veil:is([data-phase="boot"],[data-phase="unavailable"]) .window-first-close:not([hidden]) {
+  display:grid;place-items:center;position:absolute;inset:0 0 auto auto;width:46px;height:34px;
+  pointer-events:auto;color:var(--wl-ink);background:transparent;border:0;border-radius:0;
+  -webkit-app-region:no-drag;
+}
+.window-first-close:hover,.window-first-close:focus-visible {background:color-mix(in srgb,var(--wl-edge) 16%,transparent)}
 .window-motion-line {display:none;inset:-15% -30%;background:linear-gradient(112deg,transparent 43%,rgb(var(--wl-reflect)/.035) 47%,rgb(var(--wl-reflect)/.19) 49.9%,transparent 50.05%,transparent 55%);}
 #window-veil[data-phase="boot"] .window-sign .wl-outline {stroke-dasharray:1;animation:wl-trace 900ms cubic-bezier(.5,0,.2,1) both}
 #window-veil[data-phase="boot"] .window-baseline::after {animation:wl-baseline 1210ms ease-in-out infinite alternate}

@@ -53,6 +53,6 @@ export function createCaptionDeparture({eligible,draw,duration=()=>CAPTION_EXIT_
       if(typeof item.cleanup!=='function')finish(true);
     } catch {finish(true);}
   }
-  return {request,finish:()=>finish(true),cancel,sync(){if(pending&&!allowed())finish(true);},
+  return {request,finish:()=>finish(true),cancel,sync(){if((pending||held)&&!allowed()){if(pending)finish(true);else releaseHeld();}},
     get waiting(){return !!pending;},get holding(){return !!held;}};
 }
