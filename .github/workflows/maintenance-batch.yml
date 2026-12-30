@@ -1,7 +1,7 @@
-name: Nullora 2.0.0 Beta 3 package and native preflight
+name: Nullora 2.0.0 Beta 4 package and native preflight
 on:
   push:
-    branches: [qa/beta3-entry-ba94a3c]
+    branches: [qa/beta4-entry-fd725a9]
     paths: ['.github/workflows/maintenance-batch.yml','packaging/maintenance-batch/targets.json']
 permissions: {contents: read, actions: read}
 jobs:
@@ -22,7 +22,7 @@ jobs:
           assert isinstance(rows,list) and 1<=len(rows)<=9
           assert all(set(r)=={"version","sha"} and re.fullmatch(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)",r["version"]) and re.fullmatch("[0-9a-f]{40}",r["sha"]) for r in rows)
           assert len(set(r["version"] for r in rows))==len(rows)
-          if rows != [{"version":"2.0.0","sha":"ba94a3c997210e2599855526461b49396d687724"}]: raise SystemExit("Only the reviewed Beta 3 source is allowed.")
+          if rows != [{"version":"2.0.0","sha":"fd725a918ab1204067009c2255b0ec5e924463e6"}]: raise SystemExit("Only the reviewed Beta 4 source is allowed.")
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:print("matrix="+json.dumps({"include":rows},separators=(",",":")),file=f)
   package:
     needs: lock
@@ -44,7 +44,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          $branch='release-candidate/2.0.0-beta.3'
+          $branch='release-candidate/2.0.0-beta.4'
           $until=[datetime]::UtcNow.AddMinutes(27)
           do {
             $ref=gh api "repos/frozumi/Nullora/git/ref/heads/$branch" --jq '.object.sha'
@@ -86,7 +86,7 @@ jobs:
             if($LASTEXITCODE){exit $LASTEXITCODE}
           }
           if($env:VERSION -ceq '2.0.0'){
-            foreach($scenario in @('preview-control-center-acceptance.py','preview-beta-appearance.py')){
+            foreach($scenario in @('preview-control-center-acceptance.py','preview-beta-appearance.py','preview-legacy-choreography.py','preview-window-lifecycle.py','preview-bubbles-age-evidence.py')){
               & $testpy -I -B "$tests/$scenario"
               if($LASTEXITCODE){exit $LASTEXITCODE}
             }
@@ -108,7 +108,7 @@ jobs:
           if($meta.gitCommit -cne $env:EXPECTED_SHA -or $meta.version -cne $env:VERSION -or $meta.sourceModified -ne $false -or $meta.signedRelease -ne $false -or $meta.gitTag){throw 'Unclean or wrong provenance.'}
           if($env:VERSION -ceq '2.0.0'){
             $manifest=Get-Content -Raw "$out/RELEASE-MANIFEST.json"|ConvertFrom-Json
-            if($meta.releaseChannel -cne 'beta' -or $manifest.releaseChannel -cne 'beta' -or $meta.displayVersion -cne '2.0.0-beta.3' -or $manifest.displayVersion -cne '2.0.0-beta.3'){throw 'Beta identity missing in shipped metadata.'}
+            if($meta.releaseChannel -cne 'beta' -or $manifest.releaseChannel -cne 'beta' -or $meta.displayVersion -cne '2.0.0-beta.4' -or $manifest.displayVersion -cne '2.0.0-beta.4'){throw 'Beta identity missing in shipped metadata.'}
           }
           & $py -I -B ./packaging/release-assets.py verify $out $env:VERSION
           if($LASTEXITCODE){exit $LASTEXITCODE}
@@ -136,12 +136,25 @@ jobs:
           $hash=$line[0].Substring(0,64)
           Copy-Item -LiteralPath "$dir/$name" -Destination "$env:RUNNER_TEMP/$name"
           $id=@{version=$env:VERSION;setupSha=$hash}
-          if($env:VERSION -ceq '2.0.0'){$id.displayVersion='2.0.0-beta.3'}
+          if($env:VERSION -ceq '2.0.0'){$id.displayVersion='2.0.0-beta.4'}
           $id |ConvertTo-Json|Set-Content -LiteralPath ./gate/packaging/installer-entry/target.json
           & ./gate/packaging/installer-entry/preflight.ps1
+      - name: Exercise actual packaged app HWND on disposable Windows without service
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          & ./gate/packaging/native-app-entry/preflight.ps1 -Checked "$env:GITHUB_WORKSPACE/checked" -ExpectedSha $env:EXPECTED_SHA -ReceiptDirectory "$env:GITHUB_WORKSPACE/native-ui-receipt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: nullora-native-ui-beta.4-${{ matrix.sha }}
+          path: native-ui-receipt/*
+          if-no-files-found: warn
+          compression-level: 0
+          retention-days: 7
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: nullora-candidate-2.0.0-beta.3-${{ matrix.sha }}
+          name: nullora-candidate-2.0.0-beta.4-${{ matrix.sha }}
           path: checked/*
           if-no-files-found: error
           compression-level: 0

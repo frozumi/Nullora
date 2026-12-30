@@ -2,7 +2,7 @@
 $ErrorActionPreference='Stop'
 if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:GITHUB_REPOSITORY -cne 'frozumi/Nullora') { throw 'Requires the isolated official GitHub runner.' }
 $t=Get-Content -Raw "$PSScriptRoot/target.json" | ConvertFrom-Json
-if($t.version -cne '2.0.0' -or $t.displayVersion -cne '2.0.0-beta.3'){throw 'Expected numeric 2.0.0 and explicit Beta 3 display identity.'}
+if($t.version -cne '2.0.0' -or $t.displayVersion -cne '2.0.0-beta.4'){throw 'Expected numeric 2.0.0 and explicit Beta 4 display identity.'}
 $display=$t.displayVersion
 $exe=Join-Path $env:RUNNER_TEMP "Nullora-$($t.version)-Setup-x64.exe"
 if ((Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant() -cne $t.setupSha) { throw 'Wrong installer.' }
