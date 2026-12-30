@@ -205,7 +205,7 @@ export async function fontBytes(id){
 }
 
 export function exitApp() {
-  if (T) T.core.invoke('exit_app');
+  if (T) return T.core.invoke('exit_app');
 }
 
 export async function runsAtLogin() {

@@ -1,0 +1,95 @@
+/* Presentation only. All moving ink is on this non-interactive sheet, not a
+   blur/filter on the text or a transformation of the controls' hit targets. */
+#window-veil {
+  --wl-ground:#080808; --wl-foot:#151515; --wl-ink:#f1f1ef;
+  --wl-low:#858584; --wl-edge:#d6d6d3; --wl-reflect:255 255 253;
+  --wl-span:clamp(92px,20vmin,152px);
+  position:fixed; inset:0; z-index:7; pointer-events:none;
+  display:block; overflow:hidden; isolation:isolate; color:var(--wl-ink);
+  font:500 15px/1.25 "Segoe UI Variable","Segoe UI",system-ui,sans-serif;
+  user-select:none; touch-action:auto; -webkit-app-region:no-drag;
+}
+#window-veil[hidden] {display:none!important}
+:root[data-theme="light"] #window-veil {
+  --wl-ground:#f7f7f6;--wl-foot:#e7eaf1;--wl-ink:#222a35;
+  --wl-low:#637183;--wl-edge:#7c8999;--wl-reflect:255 255 255;
+}
+.window-skin,.window-rim,.window-mark-place,.window-lockup,.window-motion-line {
+  position:absolute; pointer-events:none;
+}
+.window-skin {
+  inset:0;
+  background:radial-gradient(ellipse 50% 39% at 50% 54%,rgb(var(--wl-reflect) / .075),transparent 74%),
+    linear-gradient(163deg,var(--wl-ground) 27%,var(--wl-foot));
+}
+.window-rim {
+  inset:0;overflow:hidden;
+  box-shadow:inset 0 0 0 1px rgb(var(--wl-reflect)/.09);
+}
+.window-rim::before,.window-rim::after {
+  content:"";position:absolute;left:-13%;width:126%;height:52%;
+  border:1px solid color-mix(in srgb,var(--wl-edge) 25%,transparent);
+  border-radius:50%; transform:rotate(-8deg);
+}
+.window-rim::before {top:-46%;box-shadow:0 5px 14px -13px var(--wl-edge)}
+.window-rim::after {bottom:-46%;box-shadow:0 -6px 16px -14px var(--wl-edge)}
+.window-mark-place {inset:0;display:grid;place-items:center;overflow:hidden;}
+.window-lockup {
+  position:relative;isolation:isolate;display:grid;place-items:center;
+  gap:clamp(7px,1.3vmin,13px);width:fit-content;max-width:95%;
+}
+.window-sign {display:block;width:var(--wl-span);height:var(--wl-span);overflow:visible}
+.window-sign .wl-facet {fill:none;stroke:currentColor;stroke-width:.7;opacity:.55}
+.window-sign .wl-outline {fill:none;stroke:currentColor;stroke-width:1.08;opacity:.48}
+.window-sign .wl-silver {stop-color:var(--wl-ink)}
+.window-sign .wl-smoke {stop-color:var(--wl-low)}
+.window-word {font-size:clamp(20px,3.4vmin,33px);font-weight:610;line-height:1.1;letter-spacing:-.045em}
+.window-baseline {width:59px;height:1px;overflow:hidden;background:color-mix(in srgb,var(--wl-edge) 23%,transparent);margin-top:4px}
+.window-baseline::after {content:"";display:block;width:48%;height:1px;background:var(--wl-edge)}
+.window-message {font-size:13px;line-height:1.4;color:var(--wl-ink);max-width:22rem;text-align:center}
+.window-message:empty {display:none}
+.window-retry {pointer-events:auto;position:relative;z-index:1;min-height:36px;border:1px solid var(--wl-edge);
+  color:var(--wl-ink);background:var(--wl-ground);padding:5px 14px;border-radius:6px}
+.window-motion-line {display:none;inset:-15% -30%;background:linear-gradient(112deg,transparent 43%,rgb(var(--wl-reflect)/.035) 47%,rgb(var(--wl-reflect)/.19) 49.9%,transparent 50.05%,transparent 55%);}
+#window-veil[data-phase="boot"] .window-sign .wl-outline {stroke-dasharray:1;animation:wl-trace 900ms cubic-bezier(.5,0,.2,1) both}
+#window-veil[data-phase="boot"] .window-baseline::after {animation:wl-baseline 1210ms ease-in-out infinite alternate}
+#window-veil[data-phase="unavailable"] .window-baseline {display:none}
+@keyframes wl-trace {from{stroke-dashoffset:1;opacity:.08}to{stroke-dashoffset:0;opacity:.48}}
+@keyframes wl-baseline {from{transform:translateX(-95%)}to{transform:translateX(203%)}}
+
+/* Once the shell actually mounts its controls/verdict are legible. Only the
+   status artwork slot gets the signature hand-off; input cancels it immediately. */
+#window-veil:is([data-phase="enter"],[data-phase="restore"]) .window-skin {opacity:0}
+#window-veil:is([data-phase="enter"],[data-phase="restore"]) .window-motion-line {display:block;opacity:0}
+#window-veil:is([data-phase="enter"],[data-phase="restore"]) .window-mark-place {
+  inset:var(--wl-top,0px) auto auto var(--wl-left,0px);
+  width:var(--wl-width,0px);height:var(--wl-height,0px);
+}
+#window-veil:is([data-phase="enter"],[data-phase="restore"]) .window-lockup {width:100%;height:100%;gap:0}
+#window-veil:is([data-phase="enter"],[data-phase="restore"]) :is(.window-sign,.window-word,.window-baseline,.window-message,.window-retry) {display:none}
+#window-veil:is([data-phase="enter"],[data-phase="restore"]) .window-lockup::before,
+#window-veil:is([data-phase="enter"],[data-phase="restore"]) .window-lockup::after {
+  content:"";position:absolute;left:8%;top:7%;width:21%;height:25%;
+  border-top:1px solid var(--wl-edge);border-left:1px solid var(--wl-edge);border-radius:10px 0 0 0;opacity:.67;
+}
+#window-veil:is([data-phase="enter"],[data-phase="restore"]) .window-lockup::after {
+  left:auto;top:auto;right:8%;bottom:7%;transform:rotate(180deg);
+}
+/* Exit and tray-hide are different full-surface gestures. Unlike entrance,
+   they come after a real user request; the status/controls stay in place. */
+#window-veil:is([data-phase="exit"],[data-phase="hide"]) .window-skin {opacity:0}
+#window-veil:is([data-phase="exit"],[data-phase="hide"]) :is(.window-word,.window-baseline,.window-message,.window-retry) {display:none}
+#window-veil:is([data-phase="exit"],[data-phase="hide"]) .window-sign {width:clamp(66px,14vmin,110px);height:auto}
+#window-veil:is([data-phase="exit"],[data-phase="hide"]) .window-rim {border:1px solid var(--wl-edge);}
+#window-veil[data-phase="hide"] .window-rim {border-bottom-width:2px}
+:root[data-look-style="glass"] #app {animation:none} /* No historic appIn blur over text. */
+@media (max-height:420px) {#window-veil {--wl-span:76px}.window-word{font-size:19px}.window-lockup{gap:6px}}
+@media (prefers-reduced-motion:reduce),(prefers-contrast:more),(prefers-reduced-transparency:reduce),(forced-colors:active) {
+  #window-veil * {animation:none!important;transition:none!important}
+  #window-veil .window-motion-line {display:none}
+}
+:root[data-window-still="true"] #window-veil * {animation:none!important;transition:none!important}
+@media (forced-colors:active) {
+  #window-veil {--wl-ground:Canvas;--wl-foot:Canvas;--wl-ink:CanvasText;--wl-low:CanvasText;--wl-edge:CanvasText}
+  #window-veil .window-skin{background:Canvas}
+}

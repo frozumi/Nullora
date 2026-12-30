@@ -1,6 +1,7 @@
 import { openFinder } from './pages/find-view.js';
 import { emphasisMode, label as findLabel } from './settings-finder.js';
-import {createCaptionDeparture,drawCaptionDeparture} from './caption-departure.js';
+import {createCaptionDeparture} from './caption-departure.js';
+import {CAPTION_EXIT_MS,CINEMATIC_EXIT_MS,createWindowSurface,ordinaryDeparture} from './window-lifecycle.js';
 import { exitApp, inApp, onTrayProblem, setTrayLanguage, setTrayNotifications, setWindowSize, win } from './api.js';
 import { allowsMotion, fx } from './fx.js';
 import { motion } from './motion-lab.js';
@@ -113,26 +114,44 @@ const studioOn=()=>store.prefs.lookStyle==='glass'&&store.prefs.motionLab?.enabl
 const studioCue=(target,scene,fallback,options)=>cue(target,studioOn()?scene:fallback,options);
 const labActive=family=>{try{return motion.isActive(family);}catch{return false;}};
 
+const quietMedia=matchMedia('(prefers-reduced-motion: reduce), (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active)');
+const lifecycleAllowed=()=>!quietMedia.matches&&store.prefs.contrast!==true&&
+  !['static','minimal'].includes(store.prefs.fxMode)&&fx.active()&&fx.tier()>=2;
+const cinematicWindow=()=>studioOn()&&store.prefs.motionLab?.cinematic===true&&fx.tier()===3;
+const surface=createWindowSurface(document,{canMove:lifecycleAllowed,cinematic:cinematicWindow,
+  isShown:win?async()=>await win.isVisible()&&!await win.isMinimized():null});
+const isCriticalView=()=>current==='safety'||!!document.querySelector('.backdrop,.dialog:not(.leaving),.onboarding,.toast.alarm,[aria-modal="true"],.hold-confirm:active');
 const departure=createCaptionDeparture({
-  eligible:()=>{
-    if(!studioOn()||store.prefs.motionLab?.cinematic!==true||store.prefs.contrast===true||
-       document.hidden||current==='safety'||document.querySelector('.dialog:not(.leaving),.onboarding,.toast.alarm')||
-       document.documentElement.dataset.stateTone==='alarm'||fx.tier()!==3||!motion.snapshot().active)return false;
-    const ms=performance.now()-store.statusReceivedAt;
-    if(!Number.isFinite(store.statusReceivedAt)||!Number.isFinite(ms)||ms<0||ms>3000||
-       !Number.isFinite(store.status?.lastCheck?.agoS)||store.status.lastCheck.agoS+ms/1000>FRESH_CHECK_S)return false;
-    return verdict(store).id==='active';
-  },draw:ms=>drawCaptionDeparture(document,ms)
+  eligible:()=>lifecycleAllowed()&&!isCriticalView()&&document.documentElement.dataset.stateTone!=='alarm'&&
+    ordinaryDeparture(store,verdict(store).id,performance.now(),FRESH_CHECK_S),
+  duration:()=>cinematicWindow()?CINEMATIC_EXIT_MS:CAPTION_EXIT_MS,
+  draw:(ms,kind)=>surface.drawExit(ms,kind)
 });
-motion.on(event=>{if(event.type==='state')departure.sync();});
-document.addEventListener('visibilitychange',()=>departure.sync());
+function syncWindowMotion() {departure.sync();surface.sync();}
+motion.on(event=>{if(event.type==='state')syncWindowMotion();});
+quietMedia.addEventListener('change',syncWindowMotion);
+document.addEventListener('visibilitychange',()=>{
+  // Native Alt+F4, taskbar/minimize and OS shutdown win immediately. Never
+  // dispatch a pending frontend Quit after the user/OS already hid the window.
+  if(document.hidden){departure.cancel();surface.cancel();return;}
+  syncWindowMotion();
+});
+document.addEventListener('nullora:window-presented',e=>{
+  if(!['cold','restore'].includes(e.detail))return;
+  const present=()=>{if(!isCriticalView())surface.present(e.detail);};
+  if(win)void fx.refreshWindow(win).then(present,present);else present();
+});
 // Never steal a later emergency/route/keyboard action to finish a decoration.
 for(const type of ['pointerdown','keydown'])window.addEventListener(type,e=>{
-  if(!departure.waiting)return;
-  if(e.target?.closest?.('#titlebar [data-act=close]'))departure.finish();else departure.cancel();
+  if(!departure.waiting&&!departure.holding){surface.cancel();return;}
+  const activate=type==='pointerdown'?e.button===0:['Enter',' '].includes(e.key);
+  if(activate&&e.target?.closest?.('#titlebar [data-act=close]'))departure.finish();
+  else departure.cancel();
 },{capture:true,passive:true});
+window.addEventListener('pagehide',()=>{departure.cancel();surface.cancel();});
 export function go(page, params = {}) {
   departure.cancel();
+  surface.cancel();
   if (!PAGES[page]) page = 'home';
   const request = ++navigation;
   const previousPage = mounted;
@@ -244,7 +263,7 @@ function renderTitlebar() {
   bar.querySelector('[data-act="close"]').addEventListener('click', () => {
     clearMotion();
     const close=store.prefs.closeToTray===false;
-    departure.request(()=>close?exitApp():win?.hide());
+    departure.request(()=>close?exitApp():win?.hide(),close?'exit':'hide');
   });
 }
 
@@ -361,6 +380,8 @@ function announce(v) {
 function syncChrome(force = false) {
   departure.sync();
   const v = verdict(store);
+  if(isCriticalView()||v.tone==='alarm'||store.forbidden||store.status?.busy||
+      (store.policyFresh===true&&v.id==='down'&&(store.policy?.mode==='whole'||store.policy?.bubbles?.some(b=>b.enabled===true))))surface.cancel();
   const key = `${v.id}|${store.pipe}|${store.prefs.lang}`;
   if (!force && key === lastVerdict) return v;
   lastVerdict = key;
@@ -436,7 +457,7 @@ function syncTypographyPreference() {
 
 export function applyPrefs({ rerender = true } = {}) {
   syncMotionPreference();
-  departure.sync();
+  syncWindowMotion();
   setLang(store.prefs.lang);
   setTrayLanguage(store.prefs.lang);
   const themeChanged=applyTheme();
@@ -563,9 +584,10 @@ function schedulePoll() {
 }
 
 fx.on((what) => {
+  syncWindowMotion();
   if (!allowsMotion()) {cueEpoch++;stopLegacyCues();}
   if (what==='visibility') {
-    if(fx.active()){refresh();studioCue(studioOn()?(document.querySelector('.glass-visual')||titleSymbol?.el):titleSymbol?.el,'window-return','shell-wake',{scope:'shell'});}
+    if(fx.active()){if(!isCriticalView())surface.present('visible');refresh();studioCue(studioOn()?(document.querySelector('.glass-visual')||titleSymbol?.el):titleSymbol?.el,'window-return','shell-wake',{scope:'shell'});}
     else clearMotion();
   }
 });
@@ -589,6 +611,7 @@ async function boot() {
   });
   if (inApp) setWindowSize(...(SIZES[store.prefs.size] || SIZES.compact));
   go('home');
+  surface.mount();
   studioCue(studioOn()?(document.querySelector('.glass-visual')||titleSymbol?.el):titleSymbol?.el,'window-arrival','shell-reveal',{scope:'shell'});
   await Promise.all([refresh(), loadPolicy()]);
   syncChrome(true);

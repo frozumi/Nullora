@@ -12,6 +12,7 @@ mod font_cache;
 mod font_model;
 mod fonts;
 mod notifications;
+mod presentation;
 mod recovery;
 mod reopen_plan;
 mod scan;
@@ -220,12 +221,49 @@ async fn build_info() -> Result<Value, String> {
     .map_err(|e| e.to_string())
 }
 
+fn present_window(w: &tauri::WebviewWindow) {
+    w.show().ok();
+    w.unminimize().ok();
+    w.set_focus().ok();
+}
+
 fn show_main(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        w.show().ok();
-        w.unminimize().ok();
-        w.set_focus().ok();
+    // Tray and second-instance callbacks may arrive on different threads.
+    // Order visibility, gate mutation and decoration events with OS CloseRequested.
+    let handle = app.clone();
+    app.run_on_main_thread(move || {
+        if let Some(w) = handle.get_webview_window("main") {
+            let first = handle.state::<presentation::FirstPresentation>().take();
+            let restored = !w.is_visible().unwrap_or(true) || w.is_minimized().unwrap_or(false);
+            present_window(&w);
+            if first || restored {
+                // Pure view event. Open while already visible does not replay.
+                w.emit("window-presented", if first { "cold" } else { "restore" })
+                    .ok();
+            }
+        }
+    })
+    .ok();
+}
+
+/// The original HTML mark is laid out; no service or preference is consulted
+/// by this command. An autostart-hidden or manually dismissed window stays hidden.
+#[tauri::command]
+fn window_shell_ready(window: tauri::WebviewWindow) {
+    if window.label() != "main" {
+        return;
     }
+    // Order the gate transition and the actual show with OS close/restore.
+    // If dispatching fails while shutting down, do not show from a worker.
+    let w = window.clone();
+    window
+        .run_on_main_thread(move || {
+            if w.state::<presentation::FirstPresentation>().take() {
+                present_window(&w);
+                w.emit("window-presented", "cold").ok();
+            }
+        })
+        .ok();
 }
 
 fn send(req: Request) {
@@ -349,6 +387,7 @@ fn main() {
             check_app_path,
             check_app_paths,
             exit_app,
+            window_shell_ready,
             run_at_login,
             set_run_at_login,
             build_info,
@@ -359,6 +398,7 @@ fn main() {
             updates::open_update_release
         ])
         .setup(move |app| {
+            app.manage(presentation::FirstPresentation::new(start_hidden));
             let tray = build_tray(app.handle())?;
             watch_tray(tray);
             let window = app
@@ -370,13 +410,32 @@ fn main() {
                 .ok_or_else(|| std::io::Error::other("Missing main window configuration"))?;
             WebviewWindowBuilder::from_config(app.handle(), window)?.build()?;
             if !start_hidden {
-                show_main(app.handle());
+                // A failed/slow WebView must not leave the window permanently hidden.
+                // Serialize visibility work on the UI thread; a tray/second-instance
+                // open or an OS close can consume this one-shot gate first.
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(1400));
+                    let app = handle.clone();
+                    handle
+                        .run_on_main_thread(move || {
+                            if let Some(w) = app.get_webview_window("main") {
+                                if app.state::<presentation::FirstPresentation>().take() {
+                                    present_window(&w);
+                                    w.emit("window-presented", "cold").ok();
+                                }
+                            }
+                        })
+                        .ok();
+                });
             }
             Ok(())
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
+                // OS close/Alt+F4 keeps its existing immediate hide semantics.
+                window.state::<presentation::FirstPresentation>().take();
                 window.hide().ok();
             }
         })

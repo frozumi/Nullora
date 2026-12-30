@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Nullora</title>
+  <script src="js/window-first-frame.js"></script>
   <link rel="icon" href="assets/brand/appicon/nullora-appicon.ico">
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/shell.css">
@@ -24,8 +25,30 @@
   <link rel="stylesheet" href="css/dock-adaptive.css">
   <link rel="stylesheet" href="css/live-mascot.css">
   <link rel="stylesheet" href="css/settings-atlas.css">
+  <link rel="stylesheet" href="css/window-lifecycle.css">
 </head>
 <body>
+  <!-- Real first frame, deliberately independent of the app module graph. -->
+  <div id="window-veil" data-phase="boot">
+    <div class="window-skin" aria-hidden="true"></div><div class="window-rim" aria-hidden="true"></div>
+    <div class="window-motion-line" aria-hidden="true"></div>
+    <div class="window-mark-place">
+      <div class="window-lockup">
+        <svg class="window-sign" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>
+          <linearGradient id="wl-metal" x1="0" x2=".86" y1="0" y2="1">
+            <stop offset="0" class="wl-silver"/><stop offset=".29" class="wl-smoke"/>
+            <stop offset=".48" class="wl-silver"/><stop offset=".88" class="wl-smoke"/><stop offset="1" class="wl-silver"/>
+          </linearGradient><mask id="wl-cut"><rect width="64" height="64" fill="#fff"/><circle cx="26.5" cy="26.2" r="3" fill="#000"/><circle cx="37.5" cy="26.2" r="3" fill="#000"/><path d="M26.5 44.5V34.5L37.5 44.5V34.5" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></mask></defs>
+          <path d="M14 17Q24 15.5 30 12.2Q32 11 34 12.2Q40 15.5 50 17V50.5C50 54 47 55.4 44 55.4C41 55.4 38.8 54 37.8 52.3C36.8 54 34.8 55.4 32 55.4C29.2 55.4 27.2 54 26.3 52.3C25.2 54 23 55.4 20 55.4C17 55.4 14 54 14 50.5Z" fill="url(#wl-metal)" mask="url(#wl-cut)"/>
+          <path class="wl-outline" d="M14 17Q24 15.5 30 12.2Q32 11 34 12.2Q40 15.5 50 17V50.5C50 54 47 55.4 44 55.4C41 55.4 38.8 54 37.8 52.3C36.8 54 34.8 55.4 32 55.4C29.2 55.4 27.2 54 26.3 52.3C25.2 54 23 55.4 20 55.4C17 55.4 14 54 14 50.5Z" pathLength="1"/>
+          <path class="wl-facet" d="M16 18.3Q24.5 17 32 13.65Q40 17.2 48 18.3"/>
+        </svg>
+        <span class="window-word">Nullora</span><span class="window-baseline" aria-hidden="true"></span>
+        <span class="window-message" data-window-status role="status">Opening app&#8230;</span>
+        <button hidden type="button" class="window-retry" data-window-retry>Try again</button>
+      </div>
+    </div><i id="window-mark-ready" hidden></i>
+  </div>
   <div class="app" id="app">
     <header class="titlebar" id="titlebar"></header>
     <nav class="nav" id="nav"></nav>

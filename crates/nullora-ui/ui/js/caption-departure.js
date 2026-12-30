@@ -1,46 +1,58 @@
-// Exclusive to the explicit caption Close button. Never installed on an OS
-// close/shutdown event, minimize, emergency, or a service/policy command.
-// A second activation skips the visual. A newer user action can supersede it.
-export const CAPTION_EXIT_MS=110;
-export function createCaptionDeparture({eligible,draw,clock=globalThis,now=()=>performance.now()}){
-  let pending=null,skipUntil=-Infinity;
-  function cancel(){
-    const item=pending;if(!item)return null;
-    pending=null;clock.clearTimeout(item.deadline);
-    try{item.cleanup?.();}catch{/* optional decoration */}return item;
+// Only a deliberate caption Close/Hide command may reserve a short visual
+// interval. Never used for OS close, emergency, policy, tray Quit or shutdown.
+import {CAPTION_EXIT_MS,CINEMATIC_EXIT_MS} from './window-lifecycle.js';
+export {CAPTION_EXIT_MS,CINEMATIC_EXIT_MS};
+
+export function createCaptionDeparture({eligible,draw,duration=()=>CAPTION_EXIT_MS,clock=globalThis,
+  now=()=>performance.now()}) {
+  let pending=null,held=null,skipUntil=-Infinity;
+  function releaseHeld(){
+    const old=held;if(!old)return;
+    held=null;clock.clearTimeout(old.fallback);
+    try{old.cleanup?.();}catch{}
   }
-  function finish(){
-    const item=cancel();if(!item)return;
-    // Coalesce pointerdown/keyup/click repeat even if the first dispatch
-    // happens on the timer boundary. No user-action task is queued after it.
-    skipUntil=now()+180;item.dispatch();
+  function take(){
+    const item=pending;if(!item)return null;
+    pending=null;clock.clearTimeout(item.deadline);return item;
+  }
+  function cancel(){
+    const item=take();releaseHeld();
+    try{item?.cleanup?.();}catch{}
+  }
+  function finish(immediate=false){
+    const item=take();if(!item)return;
+    skipUntil=now()+180;
+    if(immediate){try{item.cleanup?.();}catch{}item.cleanup=null;}
+    let result;
+    try {result=item.dispatch();} catch {try{item.cleanup?.();}catch{}return;}
+    // Keep the final frame until the real hide IPC completed, not until the
+    // JS timer fired (which would flash Home again before the HWND hides).
+    if(!item.cleanup){if(result&&typeof result.then==='function')Promise.resolve(result).catch(()=>{});return;}
+    if(!result||typeof result.then!=='function'){try{item.cleanup();}catch{}return;}
+    const h={cleanup:item.cleanup,fallback:0};held=h;
+    const done=()=>{if(held===h)releaseHeld();};
+    h.fallback=clock.setTimeout(done,400);
+    Promise.resolve(result).then(done,done);
+  }
+  function immediateDispatch(dispatch){
+    try {const value=dispatch();if(value&&typeof value.then==='function')Promise.resolve(value).catch(()=>{});}catch{}
   }
   function allowed(){try{return eligible()===true;}catch{return false;}}
-  function request(dispatch){
-    if(pending){finish();return;}
+  function request(dispatch,kind='exit'){
+    if(pending){finish(true);return;}
     if(now()<skipUntil)return;
-    if(!allowed()){dispatch();return;}
+    releaseHeld();
+    if(!allowed()){immediateDispatch(dispatch);return;}
+    let ms=CAPTION_EXIT_MS;
+    try{if(duration()===CINEMATIC_EXIT_MS)ms=CINEMATIC_EXIT_MS;}catch{}
     const item={dispatch,deadline:0,cleanup:null};
     pending=item;
-    try{
-      // Install the bounded fallback FIRST. Never await a WAAPI promise.
-      item.deadline=clock.setTimeout(finish,CAPTION_EXIT_MS);
-      item.cleanup=draw(CAPTION_EXIT_MS);
-      if(typeof item.cleanup!=='function')finish();
-    }catch{finish();}
+    try {
+      item.deadline=clock.setTimeout(()=>finish(),ms);
+      item.cleanup=draw(ms,kind);
+      if(typeof item.cleanup!=='function')finish(true);
+    } catch {finish(true);}
   }
-  return {request,finish,cancel,sync(){if(pending&&!allowed())finish();},get waiting(){return !!pending;}};
-}
-export function drawCaptionDeparture(doc,duration){
-  const node=doc.createElement('div');node.className='caption-departure';
-  node.setAttribute('aria-hidden','true');doc.body.append(node);
-  try{
-    if(typeof node.animate!=='function'){node.remove();return null;}
-    const anim=node.animate([
-      {opacity:.12,transform:'scale(1)'},{offset:.58,opacity:.92,transform:'scale(.987,.976)'},
-      {opacity:.24,transform:'scale(.976,.958)'}
-    ],{duration,fill:'none',easing:'cubic-bezier(.22,.62,.4,1)'});
-    anim.finished.catch(()=>{});
-    return ()=>{try{anim.cancel();}finally{node.remove();}};
-  }catch{node.remove();return null;}
+  return {request,finish:()=>finish(true),cancel,sync(){if(pending&&!allowed())finish(true);},
+    get waiting(){return !!pending;},get holding(){return !!held;}};
 }

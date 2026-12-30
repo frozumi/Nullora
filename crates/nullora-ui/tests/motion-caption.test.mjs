@@ -4,12 +4,12 @@ import {createCaptionDeparture,CAPTION_EXIT_MS} from '../ui/js/caption-departure
 function setup(drawOverride){
   const tasks=new Map();let now=0,clean=0,dispatch=0,installed=false,eligible=true;
   const unit=createCaptionDeparture({eligible:()=>eligible,draw:drawOverride??(ms=>{
-    assert.ok(installed&&ms===110);return ()=>{clean++;};
+    assert.ok(installed&&ms===270);return ()=>{clean++;};
   }),now:()=>now,clock:{setTimeout(f,ms){installed=true;const key=tasks.size+1;tasks.set(key,{f,ms});return key;},clearTimeout(key){tasks.delete(key);}}});
   return {unit,tasks,get count(){return dispatch;},get clean(){return clean;},go(){unit.request(()=>{dispatch++;});},
     tick(ms){now+=ms;for(const [,v] of [...tasks])if(v.ms<=ms)v.f();},deny(){eligible=false;unit.sync();}};
 }
-test('caption close dispatches once at 110ms independent of animation completion',()=>{
+test('caption close dispatches once at 270ms independent of animation completion',()=>{
  const f=setup();f.go();assert.equal(f.count,0);assert.equal(f.tasks.size,1);assert.equal(f.unit.waiting,true);f.tick(CAPTION_EXIT_MS);assert.equal(f.count,1);assert.equal(f.clean,1);
  f.go();assert.equal(f.count,1);assert.equal(f.tasks.size,0);f.tick(200);f.go();assert.equal(f.unit.waiting,true);
 });

@@ -46,7 +46,8 @@ let bad = 0;
 let good = 0;
 let longTasks = [];
 let initialized = false;
-let polling = false;
+let polling = null;
+let resampleWindow = false;
 
 // Read the hard safety gate live. A delayed media/visibility event cannot
 // advertise an active tier or schedule another decorative frame.
@@ -63,6 +64,7 @@ export const fx = {
   fps: () => liveTier() ? s.fps : 0,
   active: () => s.visible && !document.hidden,
   previewTier,
+  refreshWindow: pollWindow,
   on(fn) {
     listeners.add(fn);
     return () => listeners.delete(fn);
@@ -252,15 +254,21 @@ function setVisible(visible) {
   if (visible) document.dispatchEvent(new CustomEvent('nullora:wake'));
 }
 
-async function pollWindow(win) {
-  if (polling) return;
-  polling = true;
-  try {
-    const [shown, minimized] = await Promise.all([win.isVisible(), win.isMinimized()]);
-    setVisible(!document.hidden && shown && !minimized);
-  } catch {
-    setVisible(!document.hidden);
-  } finally { polling = false; }
+function pollWindow(win) {
+  // A real native restore may overtake an older isVisible reply. Queue one
+  // follow-up observation rather than letting that older result eat the wake.
+  if (polling) {resampleWindow=true;return polling;}
+  const run=async()=>{
+    do {
+      resampleWindow=false;
+      try {
+        const [shown,minimized]=await Promise.all([win.isVisible(),win.isMinimized()]);
+        if(!resampleWindow)setVisible(!document.hidden&&shown&&!minimized);
+      } catch {if(!resampleWindow)setVisible(!document.hidden);}
+    } while(resampleWindow);
+  };
+  polling=run().finally(()=>{polling=null;});
+  return polling;
 }
 
 function init(initialMode, win = null) {
@@ -270,7 +278,11 @@ function init(initialMode, win = null) {
   if (s.mode === 'adaptive') s.auto = 3;
   document.addEventListener('visibilitychange', () => setVisible(!document.hidden));
   mqReduce.addEventListener('change', () => recompute('reduceMotion'));
-  if (win) { pollWindow(win); setInterval(() => pollWindow(win), 2500); }
+  if (win) {
+    pollWindow(win); setInterval(() => pollWindow(win), 2500);
+    // WebView2 visibility can catch up one native focus event after show/unminimize.
+    window.addEventListener('focus',()=>pollWindow(win));
+  }
   if (window.PerformanceObserver?.supportedEntryTypes?.includes('longtask')) {
     new PerformanceObserver((list) => {
       if (!fx.active()) return;
