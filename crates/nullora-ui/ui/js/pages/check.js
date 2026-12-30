@@ -4,7 +4,7 @@ import { diagnosticAttempt, diagnosticGuide, compareDiagnosticAttempts } from '.
 import { renderDiagnosticGuide } from '../diagnostic-guide-view.js';
 import { coverageReport, resolveCoverageTarget } from '../coverage-evidence.js';
 import { openReport } from './report.js';
-import { Stage } from '../stage.js';
+import { createSecondaryStage } from '../glass-mascot.js';
 import { motion } from '../motion-lab.js';
 import { processes, programs, t } from '../i18n.js';
 import { icon } from '../icons.js';
@@ -145,7 +145,7 @@ export function mount(root, params = {}) {
     <div class="page-footer"></div></div>`;
   root.querySelector('.page-footer').append(legalFooter());
   const summary = root.querySelector('.verdict');
-  const orb = new Stage(summary.querySelector('.orb'), { variant: 'mini' });
+  const orb = createSecondaryStage(summary.querySelector('.orb'), { variant: 'mini' });
   const title = root.querySelector('.verdict h2');
   const lead = root.querySelector('.verdict p');
   const button = root.querySelector('.verdict .btn');

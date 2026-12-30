@@ -106,7 +106,7 @@ function crackLines(S) {
 }
 
 export class Stage {
-  constructor(host, { variant = 'hero', tier = null, intro = false, retainWhenDetached = false, symbolFactory = createSymbol, alarmPalette = true, tinyOrnaments = false, peerRadius = .255, peerScale = 1 } = {}) {
+  constructor(host, { variant = 'hero', tier = null, intro = false, retainWhenDetached = false, symbolFactory = createSymbol, alarmPalette = true, tinyOrnaments = false, peerRadius = .255, peerScale = 1, faceFromScene = (_id,face)=>face, guardMedia = null } = {}) {
     this.host = host;
     this.variant = variant;
     this.forced = tier;
@@ -115,6 +115,7 @@ export class Stage {
     this.alarmPalette=alarmPalette;
     this.tinyOrnaments=tinyOrnaments;
     this.peerRadius=peerRadius;this.peerScale=peerScale;
+    this.faceFromScene=faceFromScene;this.guardMedia=guardMedia;
     host.classList.add('stage', `stage-${variant}`);
     this.wrap = document.createElement('div');
     this.wrap.className = 'stage-3d';
@@ -194,6 +195,8 @@ export class Stage {
     // Real state and the canvas appear immediately. The optional intro is a
     // short decorative gesture, never a promise that gates the canvas.
     if (intro && this.tier() > 0) void this.symbol.intro();
+    this.guardChanged=()=>this.setTier(this.forced);
+    this.guardMedia?.addEventListener('change',this.guardChanged);
     this.events = new AbortController();
     const options={signal:this.events.signal};
     host.addEventListener('pointerdown', (e) => this.pointerDown(e), options);
@@ -297,6 +300,7 @@ export class Stage {
   }
 
   tier() {
+    if(this.guardMedia&&(this.guardMedia.matches||document.documentElement.dataset.contrast==='high'))return 0;
     return this.forced == null ? fx.tier() : fx.previewTier(this.forced);
   }
 
@@ -350,7 +354,7 @@ export class Stage {
       const scene = sceneFor(id);
       for (const k of KEYS) if (k !== 'alarm' && k in scene) this.target[k] = scene[k];
       this.target.alarm = scene.tone === 'alarm' ? 1 : 0;
-      this.symbol.setFace(face ?? scene.face);
+      this.symbol.setFace(face ?? this.faceFromScene(id,scene.face));
       this.symbol.setTone(tone ?? scene.tone);
       this.host.dataset.verdict = id;
       this.id = id;
@@ -933,6 +937,7 @@ export class Stage {
   destroy() {
     all.delete(this);
     this.events?.abort();
+    this.guardMedia?.removeEventListener('change',this.guardChanged);
     this.resizer.disconnect();
     this.viewer.disconnect();
     this.unsubscribe();

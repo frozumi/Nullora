@@ -2,7 +2,7 @@ import { GROUPS, PRESETS, slug } from '../catalog.js';
 import { processes, programs, t } from '../i18n.js';
 import { icon } from '../icons.js';
 import { appAvatar, duplicateAppBasenames } from '../app-avatar.js';
-import { Stage } from '../stage.js';
+import { createSecondaryStage } from '../glass-mascot.js';
 import { motion } from '../motion-lab.js';
 import { isProtected, ruleEvidence, scopeUnconfirmed, verdict, wholeBadgeRenderKey } from '../verdict.js';
 import { exactCoverageContext, exactPathEvidence, resolveCoverageTarget, runtimeCoverage } from '../coverage-evidence.js';
@@ -213,7 +213,7 @@ function cardFor(b, expanded, changed, duplicateBasename, repairContext, baselin
     ]),
   );
   if (!available()) card.querySelectorAll('button:not(.bubble-vpn):not([data-evidence-open])').forEach((button) => { button.disabled = true; });
-  const orb = new Stage(card.querySelector('.orb'), { variant: 'mini' });
+  const orb = createSecondaryStage(card.querySelector('.orb'), { variant: 'mini' });
   orbs.push(orb);
   const global = verdict(store);
   orb.set({ id: b.enabled ? global.id : 'released' });

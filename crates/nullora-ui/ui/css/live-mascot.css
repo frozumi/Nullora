@@ -70,3 +70,31 @@
   :root[data-look-style="glass"] .fxp-stage.glass-preview-stage .live-mascot .shield{fill:CanvasText!important;stroke:CanvasText!important;}
   .fxp-stage.glass-preview-stage canvas{visibility:hidden;}
 }
+
+/* Secondary actual Stage surfaces reuse the pearl paint, NOT the enlarged
+   Home geometry. The old .stage-sym/mini size, position, and cues stay intact. */
+:root[data-look-style="glass"] .pearl-secondary-stage .live-mascot {
+  color:var(--ink);--sym-top:#fafbfc;--sym-bottom:#737373;
+  --facet-a:#9c9c9e;--facet-b:#fff;--facet-c:#9f9fa0;--facet-d:#e1e1e3;
+  --sym-glint:rgb(255 255 255 / .5);
+}
+:root[data-look-style="glass"][data-theme="light"] .pearl-secondary-stage .live-mascot {
+  --sym-top:#344b62;--sym-bottom:#4f6379;--facet-a:#90a7bf;--facet-b:#dde8f4;--facet-c:#667f97;--facet-d:#bccbd9;
+}
+:root[data-look-style="glass"] .pearl-secondary-stage .live-mascot .shield {
+  fill:var(--visor-fill);stroke:rgb(235 245 255 / .56);stroke-width:.46px;paint-order:stroke fill;
+}
+.pearl-secondary-stage .live-mascot .visor-facet {opacity:.60;}
+@media(forced-colors:active){
+  :root[data-look-style="glass"] .pearl-secondary-stage .live-mascot{filter:none;forced-color-adjust:none;}
+  :root[data-look-style="glass"] .pearl-secondary-stage .live-mascot .shield{fill:CanvasText!important;stroke:CanvasText!important;}
+  .pearl-secondary-stage canvas{visibility:hidden;}
+}
+
+/* Honor the actual OS media state even in the brief interval before WebView
+   dispatches its change event to the shared JavaScript Stage controller. */
+@media(prefers-reduced-motion:reduce),(forced-colors:active),(prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  :root[data-look-style="glass"] .live-mascot,:root[data-look-style="glass"] .live-mascot *{
+    animation:none!important;transition:none!important;
+  }
+}

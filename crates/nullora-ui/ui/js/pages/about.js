@@ -3,7 +3,7 @@ import { getLang, t } from '../i18n.js';
 import { icon } from '../icons.js';
 import { openDoc } from '../legal.js';
 import { go, legalFooter, requestWindowQuit } from '../main.js';
-import { Stage } from '../stage.js';
+import { createSecondaryStage } from '../glass-mascot.js';
 import { copyIcon, copyText, esc, toast } from '../ui.js';
 import { createUpdateCenter } from '../update-center.js';
 
@@ -192,7 +192,7 @@ export function mount(root, params = {}) {
     </div></section>
     <div class="about-footer"></div>
   </div>`;
-  const mark = new Stage(root.querySelector('.about-mark'), { variant: 'mini', intro: true });
+  const mark = createSecondaryStage(root.querySelector('.about-mark'), { variant: 'mini', intro: true });
   mark.set({ id: 'active' });
   root.querySelector('.about-footer').append(legalFooter());
   root.querySelector('[data-about="authors"]').addEventListener('click', () => openDoc('AUTHORS.md'));

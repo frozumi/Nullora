@@ -6,7 +6,7 @@ import { icon } from '../icons.js';
 import { updateStepTrack } from '../motion.js';
 import { createOnboardingScan, vpnScanStatus } from '../onboarding-scan.js';
 import { feed } from '../scene.js';
-import { Stage } from '../stage.js';
+import { createSecondaryStage } from '../glass-mascot.js';
 import { command, loadPolicy, refresh, savePolicy, setPref, store } from '../store.js';
 import { copyIcon, copyText, dialog, el, esc, lockBackground, toast } from '../ui.js';
 import { verdict } from '../verdict.js';
@@ -62,7 +62,7 @@ export function startOnboarding({ rerun = false } = {}) {
   document.body.append(root);
   const unlock = lockBackground(root);
   open = root;
-  const stage = new Stage(root.querySelector('.ob-stage-host'), { variant: 'hero', intro: true });
+  const stage = createSecondaryStage(root.querySelector('.ob-stage-host'), { variant: 'hero', intro: true });
   const progress = root.querySelector('.ob-steps');
   const stepCount = root.querySelector('.ob-count');
   const skipButton = root.querySelector('[data-skip]');

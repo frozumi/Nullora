@@ -64,13 +64,26 @@ const conservativeScene=(reading,verdictId)=>{
   if(reading==='unknown')return 'unknown';
   return verdictId;
 };
-export function createPearlSymbol(options){
-  const sym=createSymbol({...options,face:'unknown',material:'pearl',
+export function createPearlSymbol(options,{initialReading='unknown'}={}){
+  const sym=createSymbol({...options,face:initialReading,material:'pearl',
     faceSet:historicalFaces,extraCriticalFaces:instantFaces,faceForMotion:name=>motionIdentity[name]??name,
     facet:'<path class="visor-facet" d="M16 18.4q10-1.7 16-4.8 6 3.1 16 4.8" fill="none" stroke="currentColor" stroke-width=".85" stroke-linecap="round"/>'});
   sym.el.classList.add('live-mascot');
   sym.el.style.setProperty('--visor-fill',sym.el.querySelector('.shield').getAttribute('fill'));
   return sym;
+}
+// Secondary surfaces retain their own actual Stage scene id (or explicit
+// wizard/branding sample). Only paint the same pearl material/artwork over
+// that historic engine. Every caller sets its initial scene synchronously
+// during mount, before the browser can paint; the old ok-equivalent initial
+// symbol preserves the real constructor intro and same-face behavior.
+export function createSecondaryStage(host,options={}){
+  if(document.documentElement.dataset.lookStyle!=='glass')return new Stage(host,options);
+  host.classList.add('pearl-secondary-stage');
+  return new Stage(host,{...options,alarmPalette:false,
+    symbolFactory:opts=>createPearlSymbol(opts,{initialReading:'active'}),
+    faceFromScene:id=>id==='diagnosing'?'checking':Object.hasOwn(historicalFaces,id)?id:'unknown',
+    guardMedia:matchMedia(PEARL_REDUCE_MEDIA)});
 }
 export function createGlassMascot(host,{intro=false}={}) {
   let prefs=null,historical=false;
