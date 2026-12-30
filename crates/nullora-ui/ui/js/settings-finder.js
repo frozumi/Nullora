@@ -2,6 +2,7 @@
 import { __dictionaries, getLang, t } from './i18n.js';
 export const emphasisMode = p => ['standard','strong'].includes(p?.textEmphasis) ? p.textEmphasis : p?.lookStyle==='classic'?'standard':'strong';
 const lex = {
+  quick:['Quick access','Быстрый доступ'], quickDock:['Panel','Панель'], quickMotion:['Motion','Движение'],quickText:['Text','Текст'],
   find:['Find in Nullora','Найти в Nullora'], search:['Find a setting or page','Найти настройку или раздел'],
   compact:['Search','Поиск'], clear:['Clear search','Очистить поиск'], pages:['Pages','Разделы'], settings:['Settings','Настройки'],
   result:['Results','Результаты'], none:['No matches','Совпадений нет'], hint:['Try a page name, a setting or a shorter word.','Попробуйте название раздела, настройки или часть слова.'],
@@ -29,7 +30,7 @@ const titleKeys = {
  connection:'set.scope set.speed set.lan set.ipv6 security.netOption set.ownVds set.targets',
  security:'set.action set.autoq set.confirmWeak', service:'set.svcState',
  notify:'set.notify', privacy:'set.privNone set.privWhere set.privClear',
- logging:'set.logCopy set.logWhere', diag:'set.diagRun set.diagReport', emergency:'set.releaseTitle',
+ logging:'set.logCopy set.logWhere', diag:'set.diagRun set.diagReport', emergency:'set.releaseRow',
  backup:'set.profileExport set.export import.sourceTitle',reset:'set.resetLook set.resetPolicy',
 };
 const EXTRA = {

@@ -46,11 +46,16 @@ def check(p,lang,style,save=None):
     expect(adv).to_be_visible();adv.click()
     expect(p.locator('[data-find-row="set.ipv6"] button').first).to_be_focused();verify_focus_hit(p)
     assert p.evaluate("JSON.parse(localStorage.getItem('nullora.prefs')).level")=='basic'
+    q.fill(F['tr'](p,'set.releaseRow'));p.locator('.settings-results [data-find-result="set.releaseRow"]').click()
+    expect(p.locator('#set-emergency [data-find-row="set.releaseRow"] button')).to_be_focused();verify_focus_hit(p)
+    assert not p.get_by_role('dialog').count() # focusing Emergency must never invoke it
     q.fill('Connection'); q.press('Control+k');assert not p.locator('.app-find').count() # don't hijack editing
     q.fill('VPN');p.locator('.settings-results [data-find-result="page:connections"]').click()
     expect(p.locator('#page')).to_have_attribute('data-page','connections')
     F['navigate'](p,'settings')
     if save:p.screenshot(path=str(save/'settings-index.png'),animations='disabled')
+    if style=='glass':
+        p.locator('[data-quick-setting=dock-edge]').click();expect(p.locator('[data-dock-pref=edge]')).to_be_focused();verify_focus_hit(p)
     assert p.evaluate("document.documentElement.scrollWidth <= innerWidth+2 && document.querySelector('.set-scroll').scrollWidth <= document.querySelector('.set-scroll').clientWidth+2")
     F['no_mutation'](p)
 def main():

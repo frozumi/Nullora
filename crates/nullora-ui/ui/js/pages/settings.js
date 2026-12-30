@@ -826,6 +826,17 @@ export function mount(root, { section, find } = {}) {
     for (const id of SECTIONS) {
       const sec = el(`<section class="group" id="set-${id}"><h2>${esc(t(`set.s.${id}`))}</h2>${t(`set.h.${id}`) !== `set.h.${id}` ? `<p class="hint">${esc(t(`set.h.${id}`))}</p>` : ''}<div class="rows"></div></section>`);
       const rows = sec.querySelector('.rows');
+      if(id==='general'&&store.prefs.lookStyle!=='classic'){
+        // High-frequency visual controls are visible without a search query
+        // or a change of detail level. No control value is changed here.
+        const quick=el('<div class="set-quick-links" role="group"></div>');quick.setAttribute('aria-label',findLabel('quick'));
+        for(const [key,labelKey] of [['dock-edge','quickDock'],['gallery','quickMotion'],['emphasis','quickText']]){
+          const shortcut=el('<button type="button" class="set-quick-link"></button>');shortcut.dataset.quickSetting=key;
+          shortcut.textContent=findLabel(labelKey);shortcut.title=index.find(x=>x.id===key)?.title||shortcut.textContent;
+          shortcut.addEventListener('click',()=>selectFound(index.find(x=>x.id===key)));quick.append(shortcut);
+        }
+        rows.before(quick);
+      }
       if (id === 'motion') {
         const matchesMotion=true, matchesLab=true;
         if (matchesLab) {
