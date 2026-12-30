@@ -229,7 +229,7 @@ mod tests {
         assert_eq!(available["currentVersion"], installed);
         let older = release_status(installed, &stable("v1.13.2"), 2).unwrap();
         assert_eq!(older["status"], "ahead");
-        assert!(release_status(installed, &stable("v2.0.0-beta.3"), 3).is_err());
+        assert!(release_status(installed, &stable("v2.0.0-beta.2"), 3).is_err());
         assert!(release_status(installed, &stable("v2.0.0-beta.3"), 4).is_err());
     }
     #[test]
