@@ -3,6 +3,24 @@
 (() => {
   'use strict';
   const root = document.documentElement;
+  // The same immutable file is also imported by main.js. If the first script
+  // was unavailable but the graph later recovered, registration is retried.
+  if(root.dataset.windowPreflight==='bound')return;
+  root.dataset.windowPreflight='bound';
+  if(!root.dataset.windowTicket)root.dataset.windowTicket='0';
+  const acceptTicket=ticket=>{
+    if(typeof ticket!=='string'||!(/^(0|[1-9][0-9]{0,19})$/).test(ticket))return false;
+    try {
+      const next=BigInt(ticket),previous=BigInt(root.dataset.windowTicket);
+      if(next>18446744073709551615n||next<previous)return false;
+    } catch {return false;}
+    root.dataset.windowTicket=ticket;return true;
+  };
+  const intent=payload=>{
+    if(typeof payload==='string')return payload; // Legacy inert preview events.
+    if(!payload||!acceptTicket(payload.ticket))return null;
+    return payload.kind;
+  };
   let prefs = {};
   try { prefs = JSON.parse(localStorage.getItem('nullora.prefs') || '{}') || {}; } catch {}
   root.dataset.theme = prefs.theme === 'dark' || (!['light','dark'].includes(prefs.theme) &&
@@ -37,27 +55,29 @@
         close.addEventListener('click',()=>{
           if(!['boot','unavailable'].includes(veil.dataset.phase))return;
           // No observation is available; an explicit early close is immediate.
-          try {const action=prefs.closeToTray===false?native.invoke('exit_app'):
-            window.__TAURI__.window.getCurrentWindow().hide();Promise.resolve(action).catch(()=>{});}catch{}
+          const ticket=root.dataset.windowTicket;
+          try {Promise.resolve(native.invoke(prefs.closeToTray===false?'exit_app':'window_hide',{ticket})).catch(()=>{});}catch{}
         });
       }
       let signalled = false;
       const signal=()=>{
         if(signalled)return;
         signalled=true;
-        try { Promise.resolve(native.invoke('window_shell_ready')).catch(()=>{}); } catch {}
+        try { Promise.resolve(native.invoke('window_shell_ready')).then(acceptTicket,()=>{}); } catch {}
       };
       const receive=({payload}={})=>{
-        if(payload!=='cold'&&payload!=='restore')return;
-        root.dataset.windowPresentation=payload;
-        document.dispatchEvent(new CustomEvent('nullora:window-presented',{detail:payload}));
+        const kind=intent(payload);
+        if(!['cold','restore','focus'].includes(kind))return;
+        if(kind!=='focus')root.dataset.windowPresentation=kind;
+        document.dispatchEvent(new CustomEvent('nullora:window-presented',{detail:kind}));
       };
       try {
         // Register before requesting the initial show. A bad listener may not
         // hold the native shell hostage; the host also has its own watchdog.
         const events=window.__TAURI__.event;
         Promise.all([events?.listen('window-presented',receive),events?.listen('window-dismissed',({payload}={})=>{
-          if(payload==='os-hide'){
+          const kind=intent(payload);
+          if(['os-hide','caption-hide','minimize'].includes(kind)){
             root.dataset.windowPresentation='hidden';
             document.dispatchEvent(new Event('nullora:window-dismissed'));
           }

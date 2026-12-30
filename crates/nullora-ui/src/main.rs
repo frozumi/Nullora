@@ -162,22 +162,66 @@ async fn check_app_paths(paths: Vec<String>) -> Value {
         .unwrap_or_else(|_| json!({"status":"error","results":[]}))
 }
 
-#[tauri::command]
-fn exit_app(window: tauri::WebviewWindow) {
+// Renderer IPC and native WM_CLOSE/WM_COPYDATA are different message streams.
+// A previously visible renderer may deliver Quit after the user hid AND opened
+// the same HWND again. The original view ticket is checked at the actual action
+// on the UI thread; neither current visibility nor worker-receipt time alone
+// can authorize an earlier gesture. This is UI-only; tray Quit stays independent.
+async fn window_depart(
+    window: tauri::WebviewWindow,
+    ticket: String,
+    quit: bool,
+) -> Result<(), String> {
     if window.label() != "main" {
-        return;
+        return Err("window:stale".into());
     }
+    let (result, mut reply) = tauri::async_runtime::channel(1);
     let w = window.clone();
-    // OS hide/minimize may have won while the renderer was painting a caption
-    // departure. Never turn a late JS timer into Quit from the tray. The tray's
-    // own explicit Quit still exits independently, even when no window is shown.
     window
         .run_on_main_thread(move || {
-            if w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(true) {
+            let gate = w.state::<presentation::FirstPresentation>();
+            if !gate.accepts(&ticket)
+                || !w.is_visible().unwrap_or(false)
+                || w.is_minimized().unwrap_or(true)
+                || !gate.accepts(&ticket)
+            {
+                let _ = result.try_send(Err("window:stale".into()));
+                return;
+            }
+            if quit {
+                let _ = result.try_send(Ok(()));
                 w.app_handle().exit(0);
+            } else {
+                let next = gate.dismiss();
+                let hidden = w.hide().map_err(|_| "window:hide".to_string());
+                if hidden.is_ok() {
+                    w.emit(
+                        "window-dismissed",
+                        json!({"kind":"caption-hide","ticket":next}),
+                    )
+                    .ok();
+                } else {
+                    w.emit("window-presented", json!({"kind":"focus","ticket":next}))
+                        .ok();
+                }
+                let _ = result.try_send(hidden);
             }
         })
-        .ok();
+        .map_err(|_| "window:closed".to_string())?;
+    reply
+        .recv()
+        .await
+        .unwrap_or_else(|| Err("window:closed".into()))
+}
+
+#[tauri::command]
+async fn exit_app(window: tauri::WebviewWindow, ticket: String) -> Result<(), String> {
+    window_depart(window, ticket, true).await
+}
+
+#[tauri::command]
+async fn window_hide(window: tauri::WebviewWindow, ticket: String) -> Result<(), String> {
+    window_depart(window, ticket, false).await
 }
 
 #[tauri::command]
@@ -246,14 +290,22 @@ fn show_main(app: &AppHandle) {
     let handle = app.clone();
     app.run_on_main_thread(move || {
         if let Some(w) = handle.get_webview_window("main") {
-            let first = handle.state::<presentation::FirstPresentation>().take();
+            let gate = handle.state::<presentation::FirstPresentation>();
+            let first = gate.take();
             let restored = !w.is_visible().unwrap_or(true) || w.is_minimized().unwrap_or(false);
+            let ticket = gate.open();
             present_window(&w);
-            if first || restored {
-                // Pure view event. Open while already visible does not replay.
-                w.emit("window-presented", if first { "cold" } else { "restore" })
-                    .ok();
-            }
+            let kind = if first {
+                "cold"
+            } else if restored {
+                "restore"
+            } else {
+                "focus"
+            };
+            // A later explicit Open while visible cancels older departure but
+            // doesn't replay the entry animation.
+            w.emit("window-presented", json!({"kind":kind,"ticket":ticket}))
+                .ok();
         } else {
             // single-instance's WM_COPYDATA can reenter the UI thread while
             // WebView creation is still pumping messages. Honor explicit Open
@@ -269,21 +321,27 @@ fn show_main(app: &AppHandle) {
 /// The original HTML mark is laid out; no service or preference is consulted
 /// by this command. An autostart-hidden or manually dismissed window stays hidden.
 #[tauri::command]
-fn window_shell_ready(window: tauri::WebviewWindow) {
+fn window_shell_ready(window: tauri::WebviewWindow) -> Result<String, String> {
     if window.label() != "main" {
-        return;
+        return Err("window:stale".into());
     }
     // Order the gate transition and the actual show with OS close/restore.
     // If dispatching fails while shutting down, do not show from a worker.
     let w = window.clone();
     window
         .run_on_main_thread(move || {
-            if w.state::<presentation::FirstPresentation>().take() {
+            let gate = w.state::<presentation::FirstPresentation>();
+            if gate.take() {
+                let ticket = gate.ticket();
                 present_window(&w);
-                w.emit("window-presented", "cold").ok();
+                w.emit("window-presented", json!({"kind":"cold","ticket":ticket}))
+                    .ok();
             }
         })
-        .ok();
+        .map_err(|_| "window:closed".to_string())?;
+    // Also repair a missed event after a reload, delayed bridge registration
+    // or explicit Open that occurred before the original page was ready.
+    Ok(window.state::<presentation::FirstPresentation>().ticket())
 }
 
 fn send(req: Request) {
@@ -408,6 +466,7 @@ fn main() {
             check_app_path,
             check_app_paths,
             exit_app,
+            window_hide,
             window_shell_ready,
             run_at_login,
             set_run_at_login,
@@ -446,9 +505,15 @@ fn main() {
                     handle
                         .run_on_main_thread(move || {
                             if let Some(w) = app.get_webview_window("main") {
-                                if app.state::<presentation::FirstPresentation>().take() {
+                                let gate = app.state::<presentation::FirstPresentation>();
+                                if gate.take() {
+                                    let ticket = gate.ticket();
                                     present_window(&w);
-                                    w.emit("window-presented", "cold").ok();
+                                    w.emit(
+                                        "window-presented",
+                                        json!({"kind":"cold","ticket":ticket}),
+                                    )
+                                    .ok();
                                 }
                             }
                         })
@@ -458,12 +523,71 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                // OS close/Alt+F4 keeps its existing immediate hide semantics.
-                window.state::<presentation::FirstPresentation>().dismiss();
-                window.emit("window-dismissed", "os-hide").ok();
-                window.hide().ok();
+            if window.label() != "main" {
+                return;
+            }
+            let gate = window.state::<presentation::FirstPresentation>();
+            match event {
+                WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    let ticket = gate.dismiss();
+                    window
+                        .emit(
+                            "window-dismissed",
+                            json!({"kind":"os-hide","ticket":ticket}),
+                        )
+                        .ok();
+                    window.hide().ok();
+                }
+                WindowEvent::Resized(size) => {
+                    // Tao dispatches WM_SIZE even for native minimizing. Keep
+                    // its zero-size observation so a rapid restore cannot eat
+                    // an earlier minimize in the platform event queue.
+                    if size.width == 0 || size.height == 0 {
+                        if let Some(ticket) = gate.observe_minimized(true) {
+                            window
+                                .emit(
+                                    "window-dismissed",
+                                    json!({"kind":"minimize","ticket":ticket}),
+                                )
+                                .ok();
+                        }
+                    }
+                    if let Ok(minimized) = window.is_minimized() {
+                        if let Some(ticket) = gate.observe_minimized(minimized) {
+                            if minimized {
+                                window
+                                    .emit(
+                                        "window-dismissed",
+                                        json!({"kind":"minimize","ticket":ticket}),
+                                    )
+                                    .ok();
+                            } else if window.is_visible().unwrap_or(false) {
+                                window
+                                    .emit(
+                                        "window-presented",
+                                        json!({"kind":"restore","ticket":ticket}),
+                                    )
+                                    .ok();
+                            }
+                        }
+                    }
+                }
+                WindowEvent::Focused(true) => {
+                    if let Ok(minimized) = window.is_minimized() {
+                        if let Some(ticket) = gate.observe_minimized(minimized) {
+                            if !minimized && window.is_visible().unwrap_or(false) {
+                                window
+                                    .emit(
+                                        "window-presented",
+                                        json!({"kind":"restore","ticket":ticket}),
+                                    )
+                                    .ok();
+                            }
+                        }
+                    }
+                }
+                _ => {}
             }
         })
         .run(tauri::generate_context!())

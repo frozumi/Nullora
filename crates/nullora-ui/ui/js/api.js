@@ -204,8 +204,14 @@ export async function fontBytes(id){
   }
 }
 
-export function exitApp() {
-  if (T) return T.core.invoke('exit_app');
+// Immutable local view generation captured at the original user activation,
+// not when the optional compositor delay eventually dispatches.
+export const captureWindowTicket=()=>document.documentElement.dataset.windowTicket||'0';
+export function exitApp(ticket=captureWindowTicket()) {
+  if (T) return T.core.invoke('exit_app',{ticket});
+}
+export function hideApp(ticket=captureWindowTicket()) {
+  if(T)return T.core.invoke('window_hide',{ticket});
 }
 
 export async function runsAtLogin() {

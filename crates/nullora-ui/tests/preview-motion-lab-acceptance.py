@@ -75,9 +75,9 @@ def route_request(route):
         script=script.replace('data: status }','data: structuredClone(status) }').replace('data: policy }','data: structuredClone(policy) }')
     else:
         # Observe exit/hide at the UI/API boundary without a Tauri bridge or actual OS calls.
-        marker='export function exitApp() {'
+        marker='export function exitApp(ticket=captureWindowTicket()) {'
         assert script.count(marker)==1
-        script=script.replace(marker,marker+"\n  window.__motionFixture.commands.push({cmd:'exit_app',time:performance.now()});")
+        script=script.replace(marker,marker+"\n  window.__motionFixture.commands.push({cmd:'exit_app',ticket,time:performance.now()});")
     route.fulfill(status=200,content_type='text/javascript',body=script)
 
 def fresh(browser, size=(860,680), lang='en', zoom=100, mode='adaptive', reduced='no-preference', count=2, extra=None):

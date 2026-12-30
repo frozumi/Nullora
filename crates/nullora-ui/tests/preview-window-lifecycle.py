@@ -65,12 +65,14 @@ async def blocked_modules(browser, *,lang,theme,width,height,reduced,quit_app,ou
     await ctx.add_init_script("""(p=>{
         localStorage.setItem('nullora.prefs',JSON.stringify(p));
         const q=window.__windowProof={commands:[],errors:[],events:{}};
-        const note=(name,args)=>q.commands.push({name,keys:Object.keys(args||{}),at:performance.now(),state:document.readyState});
+        const note=(name,args)=>q.commands.push({name,keys:Object.keys(args||{}),ticket:args?.ticket,at:performance.now(),state:document.readyState});
         window.__TAURI__={
           event:{listen:async(name,fn)=>{q.events[name]=fn;return ()=>delete q.events[name];}},
           core:{invoke:async(name,args)=>{
-            if(!['window_shell_ready','exit_app'].includes(name)){q.errors.push(name);throw Error('Unexpected '+name);}
+            if(!['window_shell_ready','exit_app','window_hide'].includes(name)){q.errors.push(name);throw Error('Unexpected '+name);}
             note(name,args);
+            if(name==='window_shell_ready'){await new Promise(r=>setTimeout(r,160));return '0';}
+            if(Object.keys(args||{}).join()!=='ticket'||args.ticket!=='7'){q.errors.push(name+':ticket');throw Error('window:stale');}
           }},
           window:{getCurrentWindow:()=>({hide:async()=>{note('hide');}})}
         };
@@ -93,9 +95,15 @@ async def blocked_modules(browser, *,lang,theme,width,height,reduced,quit_app,ou
         assert state['status']==('Opening app\u2026' if lang=='en' else '\u041e\u0442\u043a\u0440\u044b\u0442\u0438\u0435 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u044f\u2026'),state
         if reduced:assert state['anims']==0,state
         if out:await page.screenshot(path=str(out/f'{tag}-cold.png'))
+        # An explicit Open can overtake both an older event and the original
+        # readiness response. Both must leave the larger native ticket intact.
+        await page.evaluate("""()=>{const e=window.__windowProof.events;e['window-presented']({payload:{kind:'restore',ticket:'7'}});
+            e['window-dismissed']({payload:{kind:'os-hide',ticket:'6'}});}""")
+        await asyncio.sleep(.22) # Older ready result '0' arrives after ticket 7.
+        assert await page.evaluate("document.documentElement.dataset.windowTicket")=='7'
         await page.locator('[data-window-close]').click()
-        exp='exit_app' if quit_app else 'hide'
-        assert await page.evaluate('x=>window.__windowProof.commands.filter(c=>c.name===x).length',exp)==1
+        exp='exit_app' if quit_app else 'window_hide'
+        assert await page.evaluate("x=>window.__windowProof.commands.filter(c=>c.name===x&&c.ticket==='7').length",exp)==1
         await until(page,"document.querySelector('#window-veil').dataset.phase==='unavailable'",timeout=8000)
         retry=page.locator('[data-window-retry]')
         assert await retry.is_visible()
@@ -169,7 +177,11 @@ def live_suite(browser, *,theme,lang,size,cinema=False):
         rows=p.evaluate("""async()=>{const m=await import('./js/store.js');await m.refresh();
           window.__nullora.fx.setMode('adaptive');window.__nullora.fx.setMode('max');
           const x=document.querySelector('#window-veil'),skin=x.querySelector('.window-skin'),mark=x.querySelector('.window-lockup');
-          const btn=document.querySelector('#titlebar [data-act=close]');btn.click();
+          const btn=document.querySelector('#titlebar [data-act=close]');
+          document.documentElement.dataset.windowTicket='11';btn.click();
+          // Simulate the delayed asynchronous native notification without
+          // its eventual cancellation signal; dispatch must keep gesture 11.
+          document.documentElement.dataset.windowTicket='12';
           const anims=x.getAnimations({subtree:true}),ms=anims[0]?.effect.getTiming().duration;
           const name=x.dataset.phase;const rows=[];
           for(const part of [0,.25,.50,.60,.82,1]){
@@ -184,6 +196,7 @@ def live_suite(browser, *,theme,lang,size,cinema=False):
         assert rows['name']=='exit' and rows['ms']==ms and rows['commands']==0 and rows['hit']!=False,rows
         assert rows['rows'][2]['mark']<=.001 and rows['rows'][4]['skin']>=.998 and rows['rows'][-1]['mark']>=.9,rows
         p.wait_for_function("window.__motionFixture.commands.filter(c=>c.cmd==='exit_app').length===1",timeout=2000)
+        assert p.evaluate("window.__motionFixture.commands.find(c=>c.cmd==='exit_app').ticket")=='11'
         assert not errors,errors
         return dict(test='actual-click',native=False,theme=theme,lang=lang,ms=ms,
                     width=size[0],height=size[1],samples=rows['rows'])

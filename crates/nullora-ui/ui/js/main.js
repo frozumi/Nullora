@@ -1,8 +1,9 @@
+import './window-first-frame.js';
 import { openFinder } from './pages/find-view.js';
 import { emphasisMode, label as findLabel } from './settings-finder.js';
 import {createCaptionDeparture} from './caption-departure.js';
 import {CAPTION_EXIT_MS,CINEMATIC_EXIT_MS,createWindowSurface,ordinaryDeparture} from './window-lifecycle.js';
-import { exitApp, inApp, onTrayProblem, setTrayLanguage, setTrayNotifications, setWindowSize, win } from './api.js';
+import { captureWindowTicket, exitApp, hideApp, inApp, onTrayProblem, setTrayLanguage, setTrayNotifications, setWindowSize, win } from './api.js';
 import { allowsMotion, fx } from './fx.js';
 import { motion } from './motion-lab.js';
 import { fontRuntime } from './font-runtime.js';
@@ -151,6 +152,9 @@ document.addEventListener('visibilitychange',()=>{
 });
 document.addEventListener('nullora:window-dismissed',()=>{nativePresentation++;departure.cancel();surface.cancel();fx.dismissWindow();});
 document.addEventListener('nullora:window-presented',e=>{
+  if(e.detail==='focus'){
+    nativePresentation++;departure.cancel();surface.cancel();return;
+  }
   if(!['cold','restore'].includes(e.detail))return;
   if(e.detail==='restore')departure.cancel();
   const generation=++nativePresentation;
@@ -239,7 +243,8 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();findInApp();
 });
 export function requestWindowQuit() {
-  clearMotion();departure.request(exitApp,'exit');
+  clearMotion();const ticket=captureWindowTicket();
+  departure.request(()=>exitApp(ticket),'exit');
 }
 function renderTitlebar() {
   const bar = document.getElementById('titlebar');
@@ -284,8 +289,8 @@ function renderTitlebar() {
   bar.querySelector('[data-act="max"]').addEventListener('click', () => {clearMotion();win?.toggleMaximize();});
   bar.querySelector('[data-act="close"]').addEventListener('click', () => {
     clearMotion();
-    const close=store.prefs.closeToTray===false;
-    departure.request(()=>close?exitApp():win?.hide(),close?'exit':'hide');
+    const close=store.prefs.closeToTray===false,ticket=captureWindowTicket();
+    departure.request(()=>close?exitApp(ticket):hideApp(ticket),close?'exit':'hide');
   });
 }
 
