@@ -84,4 +84,3 @@ if __name__=='__main__':
         try:run(browser)
         finally:browser.close()
     print('Proof:',out)
-
