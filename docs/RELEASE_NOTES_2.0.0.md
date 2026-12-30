@@ -1,11 +1,14 @@
 # Nullora 2.0.0 Beta 3
 
-> **Экспериментальная предварительная версия.** Некоторые новые возможности неполные или могут работать нестабильно. Для повседневной защиты выбирайте последнюю проверенную стабильную ветку. Сохраните текущие настройки перед обновлением.
+> **Экспериментальная предварительная версия.** Некоторые новые возможности неполные или могут работать нестабильно. Для повседневной защиты выбирайте последнюю проверенную стабильную ветку. Бета устанавливается вместо прежней версии, не рядом с ней. Сохраните текущие настройки перед обновлением.
 
-## Новое
+## Что изменилось в Beta 3
 
-- **Главная и меню.** Все десять разделов видны сразу, в широком окне снизу в один ряд, в узком в два. Проверка прямо под состоянием; подробности объясняют конкретное приложение только по запросу. Весь ПК и аварийное отключение остаются под рукой.
-- **Оформление.** Новый стеклянный док, оригинальный знак Nullora, обновлённые окна установки и первого запуска. В настройках можно вернуть Classic. Пять экспериментальных световых сцен включаются явно; при уменьшенном движении и высоком контрасте они отключаются.
+- **Щит на главной реагирует на состояние соединения.** Первое отсутствие адаптера и исчезновение ранее наблюдавшегося VPN выглядят по-разному. Проверка, пауза, устаревшие сведения и ошибка получили свои выражения. Выключение анимации сохраняет эти различия; подпись поясняет, что именно известно.
+- **Панель подстраивается под вас.** Перетащите рукоятку к краю окна или выберите край в настройках. Размер кнопок с иконками и размер подписей настраиваются отдельно. Разделы можно переставить, а панель свернуть и вернуть. Мини-режим сохраняет видимый щит и кнопки защиты.
+- **Найти настройку проще.** Нажмите кнопку поиска в заголовке или **Ctrl+K**, введите задачу («размер значков», «жирный», «галерея») и откройте результат. Поиск только переходит к выбранному элементу и ничего не включает. В настройках можно сделать статус и заголовки жирнее, оставив пояснения обычными.
+
+## В этой ветке
 - **Локальный каталог подключений.** Предпросмотр и подтверждение импорта, переименование и удаление; чувствительные конфигурации хранятся под защитой Windows DPAPI. Поддерживаемый VLESS TLS/REALITY через TCP/RAW можно проверить локально по структуре Xray 26.12.22. Подписки не скачиваются автоматически; WireGuard и OpenVPN — только хранение проверяемого подмножества форматов.
 - **Приватность.** Локальный советник показывает план перед действием; внешний ИИ не используется. Очистка истории по сроку действует только после вашего подтверждения, а при сбое показывает ожидание.
 - **Восстановление и доказательства защиты.** Перенесены исправления 1.13.2: проверка актуальности правил и состояния, безопасное повторное открытие точных выбранных приложений с отдельным результатом для каждого. Неизвестный результат больше не считается успехом.
@@ -17,12 +20,16 @@
 
 ## English
 
-**Experimental pre-release.** Some features remain incomplete or may be unreliable. Keep the previous stable installation and save settings before upgrading.
+**Experimental pre-release.** Some features remain incomplete or may be unreliable. This installs in the same location as earlier versions, not alongside them. Save your settings before upgrading.
 
-### Highlights
+### What changed in Beta 3
 
-- **Home and navigation:** one visible dock exposes all ten sections in either one or two rows. Check is next to the live verdict. On-demand details explain an individual app or bubble. Whole PC and Emergency remain separate.
-- **Appearance:** new light and dark glass surfaces plus redesigned Setup and first run. Keep the previous layout by choosing Classic. Five optional motion scenes never delay a safety command; reduced-motion and contrast settings take priority.
+- **A shield that responds.** An adapter missing on first observation looks different from a VPN that disappeared while Home was open. Checking, paused, expired and error readings have distinct expressions. Look at the accompanying verdict for the actual scope. With reduced motion, the expressions still differ.
+- **A dock that fits your workspace.** Drag its handle to an edge or choose the edge in Settings. Resize the targets/icons and labels separately, reorder individual destinations, or collapse and restore the dock. Mini Home keeps a visible shield and protection controls.
+- **Find the actual setting.** Use the title-bar search or **Ctrl+K**; try “icon size”, “bold” or “gallery”. A result only takes you to a page or focuses a control; it never applies a setting or runs a check. Important headings and the main status can be heavier without making the supporting text bold.
+
+### Also in the 2.0 preview
+
 - Local profile catalog with explicit import review and user-bound DPAPI storage. Supported VLESS TCP/RAW TLS/REALITY format checks prepare a bounded Xray 26.12.22 configuration in memory. Subscriptions are not automatically fetched; supported WireGuard/OpenVPN input is stored only.
 - Offline Privacy Adviser with explicit review and age-based journal cleanup that surfaces pending or failed cleanup.
 - The 1.13.2 live-evidence and reviewed-recovery fixes: exact application selection, revalidation before each launch and per-row outcome, without assuming unknown results succeeded.
