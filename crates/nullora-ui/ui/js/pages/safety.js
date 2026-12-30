@@ -59,7 +59,7 @@ export function mount(root) {
   const release = row('security.fingerprint', t('security.reading'));
   buildBox.append(release);
 
-  let disposed = false, pageHidden = false, nativeHidden = false, ageTimer = 0;
+  let disposed = false, pageHidden = false, nativeHidden = document.documentElement.dataset.windowPresentation === 'hidden', ageTimer = 0;
   const lifetime = new AbortController();
   const listen = { signal: lifetime.signal };
   const stopAge = () => { clearTimeout(ageTimer); ageTimer = 0; };
@@ -87,6 +87,7 @@ export function mount(root) {
   document.addEventListener('visibilitychange', update, listen);
   document.addEventListener('nullora:window-dismissed', () => { nativeHidden = true; stopAge(); }, listen);
   document.addEventListener('nullora:window-presented', () => { nativeHidden = false; update(); }, listen);
+  document.addEventListener('nullora:wake', () => { nativeHidden = false; update(); }, listen);
   window.addEventListener('pagehide', () => { pageHidden = true; stopAge(); }, listen);
   window.addEventListener('pageshow', () => { pageHidden = false; update(); }, listen);
   update();
