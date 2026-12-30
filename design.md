@@ -1,5 +1,15 @@
 # OpenUI Design Plan
 
+## Beta 3: a living shield and an adaptable workspace
+
+The Beta 2 pearl and neutral Obsidian material are approved. Preserve their tones and Classic; this pass changes the reading and interaction model, not their colors. The sections below describe the inherited design. Where they conflict, this Beta 3 contract controls.
+
+- **Home.** The original shield is a status instrument, not decoration. Its shape, eyes, silhouette or mark must visibly distinguish a missing tunnel, a lost connection, a pending check and fresh evidence where those states are supported. Treat unknown or expired evidence as unknown; never infer that all traffic is safe. Keep a plainly named state, including in compact mode and without motion or color. Emphasize the primary verdict by weight rather than making every label bold.
+- **Dock.** Start with the familiar bottom dock. Let the user choose where it lives and size its controls. Moving, resizing, collapsing and restoring must be understandable without dragging and persist locally. Never cover the independent emergency and whole-PC controls; constrain positions to the usable area on resize. At very small sizes keep comfortable targets and a reachable restore, not miniature unreadable labels.
+- **Motion.** Launch, changing views, real state transitions, showing or hiding the dock, and closing the interface should read as different events. Experimental must be visibly different on the first meaningful interaction. Document authored scenes separately from parameter combinations. The gallery is browsable, previews are harmless, and choosing or previewing a scene never runs a real action. User or OS reduced-motion settings take precedence. Never hold an urgent action, or suggest that a visual effect proves protection.
+- **Findability.** Group settings around actual tasks, with short search terms in English and Russian. Search can take the user to the relevant settings or route but must never execute, confirm, connect or change policy. Keep the current panel position, icon size and key text controls easy to find, with keyboard support and clear reset behavior.
+- **Proof.** Test actual UI entry with isolated mock data, RU/EN, pearl/Obsidian, Classic and Glass, high contrast and reduced motion, 1100x720 and 380x320/130%, keyboard/pointer, persistence, cancel and restore. Verify visible changes in response to real input snapshots; do not substitute recipe counts, decorative samples or numeric metrics for interactive acceptance. No installer, administrator action or live VPN/network test on the user's machine as part of this design review.
+
 ## Direction 1 — Dock (implementation direction)
 
 ### Resolved inputs
