@@ -180,14 +180,16 @@ public static class NativeAppEntry {
         EnumWindows((h,d)=>{int p;GetWindowThreadProcessId(h,out p);if(p==pid&&IsWindowVisible(h)){visible=true;return false;}return true;},IntPtr.Zero);
         return visible;
     }
-    public static IntPtr VisibleWindow(int pid) {
+    static IntPtr MainWindow(int pid,bool mustBeVisible) {
         IntPtr found=IntPtr.Zero;
         EnumWindows((h,d)=>{
             int p; GetWindowThreadProcessId(h,out p);
             RECT r;
-            if(p==pid&&IsWindowVisible(h)&&!IsIconic(h)&&GetWindowRect(h,out r)&&r.Right-r.Left>=300&&r.Bottom-r.Top>=240) { found=h;return false; }
+            if(p==pid&&(!mustBeVisible||(IsWindowVisible(h)&&!IsIconic(h)))&&GetWindowRect(h,out r)&&r.Right-r.Left>=300&&r.Bottom-r.Top>=240) { found=h;return false; }
             return true;
         },IntPtr.Zero);
         return found;
     }
+    public static IntPtr VisibleWindow(int pid) {return MainWindow(pid,true);}
+    public static IntPtr ExistingMainWindow(int pid) {return MainWindow(pid,false);}
 }

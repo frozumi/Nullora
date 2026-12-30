@@ -183,14 +183,24 @@ try {
     $restore=Restore $p $h;$h=$restore.handle;Confirm-Second $restore;[void](Wait-Home $h);Quit-App $p $h;Assert-Clean
     $checks.Add([pscustomobject]@{case='explicit-about-quit';result='actual process exited 0 without service'})
     $p=Launch '--tray' $true
-    $watch=[Diagnostics.Stopwatch]::StartNew()
+    $watch=[Diagnostics.Stopwatch]::StartNew();$hiddenHandle=[IntPtr]::Zero
     do {
         $p.Refresh();if($p.HasExited){throw 'Hidden startup unexpectedly exited.'}
         if([NativeAppEntry]::AnyVisibleWindow($p.Id)){throw 'Hidden autostart was foregrounded.'}
-        Start-Sleep -Milliseconds 25
+        $hiddenHandle=[NativeAppEntry]::ExistingMainWindow($p.Id)
+        if($hiddenHandle -ne [IntPtr]::Zero){break}
+        Start-Sleep -Milliseconds 20
+    }while($watch.ElapsedMilliseconds -lt 20000)
+    if($hiddenHandle -eq [IntPtr]::Zero){throw 'Hidden startup never created its real main HWND.'}
+    # Hold past the native 1.4s presentation watchdog AFTER HWND creation.
+    $watch.Restart()
+    do {
+        $p.Refresh();if($p.HasExited -or ![NativeAppEntry]::IsWindow($hiddenHandle)){throw 'Expected living hidden candidate window.'}
+        if([NativeAppEntry]::AnyVisibleWindow($p.Id)){throw 'Hidden autostart was foregrounded after main creation.'}
+        Start-Sleep -Milliseconds 20
     }while($watch.ElapsedMilliseconds -lt 2600)
     Assert-Clean
-    $restore=Restore $p;$h=$restore.handle;Burst $h $p.Id 'hidden-reopen';Confirm-Second $restore;[void](Wait-Home $h);Quit-App $p $h;Assert-Clean
+    $restore=Restore $p $hiddenHandle;$h=$restore.handle;Burst $h $p.Id 'hidden-reopen';Confirm-Second $restore;[void](Wait-Home $h);Quit-App $p $h;Assert-Clean
     $checks.Add([pscustomobject]@{case='hidden-autostart';result='never foregrounded through watchdog; explicit reopen and exit succeeded'})
     Write-Host 'PASS: exact product, restricted medium token; real HWND cold/restore/hidden start, no-service truthful Home, caption hide, OS hide and explicit quit (no installer/service/VPN).'
 }finally{
