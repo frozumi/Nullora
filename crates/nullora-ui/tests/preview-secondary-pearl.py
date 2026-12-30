@@ -107,4 +107,3 @@ if __name__=='__main__':
                 if not os.environ.get('NULLORA_SECONDARY_CASE') or os.environ['NULLORA_SECONDARY_CASE']==f'{look}-{theme}-{size[0]}x{size[1]}':run(b,look,theme,size,lang)
         finally:b.close()
     print('Screens:',out)
-
