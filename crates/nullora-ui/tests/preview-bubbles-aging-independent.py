@@ -9,7 +9,7 @@ ROOT=Path(sys.argv[1]); OUT=Path(sys.argv[2]); OUT.mkdir(exist_ok=True,parents=T
 F=runpy.run_path(str(ROOT/'crates/nullora-ui/tests/preview-control-center-acceptance.py'))
 BASE_FIXTURE=F['FIXTURE']
 assert 'const s=structuredClone(F.status);s.mode=F.policy.mode;' in BASE_FIXTURE
-FIX=BASE_FIXTURE.replace('const s=structuredClone(F.status);s.mode=F.policy.mode;',
+FIX=BASE_FIXTURE.replace('calls:[],events:[]','ticket:"0",calls:[],events:[]').replace('const s=structuredClone(F.status);s.mode=F.policy.mode;',
   'if(F.holdStatus)await new Promise(resolve=>{(F.statusWaiters??=[]).push(resolve)});const s=structuredClone(F.status);s.mode=F.policy.mode;')
 FIX=FIX.replace('isVisible:async()=>true','isVisible:async()=>F.visible!==false')
 APP=r'C:\Fixture\Covered.exe'; DISABLED=r'C:\Fixture\Disabled.exe'
@@ -23,7 +23,7 @@ HEALTHY={'state':'OK','mode':'bubble','dryRun':False,'busy':None,'checksEnabled'
 SNAP="""async()=>{const m=await import('/js/store.js'),f=window.__centerQA;
   return {title:document.title,titleFace:document.querySelector('#titlebar .mark')?.dataset.face,
     active:window.__nullora?.fx?.active?.(),page:document.querySelector('#page').dataset.page,
-    raw:m.store.status?.state,rawAge:m.store.status?.lastCheck?.agoS,receipt:m.store.statusReceivedAt,
+    domHidden:document.hidden,raw:m.store.status?.state,rawAge:m.store.status?.lastCheck?.agoS,receipt:m.store.statusReceivedAt,
     offline:m.store.offline,held:!!f.holdStatus,pending:(f.statusWaiters||[]).length,
     cards:[...document.querySelectorAll('.bubble-card')].map(c=>({id:c.dataset.focusKey,
       orb:c.querySelector('.orb')?.dataset.verdict,face:c.querySelector('.orb .symbol')?.dataset.face,
@@ -42,11 +42,10 @@ def apply(p,status,disabled=False):
     p.clock.run_for(50)
     return capture(p)
 def hold(p,v=True):p.evaluate("v=>{window.__centerQA.holdStatus=v;}",v)
-def visibility(p,visible):
-    p.evaluate("""v=>{const f=window.__centerQA;f.visible=v;
-      Object.defineProperty(document,'hidden',{configurable:true,get:()=>!v});
-      document.dispatchEvent(new Event('visibilitychange'));
-      if(v)window.dispatchEvent(new Event('focus'));}""",visible)
+def visibility(p,visible,native=False):
+    p.evaluate("""([v,native])=>{const f=window.__centerQA;f.visible=v;
+      if(native){f.ticket=String(BigInt(f.ticket)+1n);const name=v?'window-presented':'window-dismissed',kind=v?'restore':'os-hide';for(const e of f.events.filter(x=>x.name===name))e.cb({payload:{kind,ticket:f.ticket}});}
+      else{Object.defineProperty(document,'hidden',{configurable:true,get:()=>!v});document.dispatchEvent(new Event('visibilitychange'));if(v)window.dispatchEvent(new Event('focus'));}}""",[visible,native])
     p.clock.run_for(80)
 def positive(card):return card['orb'] in ('active','compat') or any('on' in b['class'].split() for b in card['badges'])
 def primary(s):return next(c for c in s['cards'] if c['id']=='a')
@@ -67,6 +66,7 @@ def run(browser,look,lang,theme,w,h,zoom):
          card=primary(s);actual=positive(card)
          if actual!=want:issues.append([label,'unexpected positive state',want,actual,s])
          if want and (card['orb']!='active' or not any('on' in b['class'].split() for b in card['badges'])):issues.append([label,'fresh confirmed evidence missing',s])
+         if label in ('aged-while-visible','restore-with-held-ipc','neutral-zero-scope') and card['orb']!={'aged-while-visible':'partial','restore-with-held-ipc':'unknown','neutral-zero-scope':'released'}[label]:issues.append([label,'wrong actual aged/neutral Stage state',s])
          if any(positive(c) for c in s['cards'] if c['id']=='b'):issues.append([label,'disabled bubble shown positive',s])
       check('fresh',record('fresh'),True)
       at_boundary={**HEALTHY,'lastCheck':{**HEALTHY['lastCheck'],'agoS':90}}
@@ -83,8 +83,8 @@ def run(browser,look,lang,theme,w,h,zoom):
       # Hide without changing status (no real service). Reopen while the next
       # status request is deliberately held, not allowed to acknowledge recovery.
       check('before-hide',record('before-hide',apply(p,HEALTHY)),True)
-      visibility(p,False);hold(p);p.clock.fast_forward(93000);p.clock.run_for(80)
-      visibility(p,True);p.clock.run_for(150)
+      visibility(p,False,lang=='ru');hold(p);p.clock.fast_forward(93000);p.clock.run_for(80)
+      visibility(p,True,lang=='ru');p.clock.run_for(150)
       s=record('restore-with-held-ipc');check('restore-with-held-ipc',s,False)
       if s['raw']!='OK' or s['rawAge']!=0 or s['offline'] or s['titleFace']!='warn' or not s['pending']:issues.append(['restore-with-held-ipc','did not hold old accepted status while new fetch pending',s])
       p.screenshot(path=str(OUT/(tag+'-restore-held.png')))

@@ -6,7 +6,7 @@ import json,runpy,sys
 from urllib.parse import urlsplit
 ROOT=Path(sys.argv[1]);OUT=Path(sys.argv[2]);OUT.mkdir(exist_ok=True,parents=True)
 F=runpy.run_path(str(ROOT/'crates/nullora-ui/tests/preview-control-center-acceptance.py'))
-FIX=F['FIXTURE'].replace('const s=structuredClone(F.status);s.mode=F.policy.mode;',
+FIX=F['FIXTURE'].replace('calls:[],events:[]','ticket:"0",calls:[],events:[]').replace('const s=structuredClone(F.status);s.mode=F.policy.mode;',
   'if(F.holdStatus)await new Promise(r=>(F.statusWaiters??=[]).push(r));const s=structuredClone(F.status);s.mode=F.policy.mode;')
 FIX=FIX.replace('isVisible:async()=>true','isVisible:async()=>F.visible!==false')
 HEALTHY={'state':'OK','mode':'whole','dryRun':False,'busy':None,'checksEnabled':True,
@@ -24,7 +24,7 @@ def apply(p,status):
        f.policy.mode='whole';Object.assign(f.status,s);await m.loadPolicy();await m.refresh();}""",status)
     p.clock.run_for(50)
 def hidden(p,v,native=False):
-    p.evaluate("""([v,native])=>{const f=window.__centerQA;f.visible=!v;if(native){const name=v?'window-dismissed':'window-presented',payload=v?'os-hide':'restore';for(const e of f.events.filter(x=>x.name===name))e.cb({payload});}else{Object.defineProperty(document,'hidden',{configurable:true,get:()=>v});document.dispatchEvent(new Event('visibilitychange'));if(!v)window.dispatchEvent(new Event('focus'));}}""",[v,native]);p.clock.run_for(100)
+    p.evaluate("""([v,native])=>{const f=window.__centerQA;f.visible=!v;if(native){f.ticket=String(BigInt(f.ticket)+1n);const name=v?'window-dismissed':'window-presented',kind=v?'os-hide':'restore';for(const e of f.events.filter(x=>x.name===name))e.cb({payload:{kind,ticket:f.ticket}});}else{Object.defineProperty(document,'hidden',{configurable:true,get:()=>v});document.dispatchEvent(new Event('visibilitychange'));if(!v)window.dispatchEvent(new Event('focus'));}}""",[v,native]);p.clock.run_for(100)
 def hold(p):p.evaluate('window.__centerQA.holdStatus=true')
 def run(b,look,lang):
     c=b.new_context(viewport={'width':420 if look=='classic' else 1100,'height':640 if look=='classic' else 720},reduced_motion='reduce',service_workers='block');c.route('**/*',F['route_request']);c.add_init_script("localStorage.setItem('nullora.prefs',"+json.dumps(json.dumps({**F['PREFS'],'lookStyle':look,'lang':lang,'theme':'light' if lang=='en' else 'dark','size':'compact' if look=='classic' else 'normal','zoom':130 if look=='classic' else 100}))+");"+FIX)
