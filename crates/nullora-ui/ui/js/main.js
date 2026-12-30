@@ -194,7 +194,10 @@ export function go(page, params = {}) {
         cue(selected,'nav-marker',{direction,scope:'navigation'});
         if(!labActive('navigation'))legacyCue(selected?.querySelector('svg'),[{transform:'scale(.94)'},{transform:'scale(1)'}]);
       }
-      if(params.section)studioCue(document.querySelector('#nav [aria-current=page] svg')||root,'desk-page','section-jump',{direction,scope:'route'});
+      if(params.section){
+        if(studioOn())cue(document.querySelector('#nav [aria-current=page] svg')||root,'desk-page',{direction,scope:'route'});
+        else cue(root,'section-jump',{direction,scope:'route'});
+      }
       else cue(root,'route-enter',{direction,scope:'route'});
     };
     // Restoring saved page scroll can dispatch a scroll event after this
