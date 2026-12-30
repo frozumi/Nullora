@@ -37,7 +37,7 @@ FIXTURE = r"""
       if(mode==='whole')policy.wholePc={peers:[]};
       Object.assign(status,{state:'OK',mode,dryRun:false,checksEnabled:true,busy:null,dead:false,
         tunnel:{alias:'fixture'},lastCheck:{ok:true,viaTunnel:true,agoS:1,ms:12},lastFailure:null,canary:null,bubbleServers:{},
-        rules:{set:'normal',verified:true,filters:20,coveredApps:{src:[first,second],dst:[helper]},reservedApps:{src:[],dst:[]},
+        rules:{set:'normal',verified:true,filters:20,coveredApps:{src:[first,second],dst:[helper]},reservedApps:{src:[],dst:[],disabled:[],'bubble-private':[]},
           learned:{src:17},paths:[first,second,helper]},bubble:{processes:[],coveredProcesses:[]}});
       const r=(bubbleId,pid,start,role,sharedKind,name,path,rule)=>({bubbleId,pid,start,role,sharedKind,name,path,rule});
       const rows=[
@@ -57,6 +57,7 @@ FIXTURE = r"""
       if(variant==='malformed')e.rows[0].start='bad';
       if(variant==='dry')status.dryRun=true;
       if(variant==='unverified')status.rules.verified=false;
+      if(variant==='missingReservation')delete status.rules.reservedApps.disabled;
       if(variant==='failed')status.lastFailure={text:'Private 203.0.113.212'};
       if(variant==='empty')e.rows=[];
       if(variant==='large'){
@@ -333,6 +334,7 @@ CASES=[
     ("compact_ru",layout,{"size":(380,520),"zoom":130,"theme":"dark","lang":"ru"}),
     ("compact_light",layout,{"size":(640,420),"zoom":130,"theme":"light","lang":"en"}),
     ("unverified",nack_rules,{"variant":"unverified"}),("failed",nack_rules,{"variant":"failed"}),
+    ("missing_reservation",nack_rules,{"variant":"missingReservation"}),
 ]
 for variant,state in [("absent","unavailable"),("unavailable","unavailable"),("old","stale"),("partial","partial"),
                       ("truncated","partial"),("retained","retained"),("malformed","invalid"),("dry","test")]:

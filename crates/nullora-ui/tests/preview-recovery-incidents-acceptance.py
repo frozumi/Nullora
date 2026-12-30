@@ -66,7 +66,7 @@ def fresh(browser, size=(860, 680), lang="en", zoom=100):
       const m = await import('./js/store.js'), s = window.__mock;
       Object.assign(s,{version:'1.8.0',dryRun:false,checksEnabled:true,state:'OK',mode:'bubble',
         tunnel:{alias:'vpn0',luid:1},lastCheck:{ok:true,viaTunnel:true,target:'example.com',agoS:1,ms:34},
-        rules:{set:'normal',filters:20,verified:true,coveredApps:{claude:['Claude.exe']},reservedApps:{claude:[]}},
+        rules:{set:'normal',filters:20,verified:true,coveredApps:{claude:['Claude.exe']},reservedApps:{claude:[],discord:[]}},
         bubble:{processes:[{pid:123,name:'Claude.exe',bubble:'claude',path:'Claude.exe',frozen:false}],coveredProcesses:[123]},
         bubbleServers:{},lastFailure:null,canary:{leaked:false,agoS:1}});
       Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__recoveryFixture.copies.push(text);}}});
@@ -246,6 +246,17 @@ def exact_coverage_from_check(page, stale=False):
         assert "Claude" in focus.inner_text()
     only_reads(page)
 
+def missing_reservation_is_unknown(page):
+    # The current service emits a reservation bucket for every configured
+    # bubble, even disabled ones. An absent bucket is not an empty bucket.
+    page.evaluate("async()=>{const m=await import('./js/store.js');delete window.__mock.rules.reservedApps.discord;await m.refresh()}")
+    fixture(page,BASE)
+    nav(page,"check");check(page)
+    expect(page.locator(".diagnostic-guide")).to_have_attribute("data-guide-kind","unknown")
+    assert calls(page).count("diagnose")==1
+    only_reads(page)
+
+
 def compact_check(page):
     fixture(page,dns_failure())
     nav(page,"check");check(page)
@@ -398,6 +409,7 @@ def main(browser):
         ("changed check settings are not comparable",changed_settings_not_comparable,{}),
         ("exact coverage target from diagnosis",exact_coverage_from_check,{}),
         ("stale diagnosis target cannot navigate",lambda p: exact_coverage_from_check(p,True),{}),
+        ("missing disabled reservation bucket cannot confirm",missing_reservation_is_unknown,{}),
         ("RU compact guidance 130%",compact_check,{"size":(380,320),"lang":"ru","zoom":130}),
         ("separate incidents and immutable redacted report copy",incident_report_copy,{}),
         ("incident incomplete/interrupted/backwards-clock boundaries",incident_boundaries,{}),
