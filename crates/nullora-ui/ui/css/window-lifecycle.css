@@ -3,7 +3,7 @@
 #window-veil {
   --wl-ground:#080808; --wl-foot:#151515; --wl-ink:#f1f1ef;
   --wl-low:#858584; --wl-edge:#d6d6d3; --wl-reflect:255 255 253;
-  --wl-span:clamp(92px,20vmin,152px);
+  --wl-sweep:255 255 253;--wl-span:clamp(92px,20vmin,152px);
   position:fixed; inset:0; z-index:7; pointer-events:none;
   display:block; overflow:hidden; isolation:isolate; color:var(--wl-ink);
   font:500 15px/1.25 "Segoe UI Variable","Segoe UI",system-ui,sans-serif;
@@ -12,7 +12,7 @@
 #window-veil[hidden] {display:none!important}
 :root[data-theme="light"] #window-veil {
   --wl-ground:#f7f7f6;--wl-foot:#e7eaf1;--wl-ink:#222a35;
-  --wl-low:#637183;--wl-edge:#7c8999;--wl-reflect:255 255 255;
+  --wl-low:#637183;--wl-edge:#7c8999;--wl-reflect:255 255 255;--wl-sweep:66 80 99;
 }
 .window-skin,.window-rim,.window-mark-place,.window-lockup,.window-motion-line {
   position:absolute; pointer-events:none;
@@ -57,7 +57,7 @@
   -webkit-app-region:no-drag;
 }
 .window-first-close:hover,.window-first-close:focus-visible {background:color-mix(in srgb,var(--wl-edge) 16%,transparent)}
-.window-motion-line {display:none;inset:-15% -30%;background:linear-gradient(112deg,transparent 43%,rgb(var(--wl-reflect)/.035) 47%,rgb(var(--wl-reflect)/.19) 49.9%,transparent 50.05%,transparent 55%);}
+.window-motion-line {display:none;inset:-15% -30%;background:linear-gradient(112deg,transparent 41%,rgb(var(--wl-sweep)/.025) 45.5%,rgb(var(--wl-sweep)/.06) 48.7%,rgb(var(--wl-sweep)/.21) 49.88%,rgb(var(--wl-reflect)/.24) 49.99%,transparent 50.14%,transparent 55%);}
 #window-veil[data-phase="boot"] .window-sign .wl-outline {stroke-dasharray:1;animation:wl-trace 900ms cubic-bezier(.5,0,.2,1) both}
 #window-veil[data-phase="boot"] .window-baseline::after {animation:wl-baseline 1210ms ease-in-out infinite alternate}
 #window-veil[data-phase="unavailable"] .window-baseline {display:none}

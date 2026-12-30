@@ -141,12 +141,15 @@ export function createWindowSurface(doc, {canMove=()=>true,cinematic=()=>false,i
     try {
       // A real whole-window closing gesture. Track-to-tray sweeps down; quitting
       // closes inward. keep the command independent of WAAPI completion.
-      step(skin,[{opacity:0},{opacity:.32,offset:.42},{opacity:.94}],ms,'cubic-bezier(.44,0,.56,1)');
+      // Draw the sheet before revealing its engraving. Two readable faces
+      // (the live hero and the branded end-mark) must never straddle a label.
+      step(skin,[{opacity:0},{opacity:.16,offset:.22},{opacity:.84,offset:.55},
+        {opacity:1,offset:.76},{opacity:1}],ms,'linear');
       step(rim,[{opacity:.08,transform:'scale(1.035,1.04)'},{opacity:.67,offset:.46},
         {opacity:.65,transform:phase==='hide'?'translate(0,17%) scale(.72,.48)':'scale(.73,.60)'}],ms);
-      step(mark,phase==='hide'?[{opacity:0,transform:'translateY(-5%) scale(.94)'},{opacity:.75,offset:.4},
-        {opacity:.82,transform:'translateY(23%) scale(.66)'}]:[{opacity:0,transform:'scale(1.16)'},
-        {opacity:.70,offset:.48},{opacity:.94,transform:'scale(.86)'}],ms);
+      const finish=phase==='hide'?'translateY(clamp(18px,7vh,64px)) scale(.66)':'scale(.88)';
+      step(mark,[{opacity:0,transform:'scale(1.04)'},{opacity:0,transform:'scale(1.04)',offset:.52},
+        {opacity:.84,offset:.81},{opacity:.97,transform:finish}],ms,'linear');
     }catch{cancel();return null;}
     return ()=>{if(seq===which)cancel();};
   }
