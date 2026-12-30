@@ -8,6 +8,8 @@
 - **Панель подстраивается под вас.** Перетащите рукоятку к краю окна или выберите край в настройках. Размер кнопок с иконками и размер подписей настраиваются отдельно. Разделы можно переставить, а панель свернуть и вернуть. Мини-режим сохраняет видимый щит и кнопки защиты.
 - **Найти настройку проще.** Нажмите кнопку поиска в заголовке или **Ctrl+K**, введите задачу («размер значков», «жирный», «галерея») и откройте результат. Поиск только переходит к выбранному элементу и ничего не включает. В настройках можно сделать статус и заголовки жирнее, оставив пояснения обычными.
 
+- **Галерея движений.** В настройках откройте «Движение». В галерее 77 именованных сцен, включая 29 длинных; можно искать по названию, выбрать коллекцию и сравнить короткий и кинематографический варианты. Пример запуска и закрытия не закрывает настоящее окно. Выход самой программы получает короткий эффект только в явно включённом кинематографическом режиме, когда состояние это допускает. Уменьшенное движение отменяет анимацию.
+
 ## В этой ветке
 - **Локальный каталог подключений.** Предпросмотр и подтверждение импорта, переименование и удаление; чувствительные конфигурации хранятся под защитой Windows DPAPI. Поддерживаемый VLESS TLS/REALITY через TCP/RAW можно проверить локально по структуре Xray 26.12.22. Подписки не скачиваются автоматически; WireGuard и OpenVPN — только хранение проверяемого подмножества форматов.
 - **Приватность.** Локальный советник показывает план перед действием; внешний ИИ не используется. Очистка истории по сроку действует только после вашего подтверждения, а при сбое показывает ожидание.
@@ -27,6 +29,8 @@
 - **A shield that responds.** An adapter missing on first observation looks different from a VPN that disappeared while Home was open. Checking, paused, expired and error readings have distinct expressions. Look at the accompanying verdict for the actual scope. With reduced motion, the expressions still differ.
 - **A dock that fits your workspace.** Drag its handle to an edge or choose the edge in Settings. Resize the targets/icons and labels separately, reorder individual destinations, or collapse and restore the dock. Mini Home keeps a visible shield and protection controls.
 - **Find the actual setting.** Use the title-bar search or **Ctrl+K**; try “icon size”, “bold” or “gallery”. A result only takes you to a page or focuses a control; it never applies a setting or runs a check. Important headings and the main status can be heavier without making the supporting text bold.
+
+- **Motion Studio.** Open **Motion** in Settings. Search 77 named scenes, including 29 long-form scenes, by collection or name. Compare a brief cue with the cinematic treatment on a harmless sample. A preview never closes the actual window. When the cinematic mode is explicitly enabled and the current state permits it, a short fold also accompanies a real caption close. Reduced motion cancels effects.
 
 ### Also in the 2.0 preview
 
