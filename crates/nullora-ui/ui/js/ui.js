@@ -60,6 +60,7 @@ export function toast(text, kind = 'info') {
   };
   toastTimers.set(node,setTimeout(leave,ttl));
   node.addEventListener('click',leave);
+  return () => remove(node);
 }
 
 const modals = [];

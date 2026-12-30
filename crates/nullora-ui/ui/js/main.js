@@ -270,16 +270,28 @@ let lastId = '';
 const BAD = new Set(['down', 'lockdown', 'breach', 'error']);
 const GOOD = new Set(['active', 'compat']);
 
+let dismissServiceToast = null;
 function announce(v) {
+  // An unobscured Glass Home already has the authoritative visible, live
+  // heading. Announcing a second floating status here can cover the shield and
+  // the text during a flap. Other routes still get a single latest notice.
+  const liveHome = document.querySelector('#page[data-page="home"]:not([inert]) .glass-home .state-title[aria-live]');
+  if ((liveHome || store.prefs.notify === false) && dismissServiceToast) {
+    dismissServiceToast(); dismissServiceToast = null;
+  }
   if (store.prefs.notify === false || !lastId || lastId === v.id) {
     lastId = v.id;
     return;
   }
   const prev = lastId;
   lastId = v.id;
-  if (BAD.has(v.id)) toast(t(`note.${v.id}`), 'alarm');
-  else if (GOOD.has(v.id) && BAD.has(prev)) toast(t('note.back'), 'ok');
-  else if (v.id === 'paused') toast(t('note.paused'), 'warn');
+  if (liveHome) return;
+  const message = BAD.has(v.id) ? [`note.${v.id}`, 'alarm']
+    : GOOD.has(v.id) && BAD.has(prev) ? ['note.back', 'ok']
+    : v.id === 'paused' ? ['note.paused', 'warn'] : null;
+  // Never let a previous status hang over a newer verdict, including unknown.
+  dismissServiceToast?.();
+  dismissServiceToast = message ? toast(t(message[0]), message[1]) : null;
 }
 
 function syncChrome(force = false) {
