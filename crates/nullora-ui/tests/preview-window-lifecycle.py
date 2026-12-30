@@ -141,7 +141,7 @@ async def missing_boot_assets(browser, *, lang, reduced, out):
           return {label:l.innerText,phase:x.dataset.phase,position:getComputedStyle(x).position,pointHit:l.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),
             inside:r.top>=0&&r.left>=0&&r.bottom<=innerHeight&&r.right<=innerWidth,mark:m.width>=64,commands:!!window.__TAURI__};}""")
         assert state['phase']=='boot' and state['position']=='fixed' and state['pointHit'] and state['inside'] and state['mark'] and not state['commands'],state
-        assert ('Reload the interface' if lang=='en' else '\u041f\u0435\u0440\u0435\u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c') in state['label'],state
+        assert 'Reload interface' in state['label'] and '\u041f\u043e\u0432\u0442\u043e\u0440\u0438\u0442\u044c' in state['label'],state
         if out:await p.screenshot(path=str(out/f'{tag}.png'))
         recoverable=True
         await link.click()

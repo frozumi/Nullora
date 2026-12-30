@@ -24,9 +24,8 @@
     .window-sign .wl-silver {stop-color:var(--wl-ink)}.window-sign .wl-smoke {stop-color:var(--wl-low)}
     .window-word {font-size:clamp(19px,3.4vmin,33px);font-weight:610}
     .window-message {font-size:13px;text-align:center;color:var(--wl-ink)}
-    .window-message [data-wl-lang="ru"],:root[lang="ru"] .window-message [data-wl-lang="en"],
-    .window-static-recovery [data-wl-lang="ru"],:root[lang="ru"] .window-static-recovery [data-wl-lang="en"] {display:none}
-    :root[lang="ru"] .window-message [data-wl-lang="ru"],:root[lang="ru"] .window-static-recovery [data-wl-lang="ru"] {display:inline}
+    .window-message [data-wl-lang="ru"],:root[lang="ru"] .window-message [data-wl-lang="en"] {display:none}
+    :root[lang="ru"] .window-message [data-wl-lang="ru"] {display:inline}
     .window-retry:not([hidden]),.window-static-recovery {
       pointer-events:auto;border:1px solid var(--wl-edge);padding:7px 12px;border-radius:6px;
       font:inherit;font-size:13px;color:var(--wl-ink);background:var(--wl-ground);text-align:center;
@@ -87,8 +86,8 @@
         <span class="window-message" data-window-status role="status"><span lang="en" data-wl-lang="en">Opening app&#8230;</span><span lang="ru" data-wl-lang="ru">Открытие приложения&#8230;</span></span>
         <button hidden type="button" class="window-retry" data-window-retry>Try again</button>
         <a class="window-static-recovery" href="./index.html" data-window-static-recovery>
-          <span lang="en" data-wl-lang="en">Still opening? Reload the interface</span>
-          <span lang="ru" data-wl-lang="ru">Долгое открытие? Перезагрузить интерфейс</span>
+          <span aria-hidden="true">&#8635;</span> <span lang="en">Reload interface</span>
+          <span aria-hidden="true">/</span> <span lang="ru">Повторить</span>
         </a>
       </div>
     </div>
