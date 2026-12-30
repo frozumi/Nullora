@@ -603,7 +603,7 @@ async function boot() {
   fx.init(store.prefs.fxMode, win);
   bindTitlebarDoubleClick();
   const field = mountParticles(document.getElementById('field'));
-  const syncField = () => {try{field.setActive(fx.tier()===3&&fx.active()&&!['settings','safety'].includes(current)&&!BAD.has(lastId));}catch{}};
+  const syncField = () => {try{field.setActive(fx.tier()===3&&fx.active()&&!['settings','safety'].includes(current)&&!BAD.has(lastId)&&!(store.prefs.lookStyle==='glass'&&store.prefs.size==='mini'&&current==='home'));}catch{}};
   syncAmbient=syncField;
   fx.on(syncField);
   syncField();
