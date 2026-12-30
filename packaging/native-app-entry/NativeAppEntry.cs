@@ -68,7 +68,7 @@ public static class NativeAppEntry {
             if(count<0||count>4096) throw new InvalidOperationException("Invalid token group count");
             for(int i=0;i<count;i++) {
                 SID_AND_ATTRIBUTES s=(SID_AND_ATTRIBUTES)Marshal.PtrToStructure(IntPtr.Add(g,offset+i*stride),typeof(SID_AND_ATTRIBUTES));
-                if(EqualSid(s.Sid,admin)&&(s.Attributes&SE_GROUP_ENABLED)!=0&&(s.Attributes&SE_GROUP_USE_FOR_DENY_ONLY)==0)
+                if(EqualSid(s.Sid,admin)&&((s.Attributes&SE_GROUP_USE_FOR_DENY_ONLY)==0||(s.Attributes&SE_GROUP_ENABLED)!=0))
                     throw new InvalidOperationException("Administrative token must not launch the UI test");
             }
         } finally { Marshal.FreeHGlobal(g); }
