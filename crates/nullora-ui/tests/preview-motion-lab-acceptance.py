@@ -230,17 +230,43 @@ def draft_apply_preview(browser,output):
         page.evaluate('id=>window.__motionFixture.pinRecipe=id',available[0]);gallery.locator('[data-motion-preview-play]').click()
         samples=compare_three_frames(page,output,'lab-preview')
         page.evaluate('window.__motionFixture.pinRecipe=null')
-        stop=gallery.locator('[data-motion-preview-stop]')
-        if stop.is_enabled(): stop.click()
+        # A finite short specimen has a real cleanup timeout even while its
+        # WAAPI timeline is pinned for sampling. Stop atomically if still
+        # playing, or prove natural cleanup already removed every effect.
+        stopped=gallery.locator('[data-motion-preview-stop]').evaluate("""b=>{
+          if(!b.disabled){b.click();return 'clicked';}
+          if(document.querySelector('.motion-lab-effect[data-recipe]'))throw Error('Disabled Stop with surviving specimen');
+          return 'already-ended';
+        }""")
+        assert stopped in ('clicked','already-ended'),stopped
         expect(page.locator(EFFECT)).to_have_count(0,timeout=2000)
         screenshot(page,output,'lab-preview-after-stop')
+        # A real, intentionally long specimen keeps a meaningful pointer
+        # target alive without relaxing the production cleanup timeout.
+        recipe.select_option('window-arrival')
+        gallery.locator('[data-sample-immersive]').set_checked(True)
         gallery.locator('[data-motion-preview-play]').click()
         visible_effect(page)
-        gallery.locator('[data-motion-preview-stop]').click()
-        expect(page.locator(EFFECT)).to_have_count(0,timeout=2000)
+        assert stop_visible_or_scroll(page,gallery)=='pointer-stop'
+        gallery.locator('[data-sample-immersive]').set_checked(False)
+        # Restore the original first specimen after the separate long Stop
+        # probe. Play All starts at the top of the list; settle real geometry
+        # before the independent sequence playback check.
+        recipe.select_option(available[0])
+        page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
         marker=page.evaluate('performance.now()');gallery.locator('[data-motion-preview-all]').click()
-        page.wait_for_function("start=>new Set(window.__motionFixture.animations.filter(a=>a.recipe&&a.time>=start).map(a=>a.recipe)).size>=2",arg=marker,timeout=5000)
-        gallery.locator('[data-motion-preview-stop]').click()
+        try:
+            page.wait_for_function("start=>new Set(window.__motionFixture.animations.filter(a=>a.recipe&&a.time>=start).map(a=>a.recipe)).size>=2",arg=marker,timeout=5000)
+        except Exception:
+            print('Play All failure trace:',page.evaluate("""start=>({
+              status:document.querySelector('[data-motion-preview-status]')?.textContent,
+              enabled:!document.querySelector('[data-motion-preview-stop]')?.disabled,
+              selected:document.querySelector('[data-motion-recipe]')?.value,
+              cues:window.__motionFixture.animations.filter(a=>a.recipe&&a.time>=start).map(a=>({id:a.recipe,time:a.time,ms:a.options?.duration,state:a.animation.playState})),
+              effects:document.querySelectorAll('.motion-lab-effect[data-recipe]').length})""",marker),flush=True)
+            raise
+        # Stop real Play All through the visible pointer target as well.
+        assert stop_visible_or_scroll(page,gallery)=='pointer-stop'
         stopped_count=len(recordings(page));page.wait_for_timeout(650)
         assert len(recordings(page))==stopped_count,'Play All continued beyond explicit Stop'
         assert_no_change(page,initial,baseline)
@@ -454,6 +480,37 @@ def status_truth(browser,output):
         assert not errors,errors
     finally: context.close()
 
+def stop_visible_or_scroll(page,gallery,allow_scroll=False):
+    # Read the real enabled target, active specimen and its viewport hit in
+    # one browser turn. A compact viewport may need to scroll to Stop; that
+    # actual scroll must immediately cancel pinned decoration by design.
+    target=gallery.locator('[data-motion-preview-stop]')
+    state=target.evaluate("""(b,allow)=>{
+      const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,
+        hit=b.contains(document.elementFromPoint(x,y)), active=!!document.querySelector('.motion-lab-effect[data-recipe]'),
+        scroller=b.closest('.dialog-body'),before=scroller.scrollTop;
+      if(hit&&!b.disabled&&active){
+        window.__motionFixture.stopReceipt=null;
+        b.addEventListener('click',e=>{window.__motionFixture.stopReceipt={trusted:e.isTrusted};},{once:true});
+      }else if(!b.disabled&&active&&!hit&&allow)b.scrollIntoView({block:'nearest',behavior:'instant'});
+      return {enabled:!b.disabled,active,hit,x,y,before,after:scroller.scrollTop};
+    }""",allow_scroll)
+    assert state['enabled'] and state['active'],('Stop tested outside real active preview',state)
+    if state['hit']:
+        # Exact hit-tested pointer: don't ask Playwright to scroll or retry
+        # after the real Stop handler has disabled the button.
+        page.mouse.click(state['x'],state['y'])
+        assert page.evaluate('window.__motionFixture.stopReceipt?.trusted===true'),'No trusted Stop click received'
+        result='pointer-stop'
+    else:
+        assert allow_scroll and state['before']!=state['after'],('Stop neither hittable nor scroll reachable',state)
+        result='scroll-cancel'
+    expect(page.locator(EFFECT)).to_have_count(0,timeout=1000)
+    expect(target).to_be_disabled(timeout=1000)
+    print('Visible preview cancellation:',result,flush=True)
+    return result
+
+
 def compact_layout(browser,output):
     for lang in ('ru','en'):
         context,page,errors=fresh(browser,size=(380,320),lang=lang,zoom=130,mode='max',count=32,extra={'motionLab':lab_config()})
@@ -478,8 +535,23 @@ def compact_layout(browser,output):
             gallery.locator('[data-motion-preview-play]').click()
             visible_effect(page)
             screenshot(page,output,f'lab-{lang}-compact-gallery-playing')
-            gallery.locator('[data-motion-preview-stop]').click()
-            expect(page.locator(EFFECT)).to_have_count(0,timeout=2000)
+            # Replay if the screenshot outlasted the specimen. The actual
+            # cancellation check still demands an active measured specimen.
+            if not page.locator(EFFECT).count():
+                gallery.locator('[data-motion-preview-play]').click()
+                visible_effect(page)
+            stop_visible_or_scroll(page,gallery,allow_scroll=True)
+            # Compact Done must close an actually running specimen even when
+            # the separate Stop is below the fold.
+            gallery.locator('[data-motion-preview-play]').click()
+            visible_effect(page)
+            done=current.locator('.dialog-actions button').last
+            hit=done.evaluate("""b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}""")
+            assert hit,('Compact Done not hit-testable',lang)
+            done.click()
+            expect(gallery).not_to_be_visible()
+            expect(page.locator(EFFECT)).to_have_count(0,timeout=1000)
+            gallery=open_gallery(page)
             page.keyboard.press('Escape')
             expect(gallery).not_to_be_visible()
             assert not errors,errors
