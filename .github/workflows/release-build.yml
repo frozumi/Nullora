@@ -27,7 +27,7 @@ jobs:
         run: |
           $version = (Select-String -LiteralPath Cargo.toml -Pattern '^version = "([0-9]+\.[0-9]+\.[0-9]+)"$').Matches.Groups[1].Value
           # PE and Cargo require a numeric core; prerelease identity is explicit.
-          $expectedTag = if ($version -ceq '2.0.0') { 'v2.0.0-beta.3' } else { "v$version" }
+          $expectedTag = if ($version -ceq '2.0.0') { 'v2.0.0-beta.4' } else { "v$version" }
           if (!$version -or $env:GITHUB_REF_NAME -cne $expectedTag) { throw 'The tag does not match the release channel and version.' }
           $runs = gh run list --workflow ci.yml --commit $env:GITHUB_SHA --limit 20 --json event,conclusion
           if ($LASTEXITCODE -ne 0) { throw 'Could not verify the required CI run.' }

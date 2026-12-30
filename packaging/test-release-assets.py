@@ -401,7 +401,7 @@ class ReleaseTests(unittest.TestCase):
     def beta_fixture(self):
         self.version = "2.0.0"
         self.setUp()
-        self.build.update(release["release_channel_fields"](self.version), gitTag="v2.0.0-beta.3")
+        self.build.update(release["release_channel_fields"](self.version), gitTag="v2.0.0-beta.4")
         self.write(5, self.build)
         root = self.stage / "font-fixture"
         fonts, notices, _ = FontInventoryTests().fixture(root)
@@ -418,7 +418,7 @@ class ReleaseTests(unittest.TestCase):
         source = self.beta_fixture()
         self.prepare(source_override=source)
         self.verify()
-        expected = {"releaseChannel": "beta", "displayVersion": "2.0.0-beta.3"}
+        expected = {"releaseChannel": "beta", "displayVersion": "2.0.0-beta.4"}
         for name in ("BUILD-INFO.json", "RELEASE-MANIFEST.json"):
             data = json.loads((self.stage / name).read_bytes())
             self.assertEqual(data["version"], "2.0.0")
@@ -432,7 +432,7 @@ class ReleaseTests(unittest.TestCase):
         original_build = dict(self.build)
         for changes in ({"releaseChannel": None}, {"displayVersion": "2.0.0"}, {"displayVersion": None},
                         {"releaseChannel": "stable"}, {"displayVersion": "2.0.0-beta.1"},
-                        {"displayVersion": "2.0.0-beta.2"}, {"displayVersion": "2.0.0-beta.4"}):
+                        {"displayVersion": "2.0.0-beta.2"}, {"displayVersion": "2.0.0-beta.3"}, {"displayVersion": "2.0.0-beta.5"}):
             with self.subTest(changes=changes):
                 build = {**original_build, **changes}
                 self.write(5, build)
@@ -581,7 +581,7 @@ class PublicBuildTests(unittest.TestCase):
         self.public_preflight("1.2.3", "v1.2.3")
 
     def test_public_beta_preflight_requires_beta_tag_not_numeric_tag(self):
-        self.public_preflight("2.0.0", "v2.0.0-beta.3")
+        self.public_preflight("2.0.0", "v2.0.0-beta.4")
 
     def public_preflight(self, version, tag):
         shell = shutil.which("pwsh") or shutil.which("powershell")
