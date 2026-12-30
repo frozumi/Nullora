@@ -13,6 +13,7 @@ return {edge:app.dataset.dockEdge, asked:app.dataset.dockAsked, folded:app.datas
  controls:[...document.querySelectorAll('.glass-home button')].filter(visible).map(check),
  shield:r(document.querySelector('.glass-visual')),verdict:r(document.querySelector('.glass-verdict .state-title')),
  homeScroll:[page.scrollWidth-page.clientWidth,page.scrollHeight-page.clientHeight],
+ clip:[...grid.children].filter(visible).some(n=>{const q=n.getBoundingClientRect(),b=nav.getBoundingClientRect();return q.bottom>b.bottom+1||q.top<b.top-1||q.right>b.right+1||q.left<b.left-1||q.bottom>innerHeight+1||q.right>innerWidth+1}),
  labelOverflow:[...grid.querySelectorAll('.glass-dock-label')].filter(n=>visible(n)&&n.scrollWidth-n.clientWidth>2).map(n=>n.textContent)
 };}"""
 
@@ -29,6 +30,7 @@ def validate(p, fields):
         assert n['hit'],('obstruction',fields,n,m)
     assert m['shield'][2]>=32 and m['shield'][3]>=32,('shield',fields,m)
     assert m['homeScroll'][0]<=2 and m['homeScroll'][1]<=2,('page overflow',fields,m)
+    assert not m['clip'],('routes outside dock or viewport',fields,m)
     assert not m['labelOverflow'],('label overflow',fields,m)
     return m
 
@@ -49,13 +51,13 @@ def main():
                         level='large' if large else 'standard'
                         for edge in ['bottom','top','left','right']:
                             change(p,dict(edge=edge,scale=level,labels=level,folded=False))
-                            enough=size[0]*100/zoom>=670 and size[1]*100/zoom>=420
+                            enough=size[0]*100/zoom>=288 and size[1]*100/zoom>=(244 if large else 230)
                             expected='bottom' if not enough and edge in ['left','right'] else edge
                             m=validate(p,dict(edge=expected,lang=lang,size=size,scale=level))
                             assert m['asked']==edge
                             assert min(n['r'][3] for n in m['buttons']) >= 39,(size,zoom,level,m)
                             runs.append(dict(lang=lang,size=size,edge=edge,level=level,targets=m['buttons'][0]['r'][2:],shield=m['shield']))
-                            if a.output and ((edge=='bottom' and win!='normal') or (edge=='left' and win=='normal')):
+                            if a.output and ((edge=='bottom' and win!='normal') or edge=='left'):
                                 p.screenshot(path=str(a.output/f'dock-{lang}-{size[0]}-{size[1]}-{level}-{edge}.png'))
                             handle=p.locator('#glass-dock-handle')
                             handle.focus();handle.press('Enter')
@@ -63,6 +65,12 @@ def main():
                             assert handle.evaluate("e=>e===document.activeElement")
                             handle.press('Enter')
                             validate(p,dict(edge=expected,lang=lang,size=size,fold=False))
+                    if win=='mini' and size[0]==380:
+                        change(p,dict(edge='left',scale='large',labels='large',folded=False))
+                        for route in ['settings','bubbles','connections','privacy','safety','check','help','history','about','home']:
+                            p.locator('#nav button[data-page='+route+']').click()
+                            dims=p.locator('#page').evaluate('e=>[e.scrollWidth,e.clientWidth]')
+                            assert dims[0]-dims[1]<=2,('narrow route overflow',lang,route,dims)
                     if win=='normal':
                         handle=p.locator('#glass-dock-handle');handle.focus();handle.press('Alt+ArrowLeft')
                         assert p.locator('#app').get_attribute('data-dock-edge')=='left'

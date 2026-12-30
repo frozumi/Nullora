@@ -30,14 +30,15 @@ export function normalizeDock(value) {
 export function dockGeometry(prefs, width, height) {
   const {edge, folded, scale} = normalizeDock(prefs);
   const side = edge === 'left' || edge === 'right';
-  // A short window cannot fit ten legible vertical destinations. Give it a
-  // reserved, two-row horizontal shelf instead. Restore the choice on resize.
-  // The folded grab tab always fits at the selected edge.
-  const enough = width >= 670 && height >= 420;
+  // A genuine edge-mounted rail even in Mini. Tiny viewports use two
+  // columns; a narrow portrait window has room for a slim single column.
+  // Only below the supported Mini floor does an expanded side rail reflow.
+  const tight = width < 670 || height < 420;
+  const enough = width >= 288 && height >= (scale === 'large' ? 244 : 230);
   const effective = side && !folded && !enough ? 'bottom' : edge;
   const vertical = effective === 'left' || effective === 'right';
-  const tall = height >= (scale === 'large' ? 764 : 674);
-  return {effective, vertical, twin:vertical && !tall, fallback:effective !== edge};
+  const tall = height >= (tight ? (scale === 'large' ? 490 : 445) : (scale === 'large' ? 764 : 674));
+  return {effective, vertical, twin:vertical && !tall, tight:vertical && tight, fallback:effective !== edge};
 }
 
 // Pick the nearest edge in *physical viewport coordinates*. Subtracting the

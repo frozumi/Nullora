@@ -5,7 +5,7 @@ import { t } from '../i18n.js';
 
 const WORDS = {
   en: {
-    edge:'Panel position', edgeHint:'Drag the grip to an edge, or choose one here. In small windows a side panel fits along the bottom until there is room.',
+    edge:'Panel position', edgeHint:'Drag the grip to an edge, or choose one here. If the window is smaller than Mini, a side panel may move to the bottom.',
     scale:'Buttons and icons', scaleHint:'Choose the size of navigation targets independently of the rest of the window.',
     labels:'Navigation labels', labelsHint:'Enlarge destination names without changing the page text.',
     folded:'Collapse navigation', foldedHint:'Leave a small handle at the edge. Select it to bring back every section.',
@@ -14,7 +14,7 @@ const WORDS = {
     earlier:'Earlier',later:'Later',reset:'Default order',pick:'Section to move',
   },
   ru: {
-    edge:'Положение панели', edgeHint:'Перетащите ручку к краю окна или выберите край здесь. В тесном окне боковая панель временно располагается снизу.',
+    edge:'Положение панели', edgeHint:'Перетащите ручку к краю окна или выберите край здесь. Если окно меньше мини-режима, боковая панель может временно переместиться вниз.',
     scale:'Кнопки и значки', scaleHint:'Увеличьте кнопки разделов, не меняя размер остального окна.',
     labels:'Подписи разделов', labelsHint:'Увеличьте названия разделов, не меняя текст страниц.',
     folded:'Свернуть панель', foldedHint:'У края окна останется ручка. Нажмите её, чтобы вернуть все разделы.',
@@ -71,7 +71,9 @@ export function dockSettingsRows({row,control}) {
       on:v => changeDockLayout({[key]:v}),
     });
     ctl.dataset.dockPref = key;
-    const r = row(s[key],s[key+'Hint'],ctl,{keys:shared+' '+keys});
+    const classicNote = key==='edge' && store.prefs.lookStyle==='classic' ?
+      (store.prefs.lang==='ru'?' Эти настройки действуют в стиле Glass.':' These controls apply to the Glass style.') : '';
+    const r = row(s[key],s[key+'Hint']+classicNote,ctl,{keys:shared+' '+keys});
     r.dataset.settingId = id;
     return r;
   });

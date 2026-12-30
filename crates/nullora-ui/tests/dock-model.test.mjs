@@ -9,9 +9,10 @@ test('new and old settings get a labelled, expanded bottom dock', () => {
 });
 test('saved presentation survives compact fallback without changing its meaning',() => {
   const p=normalizeDock({edge:'left',scale:'large',labels:'large',folded:false});
-  assert.equal(dockGeometry(p,292,246).effective,'bottom');
+  assert.equal(dockGeometry(p,292,246).effective,'left');
+  assert.equal(dockGeometry(p,250,180).effective,'bottom');
   assert.equal(p.edge,'left');
-  assert.deepEqual(dockGeometry(p,950,520),{effective:'left',vertical:true,twin:true,fallback:false});
+  assert.deepEqual(dockGeometry(p,950,520),{effective:'left',vertical:true,twin:true,tight:false,fallback:false});
   assert.equal(dockGeometry(p,1000,810).twin,false);
   assert.equal(dockGeometry({...p,folded:true},292,246).effective,'left');
 });

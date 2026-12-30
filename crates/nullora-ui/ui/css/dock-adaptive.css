@@ -138,3 +138,55 @@
 @container (max-width:600px) {
   #page [data-setting-id="dock-order"] {display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:8px;}
 }
+
+/* Small side layouts are not miniature desktop rails. Mini fits all ten
+   destinations in five generous pairs, portrait can use one tall column.
+   The content retains its own reserved track without underlying the rail. */
+:root[data-look-style="glass"] #app[data-dock-tight="true"]:not([data-dock-folded="true"]) #nav.glass-dock {
+  width:62px;max-height:none;grid-template-rows:20px auto;margin:0 2px;padding:1px 2px;gap:0;border-radius:16px;
+  --dock-icon-now:19px;--dock-target-now:34px;--dock-font-now:11px;
+}
+:root[data-look-style="glass"] #app[data-dock-tight="true"][data-dock-twin="true"]:not([data-dock-folded="true"]) #nav.glass-dock {width:112px;}
+:root[data-look-style="glass"] #app[data-dock-tight="true"][data-dock-scale="large"]:not([data-dock-folded="true"]) #nav {--dock-icon-now:22px;--dock-target-now:37px;}
+:root[data-look-style="glass"] #app[data-dock-tight="true"][data-dock-labels="large"]:not([data-dock-folded="true"]) #nav {--dock-font-now:12px;}
+:root[data-look-style="glass"] #app[data-dock-tight="true"] #nav .glass-dock-items {gap:1px;}
+:root[data-look-style="glass"] #app[data-dock-tight="true"] #nav .nav-item {padding:0;gap:0;border-radius:9px;}
+:root[data-look-style="glass"] #app[data-dock-tight="true"]:not([data-dock-folded="true"]) #nav .dock-handle {min-height:20px;}
+:root[data-look-style="glass"] #app[data-dock-tight="true"]:not([data-dock-folded="true"]) #nav .dock-handle svg {height:20px;width:17px;}
+@container home (max-width:230px) {
+  :root[data-look-style="glass"] #app[data-dock-axis="side"] #page .glass-home {padding:2px 4px;gap:2px;}
+  :root[data-look-style="glass"] #app[data-dock-axis="side"] #page .glass-hero {
+    grid-template:auto auto / 33px minmax(0,1fr);align-content:center;align-items:center;
+    justify-items:start;gap:3px 4px;width:100%;margin:auto;
+  }
+  :root[data-look-style="glass"] #app[data-dock-axis="side"] #page .glass-visual {display:grid;grid-column:1;grid-row:1;width:33px;}
+  :root[data-look-style="glass"] #app[data-dock-axis="side"] #page .glass-verdict {display:contents;}
+  :root[data-look-style="glass"] #app[data-dock-axis="side"] #page .glass-verdict .state-title {
+    grid-column:2;grid-row:1;justify-self:stretch;text-align:start;
+    font-size:clamp(15px,7.3cqw,18px);line-height:1.1;max-width:none;
+  }
+  :root[data-look-style="glass"] #app[data-dock-axis="side"] #page .glass-verdict > :not(.state-title) {grid-column:1/-1;}
+  :root[data-look-style="glass"] #app[data-dock-axis="side"] #page .glass-verdict-actions {display:grid;grid-template-columns:1fr 1fr;gap:3px;width:100%;}
+  :root[data-look-style="glass"] #app[data-dock-axis="side"] #page .glass-verdict-actions .btn {font-size:11px;line-height:1.15;min-height:28px;padding:3px;overflow-wrap:normal;white-space:normal;}
+  :root[data-look-style="glass"] #app[data-dock-axis="side"] #page .glass-verdict-actions .btn svg,
+  :root[data-look-style="glass"] #app[data-dock-axis="side"] #page .glass-verdict-actions .home-check-icon {display:none;}
+  :root[data-look-style="glass"] #app[data-dock-axis="side"] #page .glass-controls {width:100%;min-width:0;gap:3px;padding-top:2px;}
+  :root[data-look-style="glass"] #app[data-dock-axis="side"] #page .glass-controls .btn {min-height:29px;padding:3px 1px;gap:2px;font-size:11px;}
+}
+@container home (max-width:230px) {
+  :root[data-look-style="glass"] #app[data-dock-axis="side"] #page .glass-controls .home-shortcuts {
+    display:grid;grid-template-columns:minmax(0,1fr);gap:3px;
+  }
+  :root[data-look-style="glass"] #app[data-dock-axis="side"] #page .glass-controls .home-shortcuts .btn {
+    min-height:27px;line-height:1.12;overflow-wrap:normal;word-break:normal;
+  }
+}
+@container (max-width:240px) {
+  :root[data-look-style="glass"] #app[data-dock-tight="true"] #page .page-inner {padding-inline:7px;}
+  :root[data-look-style="glass"] #app[data-dock-tight="true"] #page .presets {grid-template-columns:minmax(0,1fr);}
+  :root[data-look-style="glass"] #app[data-dock-tight="true"] #page .preset {min-width:0;max-width:100%;gap:5px;padding-inline:5px;}
+  :root[data-look-style="glass"] #app[data-dock-tight="true"] #page .bubble-card .top {gap:5px;flex-wrap:wrap;}
+  :root[data-look-style="glass"] #app[data-dock-tight="true"] #page :is(.privacy-card,.connection-card,.automation-card) {grid-template-columns:minmax(0,1fr);}
+  :root[data-look-style="glass"] #app[data-dock-tight="true"] #page :is(.connection-actions,.automation-actions,.privacy-actions) {min-width:0;}
+  :root[data-look-style="glass"] #app[data-dock-tight="true"] #page :is(.privacy-card,.connection-card) select {width:100%;min-width:0;}
+}

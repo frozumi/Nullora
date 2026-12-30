@@ -43,6 +43,7 @@ function syncDock() {
   data.dockAsked = p.edge;
   data.dockAxis = g.vertical ? 'side' : 'shelf';
   data.dockTwin = String(g.twin);
+  data.dockTight = String(g.tight);
   data.dockFallback = String(g.fallback);
   data.dockFolded = String(p.folded);
   data.dockScale = p.scale;
