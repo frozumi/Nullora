@@ -143,7 +143,8 @@ async function openRecovery(button) {
   }
 }
 
-function titleOf(v) {
+function titleOf(v,reading=null,s=null) {
+  if(reading==='missing'&&(v.id==='down'||v.id==='setup'&&s?.setupReason==='noTun'))return t('home.vpnMissing');
   return t(`v.${v.id}.title`);
 }
 
@@ -489,10 +490,12 @@ export function mount(root, params = {}) {
   });
 
   const update = () => {
-    const observation = glass ? homeObservation(store,performance.now()) : null;
-    const s = observation ? observation.status : store.offline ? null : store.status;
+    // The same bounded observation drives both looks and the chrome; no
+    // live/protected verdict survives an expired accepted check by layout.
+    const observation=homeObservation(store,performance.now());
+    const s=observation.status;
     clearTimeout(expireTimer);
-    if (observation?.nextMs != null) expireTimer=setTimeout(update,Math.ceil(observation.nextMs));
+    if(observation.nextMs!=null)expireTimer=setTimeout(update,Math.max(1,Math.ceil(observation.nextMs)));
     const v = verdict({...store,status:s});
     const list = store.policy?.bubbles || [];
     const left = s?.pauseLeftS ?? s?.portalLeftS ?? null;
@@ -500,11 +503,14 @@ export function mount(root, params = {}) {
     const enabled = list.filter((bubble) => bubble.enabled);
     const progress=left != null && pauseTotal ? left / pauseTotal : null;
     const reading = shield?.update(v,observation,store.pipe,store.prefs,progress);
-    const visualNote = reading ? mascotNote(reading,store.prefs.lang) : '';
+    const cachedAlarm=Boolean(observation.lastAlarm);
+    const visualNote=cachedAlarm?t('home.cachedAlarm'):(reading?mascotNote(reading,store.prefs.lang):'');
+    const headline=titleOf(v,reading,s);
     if (shield) {
-      stageHost.title=visualNote || titleOf(v);
+      stageHost.title=visualNote || headline;
       if (visualNote) title.setAttribute('aria-description',visualNote); else title.removeAttribute('aria-description');
-    }
+    }else if(cachedAlarm)title.setAttribute('aria-description',visualNote);
+    else title.removeAttribute('aria-description');
     if (visualStage) feed(visualStage, enabled);
     stage?.set({ id: v.id, progress });
     const ago0 = s?.lastCheck?.agoS;
@@ -517,7 +523,7 @@ export function mount(root, params = {}) {
     // Never hide/blur the real protection headline. The optional cue belongs
     // to the noninteractive status visual after its actual state changes.
     title.classList.remove('swap');
-    setText(title,titleOf(v));
+    setText(title,headline);
     if(oldVerdict&&verdictChanged&&v.tone!=='alarm'&&!['down','error','lockdown','breach'].includes(v.id)) {
       const positive=['active','compat'].includes(v.id);
       const fromFailure=['down','error','lockdown','breach','recovering'].includes(oldVerdict);
@@ -530,7 +536,7 @@ export function mount(root, params = {}) {
     const detailParams = shownCoverage && coverageParams(shownCoverage);
     const blockNote = alarmRuleNote(v.id, s, v.scopePending);
     const redundant = glass && (shownCoverage || ['partial', 'checking', 'recovering', 'diagnosing', 'unknown', 'error'].includes(brief));
-    const briefText = blockNote ? t(blockNote) : redundant ? '' : shownCoverage
+    const briefText = cachedAlarm ? t('home.cachedAlarm') : blockNote ? t(blockNote) : redundant ? '' : shownCoverage
       ? t(`coverage.home.${shownCoverage.reason}`, detailParams) : t(`home.brief.${brief}`);
     setText(text,briefText);
     text.classList.toggle('coverage-home-text',Boolean(shownCoverage));

@@ -16,6 +16,7 @@ import { customColor, loadPolicy, on, refresh, setPref, state, store } from './s
 import { createSymbol } from './symbol.js';
 import { dismissMenu, el, esc, toast } from './ui.js';
 import { FRESH_CHECK_S, verdict } from './verdict.js';
+import { homeObservation } from './mascot-state.js';
 import * as about from './pages/about.js';
 import * as bubbles from './pages/bubbles.js';
 import * as check from './pages/check.js';
@@ -369,6 +370,12 @@ function placePip(immediate) {
   }
 }
 
+// Chrome has the same monotonic display-only evidence clock as Home. A
+// delayed/absent service sample must not leave stale success in the caption.
+let chromeAgeTimer=0,chromeSuspended=false;
+function stopChromeAge(){clearTimeout(chromeAgeTimer);chromeAgeTimer=0;}
+window.addEventListener('pagehide',()=>{chromeSuspended=true;stopChromeAge();});
+window.addEventListener('pageshow',()=>{chromeSuspended=false;syncChrome(true);});
 let lastVerdict = '';
 let lastId = '';
 const BAD = new Set(['down', 'lockdown', 'breach', 'error']);
@@ -400,24 +407,36 @@ function announce(v) {
 
 function syncChrome(force = false) {
   syncWindowMotion();
-  const v = verdict(store);
-  if(isCriticalView()||v.tone==='alarm'||store.forbidden||store.status?.busy||
+  const observation=homeObservation(store,performance.now());
+  const v=verdict({...store,status:observation.status});
+  stopChromeAge();
+  // Reset even when the rendered key has not changed: a newly accepted
+  // same-verdict sample may extend validity. Never launch IPC from expiry.
+  if(!chromeSuspended&&observation.nextMs!=null)
+    chromeAgeTimer=setTimeout(()=>syncChrome(),Math.max(1,Math.ceil(observation.nextMs)));
+  const historicalAlarm=Boolean(observation.lastAlarm);
+  if(isCriticalView()||v.tone==='alarm'||historicalAlarm||store.forbidden||store.status?.busy||
       (store.policyFresh===true&&v.id==='down'&&(store.policy?.mode==='whole'||store.policy?.bubbles?.some(b=>b.enabled===true))))surface.cancel();
-  const key = `${v.id}|${store.pipe}|${store.prefs.lang}`;
+  const key = `${v.id}|${store.pipe}|${store.prefs.lang}|${store.prefs.lookStyle}|${historicalAlarm}`;
   if (!force && key === lastVerdict) return v;
   lastVerdict = key;
   if(lastId!==v.id&&BAD.has(v.id))clearMotion();
   announce(v);
-  document.documentElement.dataset.stateTone = v.tone === 'alarm' ? 'alarm' : 'calm';
+  document.documentElement.dataset.stateTone = v.tone === 'alarm'||historicalAlarm ? 'alarm' : 'calm';
   syncAmbient();
-  document.title = `Nullora — ${t(`v.${v.id}.title`)}`;
+  const neutralDown=store.prefs.lookStyle==='glass'&&v.id==='down';
+  // Outside mounted Home there is no observed continuity. Never label a
+  // first-observed absence as a connection that dropped.
+  document.title = `Nullora — ${neutralDown?t('home.vpnUnavailable'):t(`v.${v.id}.title`)}`;
   titleSymbol?.setFace(v.face);
   titleSymbol?.setTone(v.tone);
+  if(titleSymbol){titleSymbol.el.title=historicalAlarm?t('home.cachedAlarm'):'';}
   navSymbol?.setFace(v.face);
   navSymbol?.setTone(v.tone);
+  if(navSymbol){navSymbol.el.title=historicalAlarm?t('home.cachedAlarm'):'';}
   const what = document.querySelector('.nav-status .what');
   if (what) {
-    const text = t(`short.${v.id}`);
+    const text = neutralDown?t('home.vpnUnavailable'):t(`short.${v.id}`);
     what.textContent = text.charAt(0).toUpperCase() + text.slice(1);
   }
   const slot = document.querySelector('.chip-slot');
@@ -615,7 +634,7 @@ fx.on((what) => {
   syncWindowMotion();
   if (!allowsMotion()) {cueEpoch++;stopLegacyCues();}
   if (what==='visibility') {
-    if(fx.active()){if(!isCriticalView())surface.present('visible');refresh();studioCue(studioOn()?(document.querySelector('.glass-visual')||titleSymbol?.el):titleSymbol?.el,'window-return','shell-wake',{scope:'shell'});}
+    if(fx.active()){syncChrome(true);if(!isCriticalView())surface.present('visible');refresh();studioCue(studioOn()?(document.querySelector('.glass-visual')||titleSymbol?.el):titleSymbol?.el,'window-return','shell-wake',{scope:'shell'});}
     else clearMotion();
   }
 });

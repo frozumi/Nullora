@@ -64,3 +64,22 @@ test('bounded expiry follows monotonic receipt even when no service event arrive
   const aged=homeObservation(snap,1000+(FRESH_CHECK_S+1)*1000);
   assert.equal(aged.status,null); assert.equal(aged.nextMs,null);
 });
+
+
+test('expired accepted alarms are historical only and never become a current verdict',()=>{
+  const now=1000+(FRESH_CHECK_S+1)*1000;
+  for(const [patch,id] of [[{state:'BREACH'},'breach'],[{state:'LOCKDOWN'},'lockdown'],
+      [{state:'SETUP',setupReason:'noAdmin'},'error'],[{state:'SETUP',lastFailure:{code:'fixture'}},'error']]){
+    const raw={...status,...patch},obs=homeObservation({status:raw,statusReceivedAt:1000},now);
+    assert.equal(obs.expired,true);assert.equal(obs.nextMs,null);assert.equal(obs.status,null);assert.equal(obs.lastAlarm,id);
+    const v=verdict({status:obs.status,policy,policyFresh:true});
+    assert.equal(v.id,'unknown');
+    assert.equal(createMascotReading()(v,obs,'fixture'),'stale');
+    assert.deepEqual(raw.rules,status.rules);
+  }
+  // Unknown receipt, offline or forbidden isn't a current accepted alarm.
+  for(const patch of [{statusReceivedAt:null},{offline:true},{forbidden:true}]){
+    const obs=homeObservation({status:{...status,state:'BREACH'},statusReceivedAt:1000,...patch},now);
+    assert.equal(obs.status,null);assert.equal(obs.lastAlarm,undefined);
+  }
+});

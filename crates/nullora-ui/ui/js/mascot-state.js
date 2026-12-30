@@ -7,8 +7,16 @@ export function homeObservation(store, now) {
   const received = store.statusReceivedAt;
   if (!raw) return { status: null, expired: false, nextMs: null };
   const elapsed = now - received;
-  if (!Number.isFinite(now) || !Number.isFinite(received) || elapsed < 0 || elapsed >= (FRESH_CHECK_S + 1) * 1000)
+  if (!Number.isFinite(now) || !Number.isFinite(received) || elapsed < 0)
     return { status: null, expired: true, nextMs: null };
+  if(elapsed >= (FRESH_CHECK_S + 1) * 1000){
+    // An accepted old alarm remains a reason for caution, not proof it is
+    // still current. Keep ONLY its historical label separately. Never feed
+    // old alarm, route, rule, scope or probe fields into the live verdict.
+    const lastAlarm=raw.state==='BREACH'?'breach':raw.state==='LOCKDOWN'?'lockdown':
+      raw.state==='SETUP'&&raw.setupReason!=='released'&&(raw.setupReason==='noAdmin'||Boolean(raw.lastFailure))?'error':null;
+    return {status:null,expired:true,nextMs:null,lastAlarm};
+  }
   const seconds = Math.floor(elapsed / 1000);
   let nextMs = (FRESH_CHECK_S + 1) * 1000 - elapsed;
   const age = raw.lastCheck?.agoS;
