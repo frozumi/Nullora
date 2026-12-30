@@ -26,7 +26,7 @@ CASES=[
  ('ru-compact-hd','active','standard','exit',270,{'dim':[420,640],'dpr':1.5,'lang':'ru','theme':'light','zoom':130,'size':'compact'}),
  ('classic-ordinary','idle','standard','exit',270,{'dim':[1100,720],'lang':'en','theme':'dark','look':'classic'}),
  ('classic-mini-reduced','active','reduced','exit',0,{'dim':[380,320],'dpr':1.5,'lang':'ru','theme':'light','zoom':130,'size':'mini','look':'classic'}),
- ('hide-restore','idle','standard','hide',270),('hide-stalled','idle','cinematic','hide',390),('minimize-restore','idle','cinematic','minimize',0)]
+ ('hide-restore','idle','standard','hide',270),('hide-stalled','idle','cinematic','hide',390),('repeat-held','idle','cinematic','hide',390),('minimize-restore','idle','cinematic','minimize',0)]
 def init(b,name,state,mode,action,layout=None):
  layout=layout or {};width,height=layout.get('dim',[1100,720])
  c=b.new_context(viewport={'width':width,'height':height},device_scale_factor=layout.get('dpr',1),service_workers='block',reduced_motion='reduce' if mode=='reduced' else 'no-preference')
@@ -70,9 +70,9 @@ def run_case(b,name,state,mode,action,want,layout=None):
   else:
    result=p.evaluate("""async({name,action})=>{const f=window.__centerQA,S=performance.now(),a=document.querySelector('#titlebar [data-act='+ (action==='minimize'?'min':'close')+']');
    const veil=document.querySelector('#window-veil'),status=()=>({t:performance.now()-S,phase:veil.dataset.phase,hidden:veil.hidden,opacity:getComputedStyle(veil.querySelector('.window-skin')).opacity,visible:f.visibility,hit:getComputedStyle(veil).pointerEvents});
-   if(name==='hide-stalled')f.hideDelay=180;
+   if(name==='hide-stalled')f.hideDelay=180;if(name==='repeat-held')f.hideDelay=350;
    a.click();const first=status();let changeAt=null;
-   if(name==='double')setTimeout(()=>a.click(),25);
+   if(name==='double')setTimeout(()=>a.click(),25);if(name==='repeat-held')setTimeout(()=>a.click(),610);
    if(name==='status-interrupt')setTimeout(async()=>{f.status.state='DOWN';f.status.tunnel=null;changeAt=performance.now()-S;await(await import('/js/store.js')).refresh();},35);
    if(name==='native-os-dismiss')setTimeout(()=>{f.visibility=false;for(const l of f.events.filter(x=>x.name==='window-dismissed'))l.cb({payload:'os-hide'});},35);
    if(name==='native-os-visibility')setTimeout(()=>{f.visibility=false;Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))},35);
