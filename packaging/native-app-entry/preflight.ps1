@@ -105,8 +105,9 @@ function Burst([IntPtr]$Handle,[int]$ExpectedPid,[string]$Prefix){
     }
     $shot=@($frames|Where-Object label -like "$Prefix-*")
     if($shot.Count -lt 2 -or @($shot|Where-Object sampleColors -gt 3).Count -lt 2){throw 'No independently viewable non-flat native app frame sequence.'}
+    if($shot[0].sampleColors -lt 2){throw 'First sampled owned window rectangle was flat; inspect the retained native PNG.'}
     $distinct=@($shot.sha256|Select-Object -Unique).Count
-    $checks.Add([pscustomobject]@{case="$Prefix-frame-sampling";result='native window only; no assumed motion if host tier/reduced chooses static';frames=$shot.Count;distinctFrameHashes=$distinct;firstSampleColors=$shot[0].sampleColors})
+    $checks.Add([pscustomobject]@{case="$Prefix-frame-sampling";result='native window only; no assumed motion if host tier/reduced chooses static';frames=$shot.Count;distinctFrameHashes=$distinct;firstSampleColors=$shot[0].sampleColors;firstSampleElapsedMs=$shot[0].elapsedMs;proof='sampled visible HWND pixels, not guarantee of first compositor pixel; inspect retained PNGs'})
 }
 function Nodes([IntPtr]$Handle){
     try {
@@ -138,10 +139,11 @@ function Invoke-Button($Button){$Button.GetCurrentPattern([System.Windows.Automa
 function Restore([Diagnostics.Process]$Primary,[IntPtr]$Original=[IntPtr]::Zero){
     # Open the same product again; the actual single-instance host must show
     # its original window. No unrelated process is targeted.
+    $began=[datetime]::UtcNow
     $second=Launch '' $false
     $shown=Wait-Visible $Primary
     if($Original -ne [IntPtr]::Zero -and $shown -ne $Original){throw 'Restored window is not the original HWND.'}
-    return [pscustomobject]@{handle=$shown;second=$second}
+    return [pscustomobject]@{handle=$shown;second=$second;requestToVisibleMs=[int]([datetime]::UtcNow-$began).TotalMilliseconds}
 }
 function Confirm-Second($Restore){
     $second=$Restore.second
@@ -171,13 +173,14 @@ function Quit-App([Diagnostics.Process]$Primary,[IntPtr]$Handle){
 }
 try {
     $p=Launch '' $true;$h=Wait-Visible $p
+    $checks.Add([pscustomobject]@{case='first-visible-hwnd';creationToFirstVisiblePollMs=[int]([datetime]::UtcNow-$p.StartTime.ToUniversalTime()).TotalMilliseconds;proof='visible poll, not exact compositor first pixel'})
     Burst $h $p.Id 'cold'
     $close=Wait-Home $h;Capture $h $p.Id 'home-ready' 0;Assert-Clean
     $checks.Add([pscustomobject]@{case='cold';result='visible real restricted-token HWND, Home controls, no-service status unknown'})
     Invoke-Button $close;$ms=Wait-Hidden $p $h;Assert-Clean
     $checks.Add([pscustomobject]@{case='caption-hide-no-service';result='native hide, original process alive (unknown status intentionally bypasses discretionary delay)';observedMs=$ms})
     $restore=Restore $p $h;$h=$restore.handle;Burst $h $p.Id 'restore';Confirm-Second $restore;$close=Wait-Home $h;Assert-Clean
-    $checks.Add([pscustomobject]@{case='single-instance-restore';result='original HWND restored; second invocation exited'})
+    $checks.Add([pscustomobject]@{case='single-instance-restore';result='original HWND restored; second invocation exited';requestToVisibleMs=$restore.requestToVisibleMs})
     if(![NativeAppEntry]::PostMessageW($h,0x0010,[IntPtr]::Zero,[IntPtr]::Zero)){throw 'Could not request OS close on own HWND.'}
     $ms=Wait-Hidden $p $h;Assert-Clean;$checks.Add([pscustomobject]@{case='native-close';result='immediate OS hide path; original process alive';observedMs=$ms})
     $restore=Restore $p $h;$h=$restore.handle;Confirm-Second $restore;[void](Wait-Home $h);Quit-App $p $h;Assert-Clean
@@ -201,7 +204,7 @@ try {
     }while($watch.ElapsedMilliseconds -lt 2600)
     Assert-Clean
     $restore=Restore $p $hiddenHandle;$h=$restore.handle;Burst $h $p.Id 'hidden-reopen';Confirm-Second $restore;[void](Wait-Home $h);Quit-App $p $h;Assert-Clean
-    $checks.Add([pscustomobject]@{case='hidden-autostart';result='never foregrounded through watchdog; explicit reopen and exit succeeded'})
+    $checks.Add([pscustomobject]@{case='hidden-autostart';result='never foregrounded through watchdog; explicit reopen and exit succeeded';requestToVisibleMs=$restore.requestToVisibleMs})
     Write-Host 'PASS: exact product, restricted medium token; real HWND cold/restore/hidden start, no-service truthful Home, caption hide, OS hide and explicit quit (no installer/service/VPN).'
 }finally{
     # Only our returned process objects and exact image path are in scope;
