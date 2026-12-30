@@ -264,4 +264,3 @@ if __name__=='__main__':
     assert source_fingerprint()==source,'Candidate UI changed during test'
     (out/'adversarial.json').write_text(json.dumps({'candidate':sha,'sourceDiff':source,'proof':proof},indent=2),encoding='utf8')
     print('Verified',sha,('with UI diff '+source['sha256']) if source['dirty'] else 'clean source','actual entry adverse receipts',out,flush=True)
-
