@@ -1,9 +1,8 @@
-import './window-first-frame.js';
 import { openFinder } from './pages/find-view.js';
 import { emphasisMode, label as findLabel } from './settings-finder.js';
 import {createCaptionDeparture} from './caption-departure.js';
 import {CAPTION_EXIT_MS,CINEMATIC_EXIT_MS,createWindowSurface,ordinaryDeparture} from './window-lifecycle.js';
-import { captureWindowTicket, exitApp, hideApp, inApp, onTrayProblem, setTrayLanguage, setTrayNotifications, setWindowSize, win } from './api.js';
+import { captureWindowTicket, exitApp, hideApp, recoverWindowBridge, inApp, onTrayProblem, setTrayLanguage, setTrayNotifications, setWindowSize, win } from './api.js';
 import { allowsMotion, fx } from './fx.js';
 import { motion } from './motion-lab.js';
 import { fontRuntime } from './font-runtime.js';
@@ -665,6 +664,7 @@ async function boot() {
   if (inApp) setWindowSize(...(SIZES[store.prefs.size] || SIZES.compact));
   go('home');
   surface.mount();
+  recoverWindowBridge();
   studioCue(studioOn()?(document.querySelector('.glass-visual')||titleSymbol?.el):titleSymbol?.el,'window-arrival','shell-reveal',{scope:'shell'});
   await Promise.all([refresh(), loadPolicy()]);
   syncChrome(true);

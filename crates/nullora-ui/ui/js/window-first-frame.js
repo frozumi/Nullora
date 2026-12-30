@@ -3,10 +3,6 @@
 (() => {
   'use strict';
   const root = document.documentElement;
-  // The same immutable file is also imported by main.js. If the first script
-  // was unavailable but the graph later recovered, registration is retried.
-  if(root.dataset.windowPreflight==='bound')return;
-  root.dataset.windowPreflight='bound';
   if(!root.dataset.windowTicket)root.dataset.windowTicket='0';
   const acceptTicket=ticket=>{
     if(typeof ticket!=='string'||!(/^(0|[1-9][0-9]{0,19})$/).test(ticket))return false;
@@ -16,10 +12,12 @@
     } catch {return false;}
     root.dataset.windowTicket=ticket;return true;
   };
-  const intent=payload=>{
-    if(typeof payload==='string')return payload; // Legacy inert preview events.
-    if(!payload||!acceptTicket(payload.ticket))return null;
-    return payload.kind;
+  const intent=(payload,kinds)=>{
+    const kind=typeof payload==='string'?payload:payload?.kind;
+    // Unknown events cannot advance the view generation.
+    if(!kinds.includes(kind))return null;
+    if(typeof payload==='string')return kind; // Legacy inert previews.
+    return acceptTicket(payload.ticket)?kind:null;
   };
   let prefs = {};
   try { prefs = JSON.parse(localStorage.getItem('nullora.prefs') || '{}') || {}; } catch {}
@@ -66,24 +64,31 @@
         try { Promise.resolve(native.invoke('window_shell_ready')).then(acceptTicket,()=>{}); } catch {}
       };
       const receive=({payload}={})=>{
-        const kind=intent(payload);
-        if(!['cold','restore','focus'].includes(kind))return;
+        const kind=intent(payload,['cold','restore','focus']);
+        if(!kind)return;
         if(kind!=='focus')root.dataset.windowPresentation=kind;
         document.dispatchEvent(new CustomEvent('nullora:window-presented',{detail:kind}));
       };
       try {
         // Register before requesting the initial show. A bad listener may not
         // hold the native shell hostage; the host also has its own watchdog.
-        const events=window.__TAURI__.event;
-        Promise.all([events?.listen('window-presented',receive),events?.listen('window-dismissed',({payload}={})=>{
-          const kind=intent(payload);
-          if(['os-hide','caption-hide','minimize'].includes(kind)){
-            root.dataset.windowPresentation='hidden';
-            document.dispatchEvent(new Event('nullora:window-dismissed'));
-          }
-        })]).then(signal,signal);
+        // The actual app shell can recover this bridge independently if the
+        // classic bootstrap asset never loaded.
+        if(!['binding','bound'].includes(root.dataset.windowBridge)){
+          root.dataset.windowBridge='binding';
+          const events=window.__TAURI__.event;
+          Promise.all([events?.listen('window-presented',receive),events?.listen('window-dismissed',({payload}={})=>{
+            const kind=intent(payload,['os-hide','caption-hide','minimize']);
+            if(kind){
+              root.dataset.windowPresentation='hidden';
+              document.dispatchEvent(new Event('nullora:window-dismissed'));
+            }
+          })]).then(()=>{root.dataset.windowBridge='bound';signal();},()=>{
+            root.dataset.windowBridge='failed';signal();
+          });
+        }else signal();
         setTimeout(signal,65);
-      } catch { signal(); }
+      } catch { root.dataset.windowBridge='failed';signal(); }
     } else root.dataset.windowPresentation = 'web';
     const fail = () => {
       if (veil.dataset.phase !== 'boot') return;

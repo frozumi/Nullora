@@ -207,6 +207,50 @@ export async function fontBytes(id){
 // Immutable local view generation captured at the original user activation,
 // not when the optional compositor delay eventually dispatches.
 export const captureWindowTicket=()=>document.documentElement.dataset.windowTicket||'0';
+
+// The first branded classic script is deliberately not a required dependency
+// of the app module graph. If it failed (or never obtained local layout),
+// the genuinely mounted shell still registers presentation IPC and retrieves
+// the current native generation. No visual/protection claim is made here.
+export function recoverWindowBridge() {
+  if(!T)return;
+  const root=document.documentElement;
+  if(['binding','bound'].includes(root.dataset.windowBridge))return;
+  root.dataset.windowBridge='binding';
+  const accept=ticket=>{
+    if(typeof ticket!=='string'||!(/^(0|[1-9][0-9]{0,19})$/).test(ticket))return false;
+    try {
+      const next=BigInt(ticket),previous=BigInt(captureWindowTicket());
+      if(next>18446744073709551615n||next<previous)return false;
+    }catch{return false;}
+    root.dataset.windowTicket=ticket;return true;
+  };
+  const decode=(payload,kinds)=>{
+    const kind=typeof payload==='string'?payload:payload?.kind;
+    if(!kinds.includes(kind))return null;
+    return typeof payload==='string'||accept(payload.ticket)?kind:null;
+  };
+  let signalled=false;
+  const ready=()=>{
+    if(signalled)return;signalled=true;
+    try{Promise.resolve(T.core.invoke('window_shell_ready')).then(accept,()=>{});}catch{}
+  };
+  try {
+    const events=T.event;
+    Promise.all([events?.listen('window-presented',({payload}={})=>{
+      const kind=decode(payload,['cold','restore','focus']);if(!kind)return;
+      if(kind!=='focus')root.dataset.windowPresentation=kind;
+      document.dispatchEvent(new CustomEvent('nullora:window-presented',{detail:kind}));
+    }),events?.listen('window-dismissed',({payload}={})=>{
+      const kind=decode(payload,['os-hide','caption-hide','minimize']);if(!kind)return;
+      root.dataset.windowPresentation='hidden';
+      document.dispatchEvent(new Event('nullora:window-dismissed'));
+    })]).then(()=>{root.dataset.windowBridge='bound';ready();},()=>{
+      root.dataset.windowBridge='failed';ready();
+    });
+    setTimeout(ready,65);
+  }catch{root.dataset.windowBridge='failed';ready();}
+}
 export function exitApp(ticket=captureWindowTicket()) {
   if (T) return T.core.invoke('exit_app',{ticket});
 }

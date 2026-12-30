@@ -101,9 +101,11 @@ async def blocked_modules(browser, *,lang,theme,width,height,reduced,quit_app,ou
             e['window-dismissed']({payload:{kind:'os-hide',ticket:'6'}});}""")
         await asyncio.sleep(.22) # Older ready result '0' arrives after ticket 7.
         assert await page.evaluate("document.documentElement.dataset.windowTicket")=='7'
+        await page.evaluate("document.querySelector('[data-window-close]').addEventListener('click',()=>window.__windowProof.clickedAt=performance.now(),{capture:true,once:true})")
         await page.locator('[data-window-close]').click()
         exp='exit_app' if quit_app else 'window_hide'
-        assert await page.evaluate("x=>window.__windowProof.commands.filter(c=>c.name===x&&c.ticket==='7').length",exp)==1
+        timing=await page.evaluate("x=>{const q=window.__windowProof,m=q.commands.filter(c=>c.name===x&&c.ticket==='7');return {count:m.length,delta:m[0]?.at-q.clickedAt};}",exp)
+        assert timing['count']==1 and 0<=timing['delta']<50,timing
         await until(page,"document.querySelector('#window-veil').dataset.phase==='unavailable'",timeout=8000)
         retry=page.locator('[data-window-retry]')
         assert await retry.is_visible()
@@ -218,6 +220,48 @@ def busy_diagnostics(browser):
         return dict(test='live-inflight-diagnosis',native=False,**r)
     finally:ctx.close()
 
+def missing_classic_bootstrap(browser, *, missing_css):
+    """Main graph remains healthy when separate classic head script 404s.
+    A mounted native-style shell recovers current generation, even if its
+    decorative stylesheet is absent."""
+    C=runpy.run_path(str(HERE/'preview-control-center-acceptance.py'))
+    ctx=browser.new_context(viewport={'width':420,'height':640},service_workers='block',reduced_motion='reduce')
+    gone={'/js/window-first-frame.js'}
+    if missing_css:gone.add('/css/window-lifecycle.css')
+    seen=[];external=[]
+    def route(r):
+        u=urlsplit(r.request.url)
+        if u.hostname=='nullora.test' and u.path in gone:
+            seen.append(u.path);return r.fulfill(status=404,body='')
+        if u.hostname!='nullora.test':external.append(r.request.url);return r.abort()
+        return C['route_request'](r)
+    ctx.route('**/*',route)
+    fixture=C['FIXTURE']
+    marker="      case 'window_shell_ready':"
+    assert fixture.count(marker)==1
+    fixture=fixture.replace(marker,"      case 'window_shell_ready': return '13';\n      case 'exit_app':\n        if(Object.keys(args).join()!=='ticket'||args.ticket!=='15'){F.forbidden.push('exit_app:ticket');throw Error('window:stale');}\n        return true;\n      case '__unused_generic_ready':")
+    p0={**C['PREFS'],'closeToTray':False,'size':'compact','theme':'dark','fxMode':'static','onboarded':True,'lookStyle':'glass'}
+    ctx.add_init_script("localStorage.setItem('nullora.prefs',"+json.dumps(json.dumps(p0))+");"+fixture)
+    page=ctx.new_page();errors=[]
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    try:
+        page.goto('https://nullora.test/')
+        page.wait_for_function("document.querySelector('#page')?.dataset.page==='home' && document.documentElement.dataset.windowTicket==='13'")
+        assert set(seen)==gone,seen
+        assert page.locator('#window-veil').is_hidden()
+        assert page.locator('#titlebar [data-act=close]').is_visible()
+        page.evaluate("""()=>{const f=window.__centerQA;
+          const emit=(name,kind,ticket)=>f.events.filter(e=>e.name===name).forEach(e=>e.cb({payload:{kind,ticket}}));
+          emit('window-dismissed','os-hide','14');emit('window-presented','restore','15');
+          emit('window-dismissed','os-hide','14');}""")
+        assert page.evaluate("document.documentElement.dataset.windowTicket")=='15'
+        page.locator('#titlebar [data-act=close]').click()
+        sent=page.evaluate("window.__centerQA.calls.filter(c=>['window_shell_ready','exit_app'].includes(c.cmd))")
+        assert sent==[{'cmd':'window_shell_ready','args':{}},{'cmd':'exit_app','args':{'ticket':'15'}}],sent
+        assert not errors and not external and not page.evaluate("window.__centerQA.forbidden"),(errors,external)
+        return dict(test='classic-bootstrap-missing',native=False,missingCSS=missing_css,acceptedTicket='15',mainHome=True)
+    finally:ctx.close()
+
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--out',type=Path);args=parser.parse_args()
     if args.out:args.out.mkdir(parents=True,exist_ok=True)
@@ -226,7 +270,7 @@ def main():
         b=pw.chromium.launch(executable_path=EDGE,headless=True,args=ARGS)
         try:
             result+=[live_suite(b,theme='dark',lang='ru',size=(1100,720)),
-                live_suite(b,theme='light',lang='en',size=(420,640),cinema=True),busy_diagnostics(b)]
+                live_suite(b,theme='light',lang='en',size=(420,640),cinema=True),busy_diagnostics(b),missing_classic_bootstrap(b,missing_css=False),missing_classic_bootstrap(b,missing_css=True)]
         finally:b.close()
     print(json.dumps(result,ensure_ascii=True,indent=2))
     if args.out:(args.out/'web-lifecycle.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
