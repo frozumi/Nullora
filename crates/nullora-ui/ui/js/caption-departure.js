@@ -43,8 +43,10 @@ export function createCaptionDeparture({eligible,draw,duration=()=>CAPTION_EXIT_
   function allowed(){try{return eligible()===true;}catch{return false;}}
   function request(dispatch,kind='exit'){
     if(pending){finish(true);return;}
-    if(now()<skipUntil)return;
-    releaseHeld();
+    // A long native queue can outlive the click debounce. A second caption
+    // gesture must not send a second Quit while the first is still in flight;
+    // a real restore, failure or short recovery watchdog releases this latch.
+    if(held||now()<skipUntil)return;
     if(!allowed()){skipUntil=now()+180;immediateDispatch(dispatch);return;}
     let ms=CAPTION_EXIT_MS;
     try{if(duration()===CINEMATIC_EXIT_MS)ms=CINEMATIC_EXIT_MS;}catch{}

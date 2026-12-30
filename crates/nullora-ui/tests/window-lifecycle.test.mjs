@@ -112,7 +112,9 @@ test('cinema caption exact deadline; a queued native ACK must not uncover Home u
     draw:(ms,k)=>{assert.equal(ms,390);assert.equal(k,'hide');return ()=>cleared++;},clock:win,now:win.performance.now});
   x.request(()=>{called++;return Promise.resolve();},'hide');win.advance(389);assert.equal(called,0);
   win.advance(1);await flush();assert.equal(called,1);assert.equal(cleared,0);assert.ok(x.holding);
-  win.advance(399);assert.ok(x.holding);win.advance(1);assert.equal(cleared,1);
+  win.advance(200);x.request(()=>{called++;return Promise.resolve();},'hide');
+  assert.equal(called,1,'late repeat after debounce cannot send while the prior command is held');
+  win.advance(199);assert.ok(x.holding);win.advance(1);assert.equal(cleared,1);
   x.request(()=>{called++;return new Promise((_,r)=>{reject=r;});},'hide');
   win.advance(390);reject(Error('native denied'));await flush();assert.equal(cleared,2);assert.equal(win.count,0);
   win.advance(200);x.request(()=>Promise.resolve(),'hide');win.advance(390);allowed=false;x.sync();
