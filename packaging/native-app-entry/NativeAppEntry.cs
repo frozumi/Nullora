@@ -30,8 +30,8 @@ public static class NativeAppEntry {
     }
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left,Top,Right,Bottom; }
     [StructLayout(LayoutKind.Sequential)] struct POINT { public int X,Y; }
-    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr FindFirstFileW(string pattern,out FIND_DATA data);
-    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool FindNextFileW(IntPtr find,out FIND_DATA data);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true,ExactSpelling=true)] static extern IntPtr FindFirstFileW(string pattern,out FIND_DATA data);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true,ExactSpelling=true)] static extern bool FindNextFileW(IntPtr find,out FIND_DATA data);
     [DllImport("kernel32.dll",SetLastError=true)] static extern bool FindClose(IntPtr find);
     [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
     [DllImport("kernel32.dll",SetLastError=true)] static extern bool CloseHandle(IntPtr h);
@@ -40,16 +40,16 @@ public static class NativeAppEntry {
     [DllImport("kernel32.dll",SetLastError=true)] static extern bool TerminateProcess(IntPtr h,uint code);
     [DllImport("advapi32.dll",SetLastError=true)] static extern bool OpenProcessToken(IntPtr process,uint access,out IntPtr token);
     [DllImport("advapi32.dll",SetLastError=true)] static extern bool CreateRestrictedToken(IntPtr source,uint flags,uint count,ref SID_AND_ATTRIBUTES disabled,uint del,IntPtr privileges,uint restrict,IntPtr sids,out IntPtr token);
-    [DllImport("advapi32.dll",SetLastError=true,CharSet=CharSet.Unicode)] static extern bool ConvertStringSidToSidW(string sid,out IntPtr p);
+    [DllImport("advapi32.dll",SetLastError=true,CharSet=CharSet.Unicode,ExactSpelling=true)] static extern bool ConvertStringSidToSidW(string sid,out IntPtr p);
     [DllImport("advapi32.dll")] static extern bool EqualSid(IntPtr a,IntPtr b);
-    [DllImport("advapi32.dll",SetLastError=true,CharSet=CharSet.Unicode)] static extern bool LookupPrivilegeValueW(string system,string name,out LUID luid);
+    [DllImport("advapi32.dll",SetLastError=true,CharSet=CharSet.Unicode,ExactSpelling=true)] static extern bool LookupPrivilegeValueW(string system,string name,out LUID luid);
     [DllImport("advapi32.dll")] static extern uint GetLengthSid(IntPtr sid);
     [DllImport("advapi32.dll")] static extern IntPtr GetSidSubAuthorityCount(IntPtr sid);
     [DllImport("advapi32.dll")] static extern IntPtr GetSidSubAuthority(IntPtr sid,uint index);
     [DllImport("advapi32.dll",SetLastError=true)] static extern bool GetTokenInformation(IntPtr token,int kind,IntPtr info,uint len,out uint need);
     [DllImport("advapi32.dll",SetLastError=true)] static extern bool SetTokenInformation(IntPtr token,int kind,IntPtr info,uint len);
-    [DllImport("advapi32.dll",SetLastError=true,CharSet=CharSet.Unicode)] static extern bool CreateProcessAsUserW(IntPtr tok,string application,StringBuilder command,IntPtr pa,IntPtr ta,bool inherit,uint flags,IntPtr environment,string cwd,ref STARTUPINFO si,out PROCESS_INFORMATION pi);
-    [DllImport("advapi32.dll",SetLastError=true,CharSet=CharSet.Unicode)] static extern bool CreateProcessWithTokenW(IntPtr tok,uint logon,string application,StringBuilder command,uint flags,IntPtr environment,string cwd,ref STARTUPINFO si,out PROCESS_INFORMATION pi);
+    [DllImport("advapi32.dll",SetLastError=true,CharSet=CharSet.Unicode,ExactSpelling=true)] static extern bool CreateProcessAsUserW(IntPtr tok,string application,StringBuilder command,IntPtr pa,IntPtr ta,bool inherit,uint flags,IntPtr environment,string cwd,ref STARTUPINFO si,out PROCESS_INFORMATION pi);
+    [DllImport("advapi32.dll",SetLastError=true,CharSet=CharSet.Unicode,ExactSpelling=true)] static extern bool CreateProcessWithTokenW(IntPtr tok,uint logon,string application,StringBuilder command,uint flags,IntPtr environment,string cwd,ref STARTUPINFO si,out PROCESS_INFORMATION pi);
     delegate bool EnumWindowsProc(IntPtr hwnd,IntPtr data);
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc cb,IntPtr data);
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hwnd);
@@ -61,7 +61,7 @@ public static class NativeAppEntry {
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT point);
     [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd,uint flags);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
-    [DllImport("user32.dll",SetLastError=true)] public static extern bool PostMessageW(IntPtr hwnd,uint msg,IntPtr w,IntPtr l);
+    [DllImport("user32.dll",SetLastError=true,ExactSpelling=true)] public static extern bool PostMessageW(IntPtr hwnd,uint msg,IntPtr w,IntPtr l);
 
     static Exception Err(string where) { return new Win32Exception(Marshal.GetLastWin32Error(),where); }
     static IntPtr ReadToken(IntPtr token,int kind) {
@@ -187,7 +187,9 @@ public static class NativeAppEntry {
             throw new Win32Exception(error,"Cannot verify absence of Nullora IPC pipe names");
         }
         try {
+            int count=0;
             do {
+                if(++count>100000)throw new InvalidOperationException("Pipe namespace exceeded the verification bound");
                 if(String.Equals(data.FileName,"nullora",StringComparison.OrdinalIgnoreCase)||String.Equals(data.FileName,"nullora-dry",StringComparison.OrdinalIgnoreCase))return false;
                 if(FindNextFileW(find,out data))continue;
                 int error=Marshal.GetLastWin32Error();
