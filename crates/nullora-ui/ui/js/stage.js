@@ -106,19 +106,20 @@ function crackLines(S) {
 }
 
 export class Stage {
-  constructor(host, { variant = 'hero', tier = null, intro = false, retainWhenDetached = false } = {}) {
+  constructor(host, { variant = 'hero', tier = null, intro = false, retainWhenDetached = false, symbolFactory = createSymbol, alarmPalette = true } = {}) {
     this.host = host;
     this.variant = variant;
     this.forced = tier;
     this.hero = variant === 'hero';
     this.retainWhenDetached = retainWhenDetached;
+    this.alarmPalette=alarmPalette;
     host.classList.add('stage', `stage-${variant}`);
     this.wrap = document.createElement('div');
     this.wrap.className = 'stage-3d';
     this.canvas = document.createElement('canvas');
     this.canvas.setAttribute('aria-hidden', 'true');
     this.ctx = this.canvas.getContext('2d');
-    this.symbol = createSymbol({ face: 'ok', idle: this.hero, tier: () => this.tier() });
+    this.symbol = symbolFactory({ face: 'ok', idle: this.hero, tier: () => this.tier() });
     this.symbol.el.classList.add('stage-sym');
     this.wrap.append(this.canvas, this.symbol.el);
     host.append(this.wrap);
@@ -326,7 +327,7 @@ export class Stage {
     kick();
   }
 
-  set({ id, icons, progress }) {
+  set({ id, icons, progress, face, tone }) {
     let changed = false;
     if (icons) {
       const signature = JSON.stringify(icons.map(item=>[item.key,item.name,item.dim,Boolean(item.img)]));
@@ -341,12 +342,18 @@ export class Stage {
       const scene = sceneFor(id);
       for (const k of KEYS) if (k !== 'alarm' && k in scene) this.target[k] = scene[k];
       this.target.alarm = scene.tone === 'alarm' ? 1 : 0;
-      this.symbol.setFace(scene.face);
-      this.symbol.setTone(scene.tone);
+      this.symbol.setFace(face ?? scene.face);
+      this.symbol.setTone(tone ?? scene.tone);
       this.host.dataset.verdict = id;
       this.id = id;
       if (prev) this.moment(prev, id);
       if (this.tier() === 0) this.snap();
+    }
+    if(id===this.id&&face!==undefined){
+      // Custom shield artwork can distinguish readings with the same
+      // historical scene; the old Stage state/sequence is not restarted.
+      this.symbol.setFace(face);
+      if(tone!==undefined)this.symbol.setTone(tone);
     }
     if (changed) { this.dirty = true; kick(); }
   }
@@ -572,7 +579,8 @@ export class Stage {
     if (!S) return;
     const t = this.tier();
     const g = this.ctx;
-    const pal = colors();
+    const p = colors();
+    const pal=this.alarmPalette?p:{...p,signal:p.ink};
     const dpr = this.dpr;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, S, S);

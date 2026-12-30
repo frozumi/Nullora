@@ -64,13 +64,18 @@ def verify(browser, size, lang, theme, output):
         # Major changes in both directions repaint the same mounted surface.
         p.emulate_media(reduced_motion='no-preference')
         expect(v).to_have_attribute('data-life','standard')
-        assert v.locator('.visor-eyes').evaluate("n=>getComputedStyle(n).animationName")=='visor-blink'
+        # New geometry shares the prior Stage/WAAPI runtime: real
+        # pointer-driven wake requests the original blink/glint (not a CSS loop).
+        p.evaluate("window.__nullora.fx.setMode('adaptive');window.__nullora.fx.setMode('max')")
+        p.evaluate("document.dispatchEvent(new Event('nullora:wake'))")
+        assert p.evaluate("window.__motionFixture.animations.some(x=>x.target.closest('.live-mascot')&&x.options.duration===170)"),'old blink missing'
         commit(p,state='CHECKING')
         expect(v).to_have_attribute('data-reading','checking')
-        assert v.locator('.visor-eyes').evaluate("n=>getComputedStyle(n).animationName")=='visor-look'
+        # The original exact state bounce still occurs on actual refresh.
+        assert p.evaluate("window.__motionFixture.animations.some(x=>x.target.closest('.live-mascot')&&x.options.duration===260)"),'old bounce missing'
         p.emulate_media(reduced_motion='reduce')
         expect(v).to_have_attribute('data-life','still')
-        assert v.locator('.visor-eyes').evaluate("n=>getComputedStyle(n).animationName")=='none'
+        assert v.evaluate("n=>n.getAnimations({subtree:true}).filter(a=>a.playState==='running').length") == 0
         assert not errors, errors
         print(f'PASS: {size}, {lang}, {theme}, {len(chosen)} visibly rendered poses, live + reduced motion.',flush=True)
     finally:c.close()

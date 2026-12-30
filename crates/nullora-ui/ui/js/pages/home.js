@@ -418,9 +418,10 @@ export function mount(root, params = {}) {
   if (params.wholePc) queueMicrotask(() => { if (whole.isConnected) whole.click(); });
   const stageHost = root.querySelector(glass ? '.glass-visual' : '.hero-stage');
   const stage = glass ? null : new Stage(stageHost, { variant: 'hero', intro: !store.introPlayed });
-  const shield = glass ? createGlassMascot(stageHost) : null;
+  const shield = glass ? createGlassMascot(stageHost,{intro:!store.introPlayed}) : null;
+  const visualStage=shield?.stage||stage;
   let expireTimer;
-  if (stage) { stageHost.addEventListener('stage:icon', () => go('bubbles')); store.introPlayed = true; }
+  if (visualStage) { stageHost.addEventListener('stage:icon', () => go('bubbles')); store.introPlayed = true; }
   const title = root.querySelector('.state-title');
   const text = root.querySelector('.state-text');
   const caption = root.querySelector('.hero-caption span');
@@ -477,7 +478,7 @@ export function mount(root, params = {}) {
       quick.dataset.phase = quickResult.dataset.tone;
       setText(quickResult, t(`home.quick.${note}`));
       quickResult.title = tunnels?.join(', ') || '';
-      stage?.pulse(note === 'found');
+      visualStage?.pulse(note === 'found');
       try{motion.cancelScope('home-quick');motion.play(quickResult,note==='found'?'notice-change':note==='unavailable'?'loading-failure':'notice-change',{scope:'home-quick'});}catch{}
     } finally {
       quick.disabled = false;
@@ -495,16 +496,17 @@ export function mount(root, params = {}) {
     const left = s?.pauseLeftS ?? s?.portalLeftS ?? null;
     pauseTotal = left == null ? 0 : Math.max(pauseTotal, left);
     const enabled = list.filter((bubble) => bubble.enabled);
-    const reading = shield?.update(v,observation,store.pipe,store.prefs);
+    const progress=left != null && pauseTotal ? left / pauseTotal : null;
+    const reading = shield?.update(v,observation,store.pipe,store.prefs,progress);
     const visualNote = reading ? mascotNote(reading,store.prefs.lang) : '';
     if (shield) {
       stageHost.title=visualNote || titleOf(v);
       if (visualNote) title.setAttribute('aria-description',visualNote); else title.removeAttribute('aria-description');
     }
-    if (stage) feed(stage, enabled);
-    stage?.set({ id: v.id, progress: left != null && pauseTotal ? left / pauseTotal : null });
+    if (visualStage) feed(visualStage, enabled);
+    stage?.set({ id: v.id, progress });
     const ago0 = s?.lastCheck?.agoS;
-    if (ago0 != null && ago0 < prevAgo && prevAgo !== Infinity) stage?.pulse(!!s.lastCheck.ok);
+    if (ago0 != null && ago0 < prevAgo && prevAgo !== Infinity) visualStage?.pulse(!!s.lastCheck.ok);
     prevAgo = ago0 ?? Infinity;
 
     const oldVerdict=lastId;
@@ -514,7 +516,7 @@ export function mount(root, params = {}) {
     // to the noninteractive status visual after its actual state changes.
     title.classList.remove('swap');
     setText(title,titleOf(v));
-    if(!shield&&oldVerdict&&verdictChanged&&v.tone!=='alarm'&&!['down','error','lockdown','breach'].includes(v.id)) {
+    if(oldVerdict&&verdictChanged&&v.tone!=='alarm'&&!['down','error','lockdown','breach'].includes(v.id)) {
       const positive=['active','compat'].includes(v.id);
       const fromFailure=['down','error','lockdown','breach','recovering'].includes(oldVerdict);
       try{motion.play(stageHost,positive?(fromFailure?'status-recovery':'shield-halo'):'status-quiet',{scope:'home'});}catch{}

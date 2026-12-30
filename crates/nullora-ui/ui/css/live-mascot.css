@@ -1,37 +1,40 @@
-/* The Home shield is a live reading. Shape and facial engraving, not color
-   or motion, communicate the state. The page headline remains authoritative. */
-.glass-visual .live-mascot { pointer-events:none; }
-.glass-visual .live-mascot .visor-facet { opacity:.60; }
+/* The new pearl shield uses the original Stage and symbol engines.
+   This stylesheet adapts material + physical scale to the Glass viewport.
+   All movement remains in the unchanged historical Stage/WAAPI/CSS tracks. */
+:root[data-look-style="glass"] .glass-visual.historical-glass-stage {
+  width:clamp(72px,35cqh,265px);
+  overflow:visible;
+}
+:root[data-look-style="glass"] .glass-visual .stage-3d {z-index:0;}
+:root[data-look-style="glass"] .glass-visual .live-mascot {
+  width:64%;height:auto;aspect-ratio:1;
+  --sym-glint:rgb(255 255 255 / .5);
+  pointer-events:auto;
+}
+:root[data-look-style="glass"] .glass-visual .live-mascot .visor-facet {opacity:.60;}
+:root[data-look-style="glass"] .glass-visual .live-mascot[data-tone="alarm"] {color:var(--ink);}
+/* Solid pearl material never reverts to red. Keep the defined real gradient
+   attribute instead of overwriting with the legacy generic solid fill. */
+:root[data-look-style="glass"] .glass-visual .live-mascot .shield {
+  fill:var(--visor-fill);
+}
 :root[data-look-style="glass"] .glass-visual .live-mascot[data-tone="alarm"] .shield {fill:var(--visor-fill);}
-.glass-visual .live-mascot .visor-eyes { transform-box:fill-box; transform-origin:50% 50%; }
-.glass-visual .live-mascot .visor-body { transform-box:fill-box; transform-origin:center; }
-.live-mascot[data-reading="missing"] .visor-body { transform:rotate(-4deg); }
-.live-mascot[data-reading="lost"] .visor-body { transform:rotate(4deg) translateY(1px); }
-.live-mascot[data-reading="stale"] .visor-body { transform:translateY(1px); }
-.live-mascot[data-reading="paused"] .visor-body { transform:translateY(1.5px); }
-/* Keep both themes' original metal and leave red to the emergency control.
-   These symbols are clearly distinct under monochrome and forced colors. */
-:root[data-look-style="glass"] .glass-visual .live-mascot[data-tone="alarm"] { color:var(--ink); }
-@keyframes visor-blink {
-  0%,37%,39%,100% {transform:scaleY(1)}
-  38% {transform:scaleY(.10)}
+/* The status symbol must stay large enough to see the facial expression.
+   At tiny sizes the old peripheral ornament is still fitted within its
+   reserved tile; the logo remains readable rather than shrinking to 34%. */
+@container home (max-width:465px){
+  :root[data-look-style="glass"] .glass-visual.historical-glass-stage {width:min(24cqw,88px);}
+  :root[data-look-style="glass"] .glass-visual .live-mascot {width:82%;}
 }
-@keyframes visor-look {
-  0%,18%,86%,100% {transform:translateX(0)}
-  32%,46% {transform:translateX(1.6px)}
-  63%,75% {transform:translateX(-1.4px)}
+@container home (max-height:305px){
+  :root[data-look-style="glass"] .glass-visual .live-mascot {width:90%;}
 }
-@keyframes visor-breathe {
-  0%,100% {transform:translateY(0) rotate(0deg)}
-  45% {transform:translateY(-1px) rotate(-1.6deg)}
-}
-@media (prefers-reduced-motion:no-preference) {
-  .live-mascot:is([data-life="standard"],[data-life="expressive"]) .visor-eyes {animation:visor-blink 7.2s ease-in-out infinite;}
-  .live-mascot:is([data-reading="checking"],[data-reading="missing"],[data-reading="recovering"]):not([data-life="still"]) .visor-eyes {animation:visor-look 3.8s ease-in-out infinite;}
-  .live-mascot[data-life="expressive"]:is([data-reading="checking"],[data-reading="recovering"],[data-reading="active"]) .visor-body {animation:visor-breathe 4.2s ease-in-out infinite;}
+@container home (max-height:205px){
+  :root[data-look-style="glass"] .glass-visual .live-mascot {width:100%;}
 }
 @media (forced-colors:active) {
   :root[data-look-style="glass"] .glass-visual .live-mascot {forced-color-adjust:none;filter:none;}
-  .live-mascot .visor-body .shield {fill:CanvasText!important;stroke:CanvasText!important;}
+  :root[data-look-style="glass"] .glass-visual .live-mascot .shield {fill:CanvasText!important;stroke:CanvasText!important;}
   .live-mascot .visor-facet {display:none;}
+  .historical-glass-stage canvas {visibility:hidden;}
 }

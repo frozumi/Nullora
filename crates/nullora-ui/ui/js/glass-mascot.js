@@ -1,13 +1,13 @@
 import { fx } from './fx.js';
-import { motion } from './motion-lab.js';
-import { SHIELD } from './symbol.js';
+import { createSymbol } from './symbol.js';
+import { Stage } from './stage.js';
 import { createMascotReading } from './mascot-state.js';
 
 // Every path below is authored here. No service- or user-provided string is
 // interpolated into SVG. Only the active expression exists in the face mask.
-const line = (d, w = 3.5) => '<path d="'+d+'" fill="none" stroke="black" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round"/>';
+const line = (d, w = 3.5) => '<path pathLength="1" d="'+d+'" fill="none" stroke="black" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round"/>';
 const dot = (x,y,r=2.3) => '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="black"/>';
-const eyes = (body) => '<g class="visor-eyes">'+body+'</g>';
+const eyes = (body) => '<g class="visor-eyes eyes">'+body+'</g>';
 const open = eyes(dot(25,26,2.8)+dot(39,26,2.8));
 const narrow = eyes(line('M22.8 27h5M36.4 27h5',2.8));
 const worried = eyes(line('m22.8 26 5-2.6m8.6 0 5 2.6',3.1));
@@ -31,9 +31,6 @@ const poses = Object.freeze({
   released: open+line('M24 40h15m-4-4 4 4-4 4',3),
   setup: open+line('M26 40h12m-6-6v12',3.2),
 });
-const scenes = Object.freeze({ missing:'visor-search', lost:'visor-break', checking:'visor-search', stale:'visor-fade',
-  unknown:'visor-fade', recovering:'status-quiet' });
-const quiet = new Set(['lost','down','failed','breach','lockdown','error','stale','unknown']);
 const notes = Object.freeze({
   missing:['No VPN adapter was observed.','VPN-адаптер не обнаружен.'],
   lost:['The previously observed VPN adapter is no longer visible.','Ранее обнаруженный VPN-адаптер больше не виден.'],
@@ -41,83 +38,68 @@ const notes = Object.freeze({
   failed:['The route check did not pass.','Проверка маршрута не пройдена.']
 });
 export function mascotNote(pose, lang) { return notes[pose]?.[lang === 'ru' ? 1 : 0] || ''; }
-const accents=Object.freeze({
-  missing:'M10 23q0-7 8-8 M46 15q8 1 8 8', lost:'M11 38q0 7 6 9 M47 47q6-2 6-9',
-  stale:'M17 53q5 4 10 1 M37 54q5 3 10-1', checking:'M12 26q0-9 8-11 M44 15q8 2 8 11',
-  active:'M14 18q9-1 18-5 9 4 18 5'
-});
-const fromAdverse=new Set(['lost','missing','down','failed','recovering','error','unknown','stale']);
-let uid = 0;
-
-export function createGlassMascot(host) {
-  const id='live-shield-'+(++uid), scope=Symbol('live-shield');
-  const el=document.createElement('span');
-  el.className='symbol glass-pearl live-mascot';
-  el.innerHTML='<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>'+
-    '<linearGradient id="'+id+'-g" x1="0" y1="0" x2=".86" y2="1"><stop offset="0" class="sym-top"/><stop offset=".26" class="sym-pearl-a"/><stop offset=".43" class="sym-pearl-b"/><stop offset=".60" class="sym-pearl-c"/><stop offset=".81" class="sym-pearl-d"/><stop offset="1" class="sym-bottom"/></linearGradient>'+
-    '<mask id="'+id+'-f" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="white"/><g data-visor-cut></g></mask></defs>'+
-    '<g class="visor-body" mask="url(#'+id+'-f)"><path class="shield" d="'+SHIELD+'" fill="url(#'+id+'-g)"/>'+
-    '<path class="visor-facet" d="M16 18.4q10-1.7 16-4.8 6 3.1 16 4.8" fill="none" stroke="currentColor" stroke-width=".85" stroke-linecap="round"/></g>'+
-    '<path class="visor-cutline" fill="none" stroke="currentColor" stroke-width=".95" stroke-linecap="round" pathLength="1" opacity="0"/></svg>';
-  el.style.setProperty('--visor-fill','url(#'+id+'-g)');
-  host.append(el);
-  const read=createMascotReading(), slot=el.querySelector('[data-visor-cut]');
-  let pose='', inView=false, prefs=null, glimmer=null;
-  const cutline=el.querySelector('.visor-cutline');
-  const media=matchMedia('(prefers-contrast: more), (forced-colors: active), (prefers-reduced-motion: reduce)');
+// Adapt only the static glyphs and palette. This factory invokes the real
+// symbol.js choreography (body spring, blink, glint, intro, idle, eye tracking)
+// and Stage owns its exact historical physics, loop, pulses, gate, ripples,
+// peer icons, shatter/inhale and wake behavior. No substitute JS or CSS loops.
+// Old off/down/lock/pause silhouettes had no animated eye group. Keep the
+// newly drawn eyes readable in those poses, but don't invent a new blink or
+// gaze channel for a state whose historical symbol had none.
+const stillEyeFaces=new Set(['paused','dry','released','lost','down','failed','lockdown','breach']);
+const historicalFaces=Object.freeze(Object.fromEntries(Object.entries(poses).map(([id,svg])=>
+  [id,stillEyeFaces.has(id)?svg.replace('class="visor-eyes eyes"','class="visor-eyes"'):svg])));
+const instantFaces = ['partial','missing','lost','stale','failed','unknown','setup','dry','released','error'];
+const extraMedia='(prefers-contrast: more), (forced-colors: active), (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce)';
+const conservativeScene=(reading,verdictId)=>{
+  if(reading==='stale')return 'unknown';
+  if(reading==='lost'||reading==='failed')return 'down';
+  if(reading==='missing'&&verdictId==='partial')return 'down';
+  if(reading==='unknown')return 'unknown';
+  return verdictId;
+};
+export function createGlassMascot(host,{intro=false}={}) {
+  let prefs=null;
+  const media=matchMedia(extraMedia);
+  const cap=()=>media.matches||prefs?.contrast?0:null;
+  const stage=new Stage(host,{
+    variant:'hero',intro:false,tier:cap(),alarmPalette:false,
+    symbolFactory(options){
+      const sym=createSymbol({...options,face:'unknown',material:'pearl',
+        faceSet:historicalFaces,extraCriticalFaces:instantFaces,
+        facet:'<path class="visor-facet" d="M16 18.4q10-1.7 16-4.8 6 3.1 16 4.8" fill="none" stroke="currentColor" stroke-width=".85" stroke-linecap="round"/>'});
+      sym.el.classList.add('live-mascot');
+      sym.el.style.setProperty('--visor-fill',sym.el.querySelector('.shield').getAttribute('fill'));
+      // The existing Glass material remains; this attribute describes the
+      // real active pose, independent of the legacy .f group selection.
+      return sym;
+    }
+  });
+  host.classList.add('historical-glass-stage');
+  const el=stage.symbol.el,read=createMascotReading();
+  let initialized=false,last=null;
   function gate(){
-    const tier=fx.tier(), rich=prefs?.motionLab?.enabled && prefs.motionLab.cinematic;
-    const permitted=inView && !media.matches && fx.active() && !prefs?.contrast && tier>=2;
-    if(!permitted && glimmer) {glimmer.cancel();glimmer=null;}
-    const next=permitted && !quiet.has(pose)
-      ? rich && tier===3 ? 'expressive' : 'standard' : 'still';
-    if(el.dataset.life!==next) el.dataset.life=next;
-  }
-  function engrave(next){
-    glimmer?.cancel();glimmer=null;
-    if(!inView || media.matches || prefs?.contrast || !fx.active() || fx.tier()<2 ||
-       !Object.hasOwn(accents,next) || !cutline?.animate) return;
-    // One finite, low-contrast reflection outside the eyes. Never fade or
-    // delay the verdict, never rotate the reported state out of view.
-    cutline.setAttribute('d',accents[next]);
-    const rich=fx.tier()===3 && prefs.motionLab?.enabled && prefs.motionLab?.cinematic;
-    glimmer=cutline.animate([{opacity:0,strokeDasharray:'0 1',strokeDashoffset:0},
-      {opacity:.42,strokeDasharray:'.72 1',strokeDashoffset:0,offset:.52},
-      {opacity:0,strokeDasharray:'.24 1',strokeDashoffset:-.76}],{duration:rich?1160:430,easing:'ease-in-out'});
-    const occurrence=glimmer;
-    Promise.resolve(occurrence.finished).catch(()=>{}).finally(()=>{if(glimmer===occurrence)glimmer=null;});
+    stage.setTier(cap());
+    const t=stage.tier();
+    el.dataset.life=stage.inView&&fx.active()&&t>=2&&!instantFaces.includes(last)&&
+      !['breach','lockdown','down'].includes(last)?(t===3&&prefs?.motionLab?.enabled&&prefs.motionLab.cinematic?'expressive':'standard'):'still';
   }
   const off=fx.on(gate);
   media.addEventListener('change',gate);
-  const io=new IntersectionObserver(entries=>{inView=entries.some(entry=>entry.isIntersecting);gate();});
-  io.observe(host);
+  gate();
   return {
-    update(v, sample, pipe, nextPrefs) {
-      prefs=nextPrefs;
-      const next=read(v,sample,pipe), previous=pose; pose=next;
-      if (next!==previous) {
-        // Install the final pose synchronously. No old glyph can persist
-        // throughout a tween, even under a rapid series of service updates.
-        motion?.cancelScope(scope);
-        slot.innerHTML=poses[next] ?? poses.unknown;
-        el.dataset.reading=next;
-        el.dataset.face=v.face;
-        el.dataset.tone=v.tone;
-        if(previous) {
-          try { engrave(next); } catch { /* optional graphics degrade to the final pose */ }
-          const best = ['active','compat'].includes(next) ? (fromAdverse.has(previous) ? 'status-recovery' :
-            next === 'active' ? 'shield-halo' : 'status-quiet') : scenes[next];
-          if(best && !['breach','lockdown','error'].includes(next)) {
-            try { motion?.play(el,best,{scope}); } catch { /* decoration only */ }
-          }
-        }
-      } else {
-        // Verdict may change even when two states share one expression.
-        el.dataset.face=v.face; el.dataset.tone=v.tone;
-      }
-      gate();
-      return next;
+    el, stage,
+    update(v, sample, pipe, nextPrefs, progress) {
+      prefs=nextPrefs;gate();
+      const next=read(v,sample,pipe);
+      last=next;
+      // Truthful new poses are selected synchronously; critical .f groups use
+      // the original symbol-instant rule. Only the ornamental scene is mapped.
+      el.dataset.reading=next;
+      stage.set({id:conservativeScene(next,v.id),face:next,tone:v.tone,progress});
+      if(!initialized){initialized=true;if(intro&&stage.tier()>0)void stage.symbol.intro();}
+      gate();return next;
     },
-    destroy(){glimmer?.cancel();off();io.disconnect();media.removeEventListener('change',gate);motion?.cancelScope(scope);el.remove();}
+    pulse(ok){stage.pulse(ok);},
+    destroy(){off();media.removeEventListener('change',gate);stage.destroy();stage.wrap.remove();stage.tip.remove();}
   };
 }

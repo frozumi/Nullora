@@ -20,13 +20,13 @@ export const FACE_NAMES = [...Object.keys(FACES), 'off'];
 
 let uid = 0;
 
-export function createSymbol({ face = 'ok', tone = 'calm', idle = false, material = 'plain', tier = () => fx.tier() } = {}) {
+export function createSymbol({ face = 'ok', tone = 'calm', idle = false, material = 'plain', tier = () => fx.tier(), faceSet = FACES, extraCriticalFaces = [], facet = '' } = {}) {
   const id = `sy${++uid}`;
   const el = document.createElement('span');
   const pearl = material === 'pearl';
   el.className = pearl ? 'symbol glass-pearl' : 'symbol';
   el.dataset.tone = tone;
-  const faces = Object.entries(FACES)
+  const faces = Object.entries(faceSet)
     .map(([name, body]) => `<g class="f" data-face="${name}">${body}</g>`)
     .join('');
   el.innerHTML = `<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">
@@ -39,6 +39,7 @@ export function createSymbol({ face = 'ok', tone = 'calm', idle = false, materia
     <g class="body">
       <g class="solid">
         <path class="shield" d="${SHIELD}" fill="url(#${id}g)" mask="url(#${id}m)"/>
+        ${facet}
         <g clip-path="url(#${id}c)" mask="url(#${id}m)"><rect class="glint" x="-30" y="4" width="26" height="60" fill="url(#${id}s)" transform="skewX(-14)"/></g>
       </g>
       <g class="outline">
@@ -54,7 +55,7 @@ export function createSymbol({ face = 'ok', tone = 'calm', idle = false, materia
   const glint = el.querySelector('.glint');
   const timers = new Map();
   const running = new Map();
-  const criticalFaces = new Set(['down','warn','lockdown','breach','off']);
+  const criticalFaces = new Set(['down','warn','lockdown','breach','off',...extraCriticalFaces]);
   let current = '';
   let visible = true;
   let idleActive = false;
