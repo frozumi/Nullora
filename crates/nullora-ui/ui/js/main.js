@@ -120,7 +120,13 @@ const lifecycleAllowed=()=>!quietMedia.matches&&store.prefs.contrast!==true&&
 const cinematicWindow=()=>studioOn()&&store.prefs.motionLab?.cinematic===true&&fx.tier()===3;
 const surface=createWindowSurface(document,{canMove:lifecycleAllowed,cinematic:cinematicWindow,
   isShown:win?async()=>{await fx.refreshWindow(win);return fx.active();}:null});
-const isCriticalView=()=>current==='safety'||!!document.querySelector('.backdrop,.dialog:not(.leaving),.onboarding,.toast.alarm,[aria-modal="true"],.hold-confirm:active');
+const criticalSurfaces=[
+  '.backdrop','.dialog:not(.leaving)','.onboarding','.toast.alarm','[aria-modal="true"]',
+  '.hold-confirm:active','.hold-confirm.holding','.home-check[aria-busy="true"]',
+  '.home-recovery[aria-busy="true"]','.home-whole[aria-busy="true"]',
+  '[data-diagnostic-state="checking"]','[data-diagnostic-state="busy"]',
+].join(',');
+const isCriticalView=()=>current==='safety'||!!document.querySelector(criticalSurfaces);
 const departure=createCaptionDeparture({
   eligible:()=>lifecycleAllowed()&&!isCriticalView()&&document.documentElement.dataset.stateTone!=='alarm'&&
     ordinaryDeparture(store,verdict(store).id,performance.now(),FRESH_CHECK_S),
