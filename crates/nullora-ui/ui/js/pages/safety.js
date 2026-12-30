@@ -1,4 +1,5 @@
 import { verdict } from '../verdict.js';
+import { homeObservation } from '../mascot-state.js';
 import { buildInfo } from '../api.js';
 import { DOCS, openDoc } from '../legal.js';
 import { t } from '../i18n.js';
@@ -58,15 +59,36 @@ export function mount(root) {
   const release = row('security.fingerprint', t('security.reading'));
   buildBox.append(release);
 
+  let disposed = false, pageHidden = false, nativeHidden = false, ageTimer = 0;
+  const lifetime = new AbortController();
+  const listen = { signal: lifetime.signal };
+  const stopAge = () => { clearTimeout(ageTimer); ageTimer = 0; };
   const update = () => {
-    const status = store.offline ? null : store.status;
-    const protectionKey = store.forbidden ? 'security.accessText' : 'v.' + verdict({ ...store, status }).id + '.title';
+    if (disposed) return;
+    // The Safety summary is display-only. Its current verdict must age in
+    // step with Home/chrome even if a service reread remains unanswered.
+    const observation = homeObservation(store, performance.now());
+    const status = observation.status;
+    stopAge();
+    if (!pageHidden && !nativeHidden && !document.hidden && observation.nextMs != null)
+      ageTimer = setTimeout(update, Math.max(1, Math.ceil(observation.nextMs)));
+    const reading = verdict({ ...store, status });
+    const protectionKey = store.forbidden ? 'security.accessText'
+      : store.prefs.lookStyle === 'glass' && reading.id === 'down' ? 'home.vpnUnavailable'
+        : 'v.' + reading.id + '.title';
     const host = checkHost(status?.lastCheck?.target);
     protection.querySelector('.desc').textContent = t(protectionKey);
     activity.querySelector('.desc').textContent = !status ? t('security.unknown')
       : status.checksEnabled === false ? t('security.netOff') : host ? t('security.netHost', { host }) : t('security.netIdle');
-    clear.disabled = !status;
+    // Keep the existing explicit clear-history gate independent of the aged
+    // presentation. No policy or command is authorized by this display.
+    clear.disabled = store.offline || !store.status;
   };
+  document.addEventListener('visibilitychange', update, listen);
+  document.addEventListener('nullora:window-dismissed', () => { nativeHidden = true; stopAge(); }, listen);
+  document.addEventListener('nullora:window-presented', () => { nativeHidden = false; update(); }, listen);
+  window.addEventListener('pagehide', () => { pageHidden = true; stopAge(); }, listen);
+  window.addEventListener('pageshow', () => { pageHidden = false; update(); }, listen);
   update();
   const unsubscribe = on((what) => { if (what === 'status' || what === 'policy') update(); });
   buildInfo().then((build) => {
@@ -96,5 +118,5 @@ export function mount(root) {
       return r;
     }),
   );
-  return unsubscribe;
+  return () => { disposed = true; stopAge(); lifetime.abort(); unsubscribe(); };
 }
