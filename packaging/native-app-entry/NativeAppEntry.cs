@@ -183,7 +183,6 @@ public static class NativeAppEntry {
         FIND_DATA data;IntPtr find=FindFirstFileW(@"\\.\pipe\*",out data);
         if(find==new IntPtr(-1)) {
             int error=Marshal.GetLastWin32Error();
-            if(error==2||error==18)return true;
             throw new Win32Exception(error,"Cannot verify absence of Nullora IPC pipe names");
         }
         try {
