@@ -2,12 +2,12 @@
    This stylesheet adapts material + physical scale to the Glass viewport.
    All movement remains in the unchanged historical Stage/WAAPI/CSS tracks. */
 :root[data-look-style="glass"] .glass-visual.historical-glass-stage {
-  width:clamp(72px,35cqh,265px);
+  width:clamp(72px,36.5cqh,275px);
   overflow:visible;
 }
 :root[data-look-style="glass"] .glass-visual .stage-3d {z-index:0;}
 :root[data-look-style="glass"] .glass-visual .live-mascot {
-  width:64%;height:auto;aspect-ratio:1;
+  width:60%;height:auto;aspect-ratio:1;
   --sym-glint:rgb(255 255 255 / .5);
   pointer-events:auto;
 }

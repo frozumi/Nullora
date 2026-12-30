@@ -421,6 +421,8 @@ export function mount(root, params = {}) {
   const shield = glass ? createGlassMascot(stageHost,{intro:!store.introPlayed}) : null;
   const visualStage=shield?.stage||stage;
   let expireTimer;
+  // The visual orbit is an optional pointer shortcut; the equivalent
+  // named Bubbles button above remains independently keyboard reachable.
   if (visualStage) { stageHost.addEventListener('stage:icon', () => go('bubbles')); store.introPlayed = true; }
   const title = root.querySelector('.state-title');
   const text = root.querySelector('.state-text');

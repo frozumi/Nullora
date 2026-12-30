@@ -106,13 +106,14 @@ function crackLines(S) {
 }
 
 export class Stage {
-  constructor(host, { variant = 'hero', tier = null, intro = false, retainWhenDetached = false, symbolFactory = createSymbol, alarmPalette = true } = {}) {
+  constructor(host, { variant = 'hero', tier = null, intro = false, retainWhenDetached = false, symbolFactory = createSymbol, alarmPalette = true, tinyOrnaments = false } = {}) {
     this.host = host;
     this.variant = variant;
     this.forced = tier;
     this.hero = variant === 'hero';
     this.retainWhenDetached = retainWhenDetached;
     this.alarmPalette=alarmPalette;
+    this.tinyOrnaments=tinyOrnaments;
     host.classList.add('stage', `stage-${variant}`);
     this.wrap = document.createElement('div');
     this.wrap.className = 'stage-3d';
@@ -348,8 +349,7 @@ export class Stage {
       this.id = id;
       if (prev) this.moment(prev, id);
       if (this.tier() === 0) this.snap();
-    }
-    if(id===this.id&&face!==undefined){
+    }else if(id===this.id&&face!==undefined){
       // Custom shield artwork can distinguish readings with the same
       // historical scene; the old Stage state/sequence is not restarted.
       this.symbol.setFace(face);
@@ -649,7 +649,7 @@ export class Stage {
     }
 
     const tickR = Rb + S * (this.hero ? 0.026 : 0.05);
-    const count = this.hero ? 96 : 48;
+    const count = this.hero ? (this.tinyOrnaments&&S<108?Math.max(16,Math.min(48,Math.floor(S/2/8)*8)):96) : 48;
     const long = new Path2D();
     const short = new Path2D();
     for (let i = 0; i < count; i++) {
@@ -706,7 +706,11 @@ export class Stage {
     }
 
     if (this.hero) this.drawTunnel(g, col, gate, dry, t);
-    if (this.hero) this.drawIcons(g, col, ink, Rb, { dim, frost, open, lock, dry, t, S, cx, cy });
+    if (this.hero && (!this.tinyOrnaments||S>=132)) this.drawIcons(g, col, ink, Rb, { dim, frost, open, lock, dry, t, S, cx, cy });
+    else if(this.tinyOrnaments&&this.boxes.length){this.setHover(-1);this.boxes=[];}
+    // Tiny dock layouts have a 33-38 CSS px square. Keep the exact orbit
+    // state/timing, but omit unreadable peer stamps; drawing returns on resize.
+
 
     if (frost > 0.02) {
       if (!this.frostImg) this.frostImg = frostImage(Math.round(S), pal.ink);

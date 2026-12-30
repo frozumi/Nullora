@@ -4,7 +4,9 @@ import { Stage } from './stage.js';
 import { createMascotReading } from './mascot-state.js';
 
 // Every path below is authored here. No service- or user-provided string is
-// interpolated into SVG. Only the active expression exists in the face mask.
+// interpolated into SVG. The shared historical mask contains every locally
+// authored face; only the current face group is on, with an immediate snap
+// for critical evidence and the original transition for ordinary changes.
 const line = (d, w = 3.5) => '<path pathLength="1" d="'+d+'" fill="none" stroke="black" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round"/>';
 const dot = (x,y,r=2.3) => '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="black"/>';
 const eyes = (body) => '<g class="visor-eyes eyes">'+body+'</g>';
@@ -62,7 +64,7 @@ export function createGlassMascot(host,{intro=false}={}) {
   const media=matchMedia(extraMedia);
   const cap=()=>media.matches||prefs?.contrast?0:null;
   const stage=new Stage(host,{
-    variant:'hero',intro:false,tier:cap(),alarmPalette:false,
+    variant:'hero',intro:false,tier:cap(),alarmPalette:false,tinyOrnaments:true,
     symbolFactory(options){
       const sym=createSymbol({...options,face:'unknown',material:'pearl',
         faceSet:historicalFaces,extraCriticalFaces:instantFaces,
