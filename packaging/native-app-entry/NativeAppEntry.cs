@@ -10,8 +10,7 @@ public static class NativeAppEntry {
     const uint TOKEN_ALL_REQUIRED = 0x01u | 0x02u | 0x08u | 0x80u;
     const uint DISABLE_MAX_PRIVILEGE = 0x1;
     const uint CREATE_SUSPENDED = 0x4, CREATE_UNICODE_ENVIRONMENT = 0x400;
-    const int TokenGroups=2, TokenPrivileges=3, TokenIntegrityLevel=25;
-    const uint SE_PRIVILEGE_ENABLED=0x2;
+    const int TokenGroups=2, TokenPrivileges=3, TokenElevation=20, TokenIntegrityLevel=25;
     const uint SE_GROUP_ENABLED=0x4, SE_GROUP_USE_FOR_DENY_ONLY=0x10, SE_GROUP_INTEGRITY=0x20;
     [StructLayout(LayoutKind.Sequential)] struct SID_AND_ATTRIBUTES { public IntPtr Sid; public uint Attributes; }
     [StructLayout(LayoutKind.Sequential)] struct LUID { public uint LowPart; public int HighPart; }
@@ -83,6 +82,9 @@ public static class NativeAppEntry {
             int rid=Marshal.ReadInt32(GetSidSubAuthority(label.Sid,(uint)(count-1)));
             if(rid!=8192) throw new InvalidOperationException("Expected exactly medium integrity for UI test");
         } finally { Marshal.FreeHGlobal(level); }
+        IntPtr elevation=ReadToken(token,TokenElevation);
+        try { if(Marshal.ReadInt32(elevation)!=0)throw new InvalidOperationException("Elevated token cannot be used for this UI-only gate"); }
+        finally { Marshal.FreeHGlobal(elevation); }
         LUID allowed;
         if(!LookupPrivilegeValueW(null,"SeChangeNotifyPrivilege",out allowed)) throw Err("Resolve normal traversal privilege");
         IntPtr privileges=ReadToken(token,TokenPrivileges);
@@ -91,8 +93,8 @@ public static class NativeAppEntry {
             if(count<0||count>4096) throw new InvalidOperationException("Invalid token privilege count");
             for(int i=0;i<count;i++) {
                 LUID_AND_ATTRIBUTES item=(LUID_AND_ATTRIBUTES)Marshal.PtrToStructure(IntPtr.Add(privileges,4+i*stride),typeof(LUID_AND_ATTRIBUTES));
-                if((item.Attributes&SE_PRIVILEGE_ENABLED)!=0&&(item.Luid.LowPart!=allowed.LowPart||item.Luid.HighPart!=allowed.HighPart))
-                    throw new InvalidOperationException("Unexpected enabled privilege in UI test token");
+                if(item.Luid.LowPart!=allowed.LowPart||item.Luid.HighPart!=allowed.HighPart)
+                    throw new InvalidOperationException("Unexpected retained privilege in UI test token");
             }
         } finally { Marshal.FreeHGlobal(privileges); }
     }
