@@ -58,8 +58,9 @@ function clock(){
     cancelAnimationFrame:rm,performance:{now:()=>now},advance,get count(){return jobs.size;}};
 }
 const flush=()=>new Promise(r=>setImmediate(r));
-function scene({native,quiet=false,rich=false}={}){
+function scene({native,quiet=false,rich=false,assets=true}={}){
   const win=clock(),nodes=new Map(),events=[],effects=[];
+  win.getComputedStyle=()=>({getPropertyValue:()=> assets?'1':''});
   const make=key=>({dataset:{},hidden:false,attrs:{},style:{setProperty(){}},
     animate(frames,opts){const animation={target:key,frames,opts,finished:new Promise(()=>{}),stopped:false,
       cancel(){this.stopped=true;}};effects.push(animation);return animation;},
@@ -125,4 +126,11 @@ test('OS/pointer cancel never dispatches pending Quit; repeated immediate clicks
   const x=createCaptionDeparture({eligible:()=>safe,draw:()=>()=>{},clock:win,now:win.performance.now});
   x.request(()=>{count++;});win.advance(40);x.cancel();win.advance(CAPTION_EXIT_MS);assert.equal(count,0);
   safe=false;x.request(()=>count++);x.request(()=>count++);assert.equal(count,1);assert.equal(win.count,0);
+});
+
+test('a missing decorative stylesheet cannot retain the boot sheet or reserve caption time',()=>{
+  const f=scene({assets:false});assert.equal(f.veil.dataset.phase,'boot');
+  f.unit.mount();assert.equal(f.veil.hidden,true);assert.equal(f.win.count,0);
+  f.unit.present('restore');assert.equal(f.unit.drawExit(CAPTION_EXIT_MS,'exit'),null);
+  assert.equal(f.effects.length,0);
 });

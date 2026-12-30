@@ -1,7 +1,7 @@
 /* Presentation only. All moving ink is on this non-interactive sheet, not a
    blur/filter on the text or a transformation of the controls' hit targets. */
 #window-veil {
-  --wl-ground:#080808; --wl-foot:#151515; --wl-ink:#f1f1ef;
+  --wl-lifecycle-assets:1;--wl-ground:#080808; --wl-foot:#151515; --wl-ink:#f1f1ef;
   --wl-low:#858584; --wl-edge:#d6d6d3; --wl-reflect:255 255 253;
   --wl-sweep:255 255 253;--wl-span:clamp(92px,20vmin,152px);
   position:fixed; inset:0; z-index:7; pointer-events:none;

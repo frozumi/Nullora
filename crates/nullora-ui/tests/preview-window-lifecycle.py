@@ -15,9 +15,10 @@ import os
 import runpy
 import shutil
 import sys
+import time
 from pathlib import Path
 from urllib.parse import unquote,urlsplit
-from playwright.async_api import async_playwright
+from playwright.async_api import async_playwright,Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
 if hasattr(sys.stdout,"reconfigure"):sys.stdout.reconfigure(errors="backslashreplace")
@@ -27,6 +28,18 @@ M=runpy.run_path(str(HERE/'preview-motion-lab-acceptance.py'))
 EDGE=os.getenv('NULLORA_QA_CHROMIUM') or (str(M['EDGE']) if M['EDGE'].is_file() else shutil.which('chromium'))
 ARGS=['--disable-background-networking','--no-first-run','--no-default-browser-check']
 assert EDGE,'Set NULLORA_QA_CHROMIUM to a local Chromium/Edge executable.'
+
+async def until(page, expression, timeout):
+    # wait_for_function uses in-page eval, deliberately forbidden by the
+    # production CSP. Evaluate as a DevTools observation instead of relaxing it.
+    deadline=time.monotonic()+timeout/1000
+    while time.monotonic()<deadline:
+        try:
+            if await page.evaluate(expression):return
+        except PlaywrightError:
+            pass
+        await asyncio.sleep(.04)
+    raise AssertionError(f'Deadline: {expression}')
 
 async def blocked_modules(browser, *,lang,theme,width,height,reduced,quit_app,out):
     tag=f'{theme}-{lang}-{width}x{height}'
@@ -45,7 +58,8 @@ async def blocked_modules(browser, *,lang,theme,width,height,reduced,quit_app,ou
         f=(UI/rel).resolve()
         if not f.is_relative_to(UI) or not f.is_file():return await r.fulfill(status=404,body='')
         content={'.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.html':'text/html'}.get(f.suffix) or mimetypes.guess_type(f.name)[0]
-        await r.fulfill(status=200,content_type=content or 'application/octet-stream',body=f.read_bytes())
+        await r.fulfill(status=200,content_type=content or 'application/octet-stream',body=f.read_bytes(),
+                        headers={'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'"} if f.suffix=='.html' else None)
     await ctx.route('**/*',route)
     prefs=dict(lang=lang,theme=theme,lookStyle='glass',closeToTray=not quit_app,fxMode='adaptive')
     await ctx.add_init_script("""(p=>{
@@ -64,7 +78,7 @@ async def blocked_modules(browser, *,lang,theme,width,height,reduced,quit_app,ou
     page=await ctx.new_page()
     try:
         await page.goto('https://nullora.test/',wait_until='commit')
-        await page.wait_for_function("window.__windowProof.commands.some(x=>x.name==='window_shell_ready')",timeout=5000)
+        await until(page,"window.__windowProof.commands.some(x=>x.name==='window_shell_ready')",timeout=5000)
         state=await page.evaluate("""()=>{const x=document.querySelector('#window-veil'),s=x.querySelector('.window-sign'),
                 close=document.querySelector('[data-window-close]'),r=s.getBoundingClientRect(),a=close.getBoundingClientRect();
               return {phase:x.dataset.phase,theme:document.documentElement.dataset.theme,lang:document.documentElement.lang,
@@ -82,7 +96,7 @@ async def blocked_modules(browser, *,lang,theme,width,height,reduced,quit_app,ou
         await page.locator('[data-window-close]').click()
         exp='exit_app' if quit_app else 'hide'
         assert await page.evaluate('x=>window.__windowProof.commands.filter(c=>c.name===x).length',exp)==1
-        await page.wait_for_function("document.querySelector('#window-veil').dataset.phase==='unavailable'",timeout=8000)
+        await until(page,"document.querySelector('#window-veil').dataset.phase==='unavailable'",timeout=8000)
         retry=page.locator('[data-window-retry]')
         assert await retry.is_visible()
         assert await retry.text_content()==('Try again' if lang=='en' else '\u041f\u043e\u0432\u0442\u043e\u0440\u0438\u0442\u044c')
@@ -92,13 +106,59 @@ async def blocked_modules(browser, *,lang,theme,width,height,reduced,quit_app,ou
     finally:
         allow_main.set();await asyncio.sleep(.025);await ctx.close()
 
+async def missing_boot_assets(browser, *, lang, reduced, out):
+    """No JS listeners, no lifecycle stylesheet: native watchdog is external.
+    A visible static recovery link must work regardless of decoration preferences."""
+    theme='light' if reduced else 'dark'
+    tag=f'{theme}-{lang}-no-bootstrap'
+    ctx=await browser.new_context(viewport={'width':380,'height':320},service_workers='block',
+        reduced_motion='reduce' if reduced else 'no-preference',color_scheme=theme)
+    dropped={'js/window-first-frame.js','js/main.js','css/window-lifecycle.css'}
+    seen=[];requests=[];recoverable=False
+    async def route(r):
+        u=urlsplit(r.request.url)
+        if u.scheme!='https' or u.hostname!='nullora.test':
+            requests.append(r.request.url);return await r.abort()
+        rel=unquote(u.path).lstrip('/') or 'index.html'
+        if rel in dropped and not recoverable:
+            seen.append(rel);return await r.abort()
+        f=(UI/rel).resolve()
+        if not f.is_relative_to(UI) or not f.is_file():return await r.fulfill(status=404,body='')
+        content={'.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.html':'text/html'}.get(f.suffix) or mimetypes.guess_type(f.name)[0]
+        await r.fulfill(status=200,content_type=content or 'application/octet-stream',body=f.read_bytes(),
+                        headers={'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'"} if f.suffix=='.html' else None)
+    await ctx.route('**/*',route)
+    # Language chosen via native/packaged fallback default if the tiny script
+    # cannot be loaded. Exercise both document locales explicitly; no service.
+    await ctx.add_init_script("(lang=>document.addEventListener('readystatechange',()=>{if(document.documentElement)document.documentElement.lang=lang;}))("+json.dumps(lang)+');')
+    p=await ctx.new_page()
+    try:
+        await p.goto('https://nullora.test/')
+        assert set(seen)==dropped,seen
+        link=p.locator('[data-window-static-recovery]')
+        await link.wait_for(state='visible',timeout=9000)
+        state=await p.evaluate("""()=>{const x=document.querySelector('#window-veil'),l=x.querySelector('[data-window-static-recovery]'),r=l.getBoundingClientRect(),m=x.querySelector('.window-sign').getBoundingClientRect();
+          return {label:l.innerText,phase:x.dataset.phase,position:getComputedStyle(x).position,pointHit:l.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),
+            inside:r.top>=0&&r.left>=0&&r.bottom<=innerHeight&&r.right<=innerWidth,mark:m.width>=64,commands:!!window.__TAURI__};}""")
+        assert state['phase']=='boot' and state['position']=='fixed' and state['pointHit'] and state['inside'] and state['mark'] and not state['commands'],state
+        assert ('Reload the interface' if lang=='en' else '\u041f\u0435\u0440\u0435\u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c') in state['label'],state
+        if out:await p.screenshot(path=str(out/f'{tag}.png'))
+        recoverable=True
+        await link.click()
+        await until(p,"document.querySelector('#window-veil')?.dataset.phase==='idle'&&window.__nullora",timeout=10000)
+        assert not requests,requests
+        return dict(test='boot-bootstrap-and-css-missing',native=False,tag=tag,staticRecovery=True)
+    finally:await ctx.close()
+
 async def static_suite(out):
     async with async_playwright() as pw:
         b=await pw.chromium.launch(executable_path=EDGE,headless=True,args=ARGS)
         try:
             return await asyncio.gather(
                 blocked_modules(b,lang='ru',theme='dark',width=1100,height=720,reduced=False,quit_app=True,out=out),
-                blocked_modules(b,lang='en',theme='light',width=380,height=320,reduced=True,quit_app=False,out=out))
+                blocked_modules(b,lang='en',theme='light',width=380,height=320,reduced=True,quit_app=False,out=out),
+                missing_boot_assets(b,lang='en',reduced=False,out=out),
+                missing_boot_assets(b,lang='ru',reduced=True,out=out))
         finally:await b.close()
 
 def live_suite(browser, *,theme,lang,size,cinema=False):

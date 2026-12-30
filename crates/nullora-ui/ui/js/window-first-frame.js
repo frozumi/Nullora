@@ -12,10 +12,16 @@
   root.dataset.windowStill = String(prefs.fxMode === 'static' || prefs.fxMode === 'minimal' ||
     prefs.anim === false || prefs.contrast === true);
   let firstShown = false;
+  const fallbackDeadline=performance.now()+900;
   function ready() {
     const veil = document.getElementById('window-veil');
     if (!veil || !document.getElementById('window-mark-ready') || firstShown) return false;
-    if (getComputedStyle(veil).position !== 'fixed' || !veil.getBoundingClientRect().width) return false;
+    const style=getComputedStyle(veil);
+    if (style.position !== 'fixed' || !veil.getBoundingClientRect().width) return false;
+    // Normally wait for the complete paint sheet. If the lifecycle CSS is
+    // absent, the independent static sheet is usable before the native's
+    // 1.4s watchdog; do not wait indefinitely for a missing asset.
+    if(style.getPropertyValue('--wl-lifecycle-assets').trim()!=='1'&&performance.now()<fallbackDeadline)return false;
     firstShown = true;
     // The host starts hidden. Waiting on a hidden window's requestAnimationFrame
     // can deadlock. Signal layout-ready (NOT hardware first-pixel proof).
@@ -73,6 +79,7 @@
     const stop = () => { clearTimeout(timeout); };
     document.addEventListener('nullora:shell-mounted', stop, {once:true});
     veil.querySelector('[data-window-retry]')?.addEventListener('click', () => location.reload());
+    veil.dataset.bootBound='1';
     return true;
   }
   if (!ready()) {

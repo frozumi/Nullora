@@ -37,7 +37,8 @@ export function createWindowSurface(doc, {canMove=()=>true,cinematic=()=>false,i
   const skin=veil.querySelector('.window-skin'),
     rim=veil.querySelector('.window-rim'),mark=veil.querySelector('.window-lockup'),
     line=veil.querySelector('.window-motion-line');
-  const works=()=>typeof veil.animate==='function'&&canMove()&&!doc.hidden;
+  const works=()=>typeof veil.animate==='function'&&canMove()&&!doc.hidden&&
+    win.getComputedStyle(veil).getPropertyValue('--wl-lifecycle-assets').trim()==='1';
   let seq=0, live=[], timeout=0, raf1=0, raf2=0, mounted=false, opening=false,
     bootAwaiting=false, coldAfterTimeout=false, waitingView=0, lastRestore=-Infinity;
   function stopFrames(){

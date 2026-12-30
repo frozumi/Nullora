@@ -5,6 +5,46 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Nullora</title>
   <script src="js/window-first-frame.js"></script>
+  <!-- Minimal, static last resort if both JavaScript entrypoints or the
+       lifecycle stylesheet cannot be read. The external style supersedes it.
+       No inline JavaScript, network or pretend status. -->
+  <style>
+    #window-veil {
+      --wl-ground:#080808;--wl-ink:#f1f1ef;--wl-low:#858584;--wl-edge:#d6d6d3;
+      position:fixed;inset:0;z-index:7;pointer-events:none;overflow:hidden;color:var(--wl-ink);
+      font:500 15px/1.25 "Segoe UI",system-ui,sans-serif;
+    }
+    :root[data-theme="light"] #window-veil {--wl-ground:#f7f7f6;--wl-ink:#222a35;--wl-low:#637183;--wl-edge:#7c8999}
+    #window-veil[hidden] {display:none!important}
+    .window-skin {position:absolute;inset:0;background:var(--wl-ground)}
+    .window-mark-place {position:absolute;inset:0;display:grid;place-items:center}
+    .window-lockup {display:grid;justify-items:center;gap:8px;max-width:90%}
+    .window-sign {display:block;width:clamp(76px,20vmin,152px);height:auto}
+    .window-sign .wl-outline,.window-sign .wl-facet {fill:none;stroke:currentColor;stroke-width:.7}
+    .window-sign .wl-silver {stop-color:var(--wl-ink)}.window-sign .wl-smoke {stop-color:var(--wl-low)}
+    .window-word {font-size:clamp(19px,3.4vmin,33px);font-weight:610}
+    .window-message {font-size:13px;text-align:center;color:var(--wl-ink)}
+    .window-message [data-wl-lang="ru"],:root[lang="ru"] .window-message [data-wl-lang="en"],
+    .window-static-recovery [data-wl-lang="ru"],:root[lang="ru"] .window-static-recovery [data-wl-lang="en"] {display:none}
+    :root[lang="ru"] .window-message [data-wl-lang="ru"],:root[lang="ru"] .window-static-recovery [data-wl-lang="ru"] {display:inline}
+    .window-retry:not([hidden]),.window-static-recovery {
+      pointer-events:auto;border:1px solid var(--wl-edge);padding:7px 12px;border-radius:6px;
+      font:inherit;font-size:13px;color:var(--wl-ink);background:var(--wl-ground);text-align:center;
+    }
+    .window-static-recovery {display:none;position:absolute;left:50%;top:calc(100% + 8px);transform:translateX(-50%);width:max-content;max-width:min(260px,86vw)}
+    .window-first-close {display:none}
+    #window-veil:is([data-phase="boot"],[data-phase="unavailable"]) .window-first-close:not([hidden]) {
+      display:grid;place-items:center;position:absolute;inset:0 0 auto auto;width:46px;height:34px;
+      pointer-events:auto;color:var(--wl-ink);background:transparent;border:0;-webkit-app-region:no-drag;
+    }
+    .window-lockup {position:relative}
+    :where(#window-veil[data-phase="boot"]:not([data-boot-bound])) .window-static-recovery {
+      display:block;visibility:visible;animation:wl-last-resort 0s 7s both;
+    }
+    @keyframes wl-last-resort {from{visibility:hidden}to{visibility:visible}}
+    @media (prefers-color-scheme:light) {:root:not([data-theme]) #window-veil {--wl-ground:#f7f7f6;--wl-ink:#222a35;--wl-low:#637183;--wl-edge:#7c8999}}
+    @media (forced-colors:active) {#window-veil {--wl-ground:Canvas!important;--wl-ink:CanvasText!important;--wl-edge:CanvasText!important}}
+  </style>
   <link rel="icon" href="assets/brand/appicon/nullora-appicon.ico">
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/shell.css">
@@ -46,6 +86,10 @@
         <span class="window-word">Nullora</span><span class="window-baseline" aria-hidden="true"></span>
         <span class="window-message" data-window-status role="status"><span lang="en" data-wl-lang="en">Opening app&#8230;</span><span lang="ru" data-wl-lang="ru">Открытие приложения&#8230;</span></span>
         <button hidden type="button" class="window-retry" data-window-retry>Try again</button>
+        <a class="window-static-recovery" href="./index.html" data-window-static-recovery>
+          <span lang="en" data-wl-lang="en">Still opening? Reload the interface</span>
+          <span lang="ru" data-wl-lang="ru">Долгое открытие? Перезагрузить интерфейс</span>
+        </a>
       </div>
     </div>
     <button hidden type="button" class="window-first-close" data-window-close aria-label="Close">
