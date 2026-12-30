@@ -452,11 +452,15 @@ document.addEventListener('change',e=>{
 trackButtonLight(()=>labActive('controls'));
 
 document.addEventListener('keydown', (e) => {
-  if (store.prefs.size === 'mini') return;
-  if (e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
-  const n = Number(e.key);
-  const items = navOrder().filter(([, , min]) => !min || store.prefs.level !== 'basic');
-  if (n >= 1 && n <= items.length && !document.querySelector('.backdrop, .onboarding')) go(items[n - 1][0]);
+  if (store.prefs.size === 'mini' || e.defaultPrevented || e.isComposing || e.repeat ||
+      e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || !/^[0-9]$/.test(e.key) ||
+      e.target.closest?.('input, textarea, select, [contenteditable], [role="textbox"], [role="slider"], [role="spinbutton"], [role="combobox"]') ||
+      document.querySelector('.backdrop, .onboarding, [role="menu"], [aria-modal="true"]')) return;
+  // Use the rendered order: Classic level filtering and Glass captions have
+  // different tuple shapes. Zero is the tenth destination, never a control.
+  const items = document.querySelectorAll('#nav button[data-page]:not(:disabled)');
+  const item = items[e.key === '0' ? 9 : Number(e.key) - 1];
+  if (item) { e.preventDefault(); go(item.dataset.page); }
 });
 
 let pollTimer = 0;
