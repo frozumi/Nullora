@@ -4,7 +4,7 @@
 
 <h1 align="center">Nullora 2.0.0 Beta 3</h1>
 
-> **Экспериментальная бета / Experimental beta.** [Что работает, что ещё нет / Capabilities and limits](docs/RELEASE_NOTES_2.0.0.md). Встроенный каталог готовит конфигурации локально, но не подключает собственный VPN и не направляет трафик через отдельный Bubble Tunnel. A managed connection engine, per-app traffic routing and full IP-leak protection are not provided by this beta. Many functions may be incomplete. The two screenshots below are the actual Beta 2 interface with synthetic service data, not evidence of a live VPN.
+> **Экспериментальная бета / Experimental beta.** [Что работает, что ещё нет / Capabilities and limits](docs/RELEASE_NOTES_2.0.0.md). Встроенный каталог готовит конфигурации локально, но не подключает собственный VPN и не направляет трафик через отдельный Bubble Tunnel. A managed connection engine, per-app traffic routing and full IP-leak protection are not provided by this beta. Many functions may be incomplete. The two screenshots below are the actual Beta 3 interface with synthetic service data, not evidence of a live VPN.
 
 <p align="center"><strong>Set VPN access rules for the Windows apps you choose.</strong></p>
 <p align="center">Group apps into bubbles and see what happens to their network access when the VPN drops.</p>
