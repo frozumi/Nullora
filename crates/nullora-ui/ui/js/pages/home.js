@@ -7,7 +7,8 @@ const labStateActive=()=>{try{return motion.isActive('state');}catch{return fals
 import { icon } from '../icons.js';
 import { alarmRuleNote } from '../home-feedback.js';
 import { feed } from '../scene.js';
-import { createSymbol } from '../symbol.js';
+import { createGlassMascot, mascotNote } from '../glass-mascot.js';
+import { homeObservation } from '../mascot-state.js';
 import { Stage } from '../stage.js';
 import { command, loadPolicy, on, refresh, savePolicy, store } from '../store.js';
 import { isProtected, ruleEvidence, scopeUnconfirmed, verdict } from '../verdict.js';
@@ -331,7 +332,7 @@ function openCoverage(requested) {
 }
 
 async function showDetails() {
-  const status = store.offline ? null : store.status;
+  const status = store.prefs.lookStyle !== 'classic' ? homeObservation(store,performance.now()).status : store.offline ? null : store.status;
   const v = verdict({...store,status});
   const target = v.coverageTarget;
   const body = el(`<div class="proof">${v.evidence.map((row) => `<div class="proof-row ${row.state}">
@@ -417,8 +418,8 @@ export function mount(root, params = {}) {
   if (params.wholePc) queueMicrotask(() => { if (whole.isConnected) whole.click(); });
   const stageHost = root.querySelector(glass ? '.glass-visual' : '.hero-stage');
   const stage = glass ? null : new Stage(stageHost, { variant: 'hero', intro: !store.introPlayed });
-  const shield = glass ? createSymbol({ face:'off', idle:false, material:'pearl' }) : null;
-  if (shield) stageHost.append(shield.el);
+  const shield = glass ? createGlassMascot(stageHost) : null;
+  let expireTimer;
   if (stage) { stageHost.addEventListener('stage:icon', () => go('bubbles')); store.introPlayed = true; }
   const title = root.querySelector('.state-title');
   const text = root.querySelector('.state-text');
@@ -485,13 +486,21 @@ export function mount(root, params = {}) {
   });
 
   const update = () => {
-    const s = store.offline ? null : store.status;
+    const observation = glass ? homeObservation(store,performance.now()) : null;
+    const s = observation ? observation.status : store.offline ? null : store.status;
+    clearTimeout(expireTimer);
+    if (observation?.nextMs != null) expireTimer=setTimeout(update,Math.ceil(observation.nextMs));
     const v = verdict({...store,status:s});
     const list = store.policy?.bubbles || [];
     const left = s?.pauseLeftS ?? s?.portalLeftS ?? null;
     pauseTotal = left == null ? 0 : Math.max(pauseTotal, left);
     const enabled = list.filter((bubble) => bubble.enabled);
-    if (shield) { shield.setTone(v.tone); shield.setFace(v.face); }
+    const reading = shield?.update(v,observation,store.pipe,store.prefs);
+    const visualNote = reading ? mascotNote(reading,store.prefs.lang) : '';
+    if (shield) {
+      stageHost.title=visualNote || titleOf(v);
+      if (visualNote) title.setAttribute('aria-description',visualNote); else title.removeAttribute('aria-description');
+    }
     if (stage) feed(stage, enabled);
     stage?.set({ id: v.id, progress: left != null && pauseTotal ? left / pauseTotal : null });
     const ago0 = s?.lastCheck?.agoS;
@@ -505,7 +514,7 @@ export function mount(root, params = {}) {
     // to the noninteractive status visual after its actual state changes.
     title.classList.remove('swap');
     setText(title,titleOf(v));
-    if(oldVerdict&&verdictChanged&&v.tone!=='alarm'&&!['down','error','lockdown','breach'].includes(v.id)) {
+    if(!shield&&oldVerdict&&verdictChanged&&v.tone!=='alarm'&&!['down','error','lockdown','breach'].includes(v.id)) {
       const positive=['active','compat'].includes(v.id);
       const fromFailure=['down','error','lockdown','breach','recovering'].includes(oldVerdict);
       try{motion.play(stageHost,positive?(fromFailure?'status-recovery':'shield-halo'):'status-quiet',{scope:'home'});}catch{}
@@ -570,6 +579,7 @@ export function mount(root, params = {}) {
   return () => {
     off();
     clearTimeout(rollTimer);
+    clearTimeout(expireTimer);
     try{motion.cancelScope('home');motion.cancelScope('home-quick');}catch{}
     stage?.destroy();
     shield?.destroy();
