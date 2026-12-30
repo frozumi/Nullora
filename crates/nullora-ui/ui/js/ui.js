@@ -235,7 +235,17 @@ export function menu(anchor, items) {
   const away = (e) => {
     if (!m.contains(e.target) && !anchor.contains(e.target)) close(false);
   };
-  const onScroll = (e) => { if (!(e.target instanceof Node && m.contains(e.target))) close(false); };
+  const onScroll = (e) => {
+    if (e.target instanceof Node && m.contains(e.target)) return;
+    // A scroll event can be queued by keyboard/pointer focus bringing the
+    // anchor into view, then dispatched immediately after the menu opens.
+    // Do not dismiss a freshly opened menu for a position already measured.
+    // Real movement of its anchor still closes the menu; resize and removal
+    // are handled by their existing guards.
+    if (!anchor.isConnected) { close(false); return; }
+    const current = anchor.getBoundingClientRect();
+    if (['top','left','right','bottom'].some(edge=>Math.abs(current[edge]-r[edge])>.5)) close(false);
+  };
   const onResize = () => close(false);
   const observer = new MutationObserver(() => { if (!anchor.isConnected) close(false); });
   const onKey = (e) => {

@@ -483,10 +483,49 @@ def compact_review(page):
         assert measured['r'][0]>=-1 and measured['r'][1]>=-1 and measured['r'][2]<=measured['w']+1 and measured['r'][3]<=measured['h']+1,measured
         assert measured['footer'][2]<=measured['w']+1 and measured['footer'][3]<=measured['h']+1 and measured['horizontal']<=2,measured
     page.keyboard.press('Escape');wait_closed(page)
+    # An actual page scroll after opening must still dismiss the popup.
+    more=card(page,'src').locator('[data-act=more]')
+    more.click();expect(page.locator('.menu')).to_be_visible()
+    moved=page.evaluate("""()=>{const a=document.querySelector('[data-focus-key=src] [data-act=more]'),p=document.getElementById('page');const before=a.getBoundingClientRect().top;p.scrollTop+=42;return Math.abs(before-a.getBoundingClientRect().top)}""")
+    assert moved>1,moved
+    expect(page.locator('.menu')).to_have_count(0)
     dlg=open_binding(page);refresh_hints(page,dlg,n=2);select_peer(dlg,0)
     metrics=dlg.evaluate("""el=>{const f=el.querySelector('.dialog-actions').getBoundingClientRect(),body=el.querySelector('.dialog-body');return {footer:[f.left,f.top,f.right,f.bottom],w:innerWidth,h:innerHeight,horizontal:body.scrollWidth-body.clientWidth}}""")
     assert metrics['footer'][2]<=metrics['w']+1 and metrics['footer'][3]<=metrics['h']+1 and metrics['horizontal']<=2,metrics
     page.keyboard.press('Escape');wait_closed(page);assert_no_mutation(page,before)
+
+def menu_anchor_stability(page):
+    """Real scrolling/focus precedes menu opening; later movement still closes."""
+    more=card(page,'src').locator('[data-act=more]')
+    before=policy(page)
+    # Put the first card above the scroll viewport so the trusted Playwright
+    # click must scroll to it. A delayed scroll notification from that click
+    # must not close an already correctly positioned menu.
+    assert page.evaluate("""()=>{const p=document.getElementById('page');p.scrollTop=Math.min(900,p.scrollHeight-p.clientHeight);return p.scrollTop>100}""")
+    page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+    more.click()
+    popup=page.get_by_role('menu')
+    expect(popup).to_be_visible()
+    page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+    expect(popup).to_be_visible()
+    menu_items=popup.get_by_role('menuitem')
+    expect(menu_items.first).to_be_focused()
+    page.keyboard.press('ArrowDown');expect(menu_items.nth(1)).to_be_focused()
+    page.keyboard.press('Escape');expect(popup).to_have_count(0);expect(more).to_be_focused()
+    # Real user/page scrolling changes the anchor geometry and closes it.
+    more.click();expect(popup).to_be_visible()
+    moved=page.evaluate("""()=>{const a=document.querySelector('[data-focus-key=src] [data-act=more]'),p=document.getElementById('page');const before=a.getBoundingClientRect().top;p.scrollTop+=42;return Math.abs(before-a.getBoundingClientRect().top)}""")
+    assert moved>1,moved
+    expect(popup).to_have_count(0)
+    # Resize remains a separate dismiss reason; reopening and navigating
+    # outside the popup closes it without altering policy.
+    more.click();expect(popup).to_be_visible()
+    size=page.viewport_size
+    page.set_viewport_size({'width':size['width']+20,'height':size['height']})
+    expect(popup).to_have_count(0)
+    more.click();expect(popup).to_be_visible()
+    nav(page,'home');expect(popup).to_have_count(0)
+    assert_no_mutation(page,before)
 
 CASES=[
     ('organizer_move_exact',organizer_move_exact,{}),
@@ -510,6 +549,8 @@ CASES=[
     ('binding_pending',binding_pending,{'variant':'cleanAuto'}),
     ('binding_runtime_readonly',binding_runtime_readonly,{}),
     ('compact_review',compact_review,{'lang':'ru','size':(380,320),'zoom':130,'theme':'dark','count':32}),
+    ('menu_compact_anchor',menu_anchor_stability,{'lang':'ru','size':(380,320),'zoom':130,'count':32}),
+    ('menu_desktop_anchor',menu_anchor_stability,{'lang':'en','size':(1100,720),'zoom':100,'count':32}),
 ]
 if __name__=='__main__':
     args=argparse.ArgumentParser()
