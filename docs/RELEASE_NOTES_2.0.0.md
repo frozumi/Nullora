@@ -4,8 +4,9 @@
 
 ## Что изменилось в Beta 4
 
-- **Возвращение оригинальных движений.** Новый перламутровый логотип снова использует исходный движок Stage из 1.13.x и первой беты: орбиты приложений, движение глаз и наклон за курсором, инерцию кольца, мерцание, засыпание и пробуждение, импульсы проверки, замерзание и восстановление связи. Сохранены оригинальные тайминги и кривые. При этом состояние связи по-прежнему читается по новому выражению щита и тексту; в тесном мини-режиме скрываются только слишком мелкие значки орбиты.
+- **Возвращение оригинальных движений.** Новый перламутровый логотип снова использует исходный движок Stage из 1.13.x и первой беты: орбиты приложений, движение глаз и наклон за курсором, инерцию кольца, мерцание, засыпание и пробуждение, импульсы проверки, замерзание и восстановление связи. Сохранены оригинальные тайминги и кривые. При этом состояние связи по-прежнему читается по новому выражению щита и тексту; в небольших окнах и мини-режиме скрываются только слишком мелкие значки орбиты.
 - **Действительный экран запуска.** Загрузочный слой с фирменным знаком существует до запуска основного интерфейса, а не появляется в симуляции или галерее. При готовности рабочий интерфейс открывается собственным переходом. Повторное открытие, обычное закрытие и скрытие в трей получают реальные движения без подмены команды. Системное сворачивание остаётся мгновенным. Сниженная анимация, системное закрытие, аварийные действия и неоднозначные или критические состояния имеют приоритет над эффектом.
+- **Состояние, а не догадка.** На главной и в заголовке окна устаревшие сведения больше не остаются оптимистичным статусом. Первоначально отсутствующий адаптер отличается от действительно потерянной связи; предыдущая тревога остаётся видимой как историческое предупреждение. В мини-режиме меню больше не закрывается из-за отложенного события автоматической прокрутки, если само меню не сдвинулось.
 - **Дизайн, который уже понравился.** Сохранены темы Pearl и Obsidian, переносимая панель, её размеры и порядок, поиск настроек, выделение основного текста и Classic. Центр обновлений и установщик показывают отдельный канал `2.0.0-beta.4`.
 
 Полный перечень исходных движений и методики проверки: `docs/testing/beta4-motion-reference.md` в Git-репозитории.
@@ -34,8 +35,9 @@
 
 ### What changed in Beta 4
 
-- **The original choreography is back.** The new pearl shield uses the Stage engine shared by 1.13.x and Beta 1, with the original orbit, pointer gaze and tilt, drag inertia, glint, idle sleep/wake, check pulses, freeze and recovery. Its new expressive face and evidence-based status remain. Only unreadably small orbit stamps are omitted in the tiniest layout.
+- **The original choreography is back.** The new pearl shield uses the Stage engine shared by 1.13.x and Beta 1, with the original orbit, pointer gaze and tilt, drag inertia, glint, idle sleep/wake, check pulses, freeze and recovery. Its new expressive face and evidence-based status remain. Only unreadably small orbit stamps are omitted where the compact geometry cannot accommodate them.
 - **Actual window lifecycle, not a sample in a gallery.** A branded first-paint surface exists before the main module renders. The real window has its own entrance, restore and ordinary caption departure (exit or hide to tray); native minimize remains immediate. Reduced-motion, OS closure, emergency interaction, ambiguous/critical state and safety actions take precedence over effects.
+- **Truthful readings.** Expired observations no longer leave an optimistic Home or window title. First-observed absence differs from an observed loss; an older alert remains explicitly historical. In compact layouts a queued automatic scroll no longer closes a correctly anchored menu.
 - **Your existing workspace stays.** Pearl, Obsidian, Classic, the movable/resizable/reorderable Dock, mini mode, Search and stronger main headings are retained. The app and installer identify Beta 4 separately in the update channel.
 
 The Git repository contains the full reference inventory and reproducible audit in `docs/testing/beta4-motion-reference.md`.
