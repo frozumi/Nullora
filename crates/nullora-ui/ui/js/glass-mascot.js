@@ -50,6 +50,11 @@ export function mascotNote(pose, lang) { return notes[pose]?.[lang === 'ru' ? 1 
 const stillEyeFaces=new Set(['paused','dry','released','lost','down','failed','lockdown','breach']);
 const historicalFaces=Object.freeze(Object.fromEntries(Object.entries(poses).map(([id,svg])=>
   [id,stillEyeFaces.has(id)?svg.replace('class="visor-eyes eyes"','class="visor-eyes"'):svg])));
+const motionIdentity=Object.freeze({
+  active:'ok',compat:'ok',checking:'checking',recovering:'checking',missing:'warn',lost:'down',down:'down',
+  stale:'warn',failed:'down',unknown:'warn',partial:'warn',paused:'paused',lockdown:'lockdown',
+  breach:'breach',error:'warn',dry:'off',released:'off',setup:'warn'
+});
 const instantFaces = ['partial','missing','lost','stale','failed','unknown','setup','dry','released','error'];
 const extraMedia='(prefers-contrast: more), (forced-colors: active), (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce)';
 const conservativeScene=(reading,verdictId)=>{
@@ -64,10 +69,10 @@ export function createGlassMascot(host,{intro=false}={}) {
   const media=matchMedia(extraMedia);
   const cap=()=>media.matches||prefs?.contrast?0:null;
   const stage=new Stage(host,{
-    variant:'hero',intro:false,tier:cap(),alarmPalette:false,tinyOrnaments:true,
+    variant:'hero',intro:false,tier:cap(),alarmPalette:false,tinyOrnaments:true,peerRadius:.315,peerScale:.84,
     symbolFactory(options){
       const sym=createSymbol({...options,face:'unknown',material:'pearl',
-        faceSet:historicalFaces,extraCriticalFaces:instantFaces,
+        faceSet:historicalFaces,extraCriticalFaces:instantFaces,faceForMotion:name=>motionIdentity[name]??name,
         facet:'<path class="visor-facet" d="M16 18.4q10-1.7 16-4.8 6 3.1 16 4.8" fill="none" stroke="currentColor" stroke-width=".85" stroke-linecap="round"/>'});
       sym.el.classList.add('live-mascot');
       sym.el.style.setProperty('--visor-fill',sym.el.querySelector('.shield').getAttribute('fill'));
@@ -78,13 +83,40 @@ export function createGlassMascot(host,{intro=false}={}) {
   });
   host.classList.add('historical-glass-stage');
   const el=stage.symbol.el,read=createMascotReading();
-  let initialized=false,last=null;
+  let last=null,pendingIntro=Boolean(intro),introTimer=0;
+  const introUntil=performance.now()+4000;
+  const safeIntro=new Set(['active','compat','checking','recovering','paused']);
+  function cancelIntro(){
+    clearTimeout(introTimer);introTimer=0;
+  }
+  function queueIntro(){
+    if(!pendingIntro||introTimer||!safeIntro.has(last))return;
+    const possible=()=>pendingIntro&&performance.now()<=introUntil&&safeIntro.has(last)&&
+      !media.matches&&!prefs?.contrast&&stage.tier()>0&&fx.active()&&stage.inView;
+    if(!possible())return;
+    // The original controller starts a 260ms bounce when the first real
+    // reading replaces startup unknown. Do not replace or cut that cue:
+    // let it settle, then invoke the original 220ms intro once, still inside
+    // the startup window. This never holds a service command or route.
+    introTimer=setTimeout(()=>{
+      introTimer=0;
+      if(!possible())return;
+      pendingIntro=false;void stage.symbol.intro();
+    },280);
+  }
   function gate(){
     stage.setTier(cap());
     const t=stage.tier();
+    if(t===0||!fx.active()||media.matches||prefs?.contrast||performance.now()>introUntil){
+      pendingIntro=false;cancelIntro();
+    }
     el.dataset.life=stage.inView&&fx.active()&&t>=2&&!instantFaces.includes(last)&&
       !['breach','lockdown','down'].includes(last)?(t===3&&prefs?.motionLab?.enabled&&prefs.motionLab.cinematic?'expressive':'standard'):'still';
   }
+  const introInputs=new AbortController();
+  const skipIntro=()=>{pendingIntro=false;cancelIntro();};
+  for(const kind of ['pointerdown','keydown'])window.addEventListener(kind,skipIntro,
+    {capture:true,passive:true,signal:introInputs.signal});
   const off=fx.on(gate);
   media.addEventListener('change',gate);
   gate();
@@ -93,15 +125,15 @@ export function createGlassMascot(host,{intro=false}={}) {
     update(v, sample, pipe, nextPrefs, progress) {
       prefs=nextPrefs;gate();
       const next=read(v,sample,pipe);
+      if(last!==next)cancelIntro();
       last=next;
       // Truthful new poses are selected synchronously; critical .f groups use
       // the original symbol-instant rule. Only the ornamental scene is mapped.
       el.dataset.reading=next;
       stage.set({id:conservativeScene(next,v.id),face:next,tone:v.tone,progress});
-      if(!initialized){initialized=true;if(intro&&stage.tier()>0)void stage.symbol.intro();}
-      gate();return next;
+      gate();queueIntro();return next;
     },
     pulse(ok){stage.pulse(ok);},
-    destroy(){off();media.removeEventListener('change',gate);stage.destroy();stage.wrap.remove();stage.tip.remove();}
+    destroy(){pendingIntro=false;cancelIntro();introInputs.abort();off();media.removeEventListener('change',gate);stage.destroy();stage.wrap.remove();stage.tip.remove();}
   };
 }

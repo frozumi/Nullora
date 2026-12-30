@@ -2,14 +2,20 @@
    This stylesheet adapts material + physical scale to the Glass viewport.
    All movement remains in the unchanged historical Stage/WAAPI/CSS tracks. */
 :root[data-look-style="glass"] .glass-visual.historical-glass-stage {
-  width:clamp(72px,36.5cqh,275px);
+  width:clamp(72px,min(56cqh,62cqw),352px);
+  --live-mascot-ratio:54%;
   overflow:visible;
 }
 :root[data-look-style="glass"] .glass-visual .stage-3d {z-index:0;}
+:root[data-look-style="glass"] .glass-visual.historical-glass-stage[data-peer-density="dense"] {--live-mascot-ratio:36%;}
 :root[data-look-style="glass"] .glass-visual .live-mascot {
-  width:60%;height:auto;aspect-ratio:1;
+  width:var(--live-mascot-ratio);height:auto;aspect-ratio:1;
   --sym-glint:rgb(255 255 255 / .5);
   pointer-events:auto;
+}
+/* Carry the approved direct-child pearl lighting into the Stage wrapper. */
+:root[data-look-style="glass"][data-theme="light"] .glass-visual .live-mascot {
+  filter:drop-shadow(0 1px 0 #1c2837) drop-shadow(0 2px 0 #4a5b70) drop-shadow(0 5px 7px rgb(27 47 80 / .20));
 }
 :root[data-look-style="glass"] .glass-visual .live-mascot .visor-facet {opacity:.60;}
 :root[data-look-style="glass"] .glass-visual .live-mascot[data-tone="alarm"] {color:var(--ink);}
@@ -23,8 +29,8 @@
    At tiny sizes the old peripheral ornament is still fitted within its
    reserved tile; the logo remains readable rather than shrinking to 34%. */
 @container home (max-width:465px){
-  :root[data-look-style="glass"] .glass-visual.historical-glass-stage {width:min(24cqw,88px);}
-  :root[data-look-style="glass"] .glass-visual .live-mascot {width:82%;}
+  :root[data-look-style="glass"] .glass-visual.historical-glass-stage {width:min(42cqw,34cqh,145px);}
+  :root[data-look-style="glass"] .glass-visual .live-mascot {width:88%;}
 }
 @container home (max-height:305px){
   :root[data-look-style="glass"] .glass-visual .live-mascot {width:90%;}

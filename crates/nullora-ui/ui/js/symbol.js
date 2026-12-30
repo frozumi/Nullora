@@ -20,7 +20,7 @@ export const FACE_NAMES = [...Object.keys(FACES), 'off'];
 
 let uid = 0;
 
-export function createSymbol({ face = 'ok', tone = 'calm', idle = false, material = 'plain', tier = () => fx.tier(), faceSet = FACES, extraCriticalFaces = [], facet = '' } = {}) {
+export function createSymbol({ face = 'ok', tone = 'calm', idle = false, material = 'plain', tier = () => fx.tier(), faceSet = FACES, extraCriticalFaces = [], facet = '', faceForMotion = name => name } = {}) {
   const id = `sy${++uid}`;
   const el = document.createElement('span');
   const pearl = material === 'pearl';
@@ -126,13 +126,19 @@ export function createSymbol({ face = 'ok', tone = 'calm', idle = false, materia
 
   function setFace(name) {
     if (name === current) return;
+    const sameMotion = faceForMotion(current) === faceForMotion(name);
     current = name;
     el.dataset.face = name;
     const outline = name === 'off';
     syncInstant();
+    if(sameMotion)el.classList.add('symbol-instant');
     for (const [key, g] of groups) g.classList.toggle('on', !outline && key === name);
     el.classList.toggle('is-outline', outline);
-    if (canAnimate()) bounce();
+    if(sameMotion){
+      // Refined artwork may distinguish two readings that shared a legacy
+      // face. Preserve the original no-op motion: switch masks synchronously.
+      void el.offsetWidth;syncInstant();
+    }else if (canAnimate()) bounce();
     syncIdle();
   }
 

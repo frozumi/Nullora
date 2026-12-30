@@ -106,7 +106,7 @@ function crackLines(S) {
 }
 
 export class Stage {
-  constructor(host, { variant = 'hero', tier = null, intro = false, retainWhenDetached = false, symbolFactory = createSymbol, alarmPalette = true, tinyOrnaments = false } = {}) {
+  constructor(host, { variant = 'hero', tier = null, intro = false, retainWhenDetached = false, symbolFactory = createSymbol, alarmPalette = true, tinyOrnaments = false, peerRadius = .255, peerScale = 1 } = {}) {
     this.host = host;
     this.variant = variant;
     this.forced = tier;
@@ -114,6 +114,7 @@ export class Stage {
     this.retainWhenDetached = retainWhenDetached;
     this.alarmPalette=alarmPalette;
     this.tinyOrnaments=tinyOrnaments;
+    this.peerRadius=peerRadius;this.peerScale=peerScale;
     host.classList.add('stage', `stage-${variant}`);
     this.wrap = document.createElement('div');
     this.wrap.className = 'stage-3d';
@@ -166,6 +167,7 @@ export class Stage {
 
     this.resizer = new ResizeObserver(() => this.resize());
     this.resizer.observe(host);
+    if(this.tinyOrnaments)this.resizer.observe(this.symbol.el);
     this.viewer = new IntersectionObserver((entries) => {
       this.inView = entries.some((e) => e.isIntersecting);
       this.symbol.setVisible(this.inView && fx.active());
@@ -318,6 +320,10 @@ export class Stage {
     const rect = this.host.getBoundingClientRect();
     const size = Math.round(Math.min(rect.width, rect.height));
     const dpr = Math.min(devicePixelRatio || 1, this.tier() >= 3 ? 2 : 1.5);
+    if(this.tinyOrnaments){
+      const sparse=size<132||this.symbol.el.offsetWidth>.62*this.host.offsetWidth;
+      if(sparse!==this.suppressPeerStamps){this.suppressPeerStamps=sparse;this.dirty=true;kick();}
+    }
     if (!size || (size === this.size && dpr === this.dpr)) return;
     this.size = size;
     this.dpr = dpr;
@@ -335,6 +341,7 @@ export class Stage {
       changed ||= signature !== this.iconsSig;
       this.iconsSig = signature;
       this.icons = icons;
+      if(this.tinyOrnaments)this.host.dataset.peerDensity=icons.length>10?'dense':'regular';
     }
     if (progress !== undefined && progress !== this.progress) { this.progress = progress; changed = true; }
     if (id && id !== this.id) {
@@ -706,9 +713,9 @@ export class Stage {
     }
 
     if (this.hero) this.drawTunnel(g, col, gate, dry, t);
-    if (this.hero && (!this.tinyOrnaments||S>=132)) this.drawIcons(g, col, ink, Rb, { dim, frost, open, lock, dry, t, S, cx, cy });
+    if (this.hero && (!this.tinyOrnaments||!this.suppressPeerStamps)) this.drawIcons(g, col, ink, Rb, { dim, frost, open, lock, dry, t, S, cx, cy });
     else if(this.tinyOrnaments&&this.boxes.length){this.setHover(-1);this.boxes=[];}
-    // Tiny dock layouts have a 33-38 CSS px square. Keep the exact orbit
+    // Tiny or tall-compact layouts must keep the approved large, readable shield. Keep the exact orbit
     // state/timing, but omit unreadable peer stamps; drawing returns on resize.
 
 
@@ -853,8 +860,8 @@ export class Stage {
     if (!list.length) return;
     const n = list.length;
     const first = Math.min(n, 10);
-    const size = S * (n <= 3 ? 0.098 : n <= 6 ? 0.086 : 0.074);
-    const Ro = S * 0.255 * (1 + 0.22 * open - 0.12 * lock);
+    const size = S * (n <= 3 ? 0.098 : n <= 6 ? 0.086 : 0.074) * this.peerScale;
+    const Ro = S * this.peerRadius * (1 + 0.22 * open - 0.12 * lock);
     g.strokeStyle = ink(0.07);
     g.lineWidth = Math.max(0.8, S * 0.002);
     g.beginPath();
