@@ -4,6 +4,7 @@ import { motion } from './motion-lab.js';
 import { fontRuntime } from './font-runtime.js';
 import { setLang, t } from './i18n.js';
 import { icon } from './icons.js';
+import { arrowDestination, mountDock } from './dock-runtime.js';
 import { DOCS, openDoc } from './legal.js';
 import { mountParticles, trackButtonLight } from './motion.js';
 import { refreshPalette } from './stage.js';
@@ -210,12 +211,12 @@ function renderNav() {
     }
     dock.addEventListener('keydown', event => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      const buttons = [...dock.children], i = buttons.indexOf(document.activeElement);
-      if (i < 0) return;
-      const to = { ArrowRight:(i+1)%buttons.length, ArrowLeft:(i+buttons.length-1)%buttons.length, Home:0, End:buttons.length-1 };
-      if (Object.hasOwn(to,event.key)) { event.preventDefault(); buttons[to[event.key]].focus(); }
+      const buttons = [...dock.children];
+      if (!buttons.includes(document.activeElement)) return;
+      const next = arrowDestination(buttons,document.activeElement,event.key);
+      if (next) { event.preventDefault(); next.focus(); }
     });
-    nav.replaceChildren(dock);
+    mountDock(nav,dock,cue);
     syncChrome(true);
     if (focusedPage) dock.querySelector(`[data-page="${focusedPage}"]`)?.focus({preventScroll:true});
     return;

@@ -1,0 +1,131 @@
+/* The dock is a reserved grid track, never a draggable surface over safety
+   actions. All dimensions are CSS pixels and follow the existing in-app zoom. */
+.dock-snap-preview { display:none; }
+:root[data-look-style="glass"] #app[data-dock-edge] {
+  --dock-icon-now:23px; --dock-font-now:12px; --dock-target-now:53px;
+  --dock-shelf-max:1020px; --dock-edge-gap:clamp(5px,1.5vh,14px);
+  --dock-title-track:clamp(30px,5.3vh,42px);
+}
+:root[data-look-style="glass"] #app[data-dock-scale="large"] { --dock-icon-now:29px; --dock-target-now:64px; --dock-shelf-max:1100px; }
+:root[data-look-style="glass"] #app[data-dock-labels="large"] { --dock-font-now:14px; }
+:root[data-look-style="glass"] #app[data-dock-edge="top"] {
+  grid-template-columns:minmax(0,1fr);grid-template-rows:var(--dock-title-track) auto minmax(0,1fr);
+  grid-template-areas:"title" "nav" "page";
+}
+:root[data-look-style="glass"] #app[data-dock-edge="left"] {
+  grid-template-columns:auto minmax(0,1fr);grid-template-rows:var(--dock-title-track) minmax(0,1fr);
+  grid-template-areas:"title title" "nav page";
+}
+:root[data-look-style="glass"] #app[data-dock-edge="right"] {
+  grid-template-columns:minmax(0,1fr) auto;grid-template-rows:var(--dock-title-track) minmax(0,1fr);
+  grid-template-areas:"title title" "page nav";
+}
+:root[data-look-style="glass"] #app[data-dock-edge] #nav.glass-dock {
+  display:grid;grid-template-columns:28px minmax(0,1fr);gap:4px;align-items:stretch;
+  width:min(calc(100% - 24px),var(--dock-shelf-max));padding:5px;
+  margin:var(--dock-edge-gap) auto;
+}
+:root[data-look-style="glass"] #app[data-dock-edge] #nav .nav-item {
+  min-height:var(--dock-target-now);font-size:var(--dock-font-now);line-height:1.12;
+  gap:4px;padding:4px 1px;overflow-wrap:normal;
+}
+:root[data-look-style="glass"] #app[data-dock-edge] #nav .nav-item svg {width:var(--dock-icon-now);height:var(--dock-icon-now);}
+:root[data-look-style="glass"] #app[data-dock-edge] #nav .glass-dock-label { line-height:1.12; }
+:root[data-look-style="glass"] #app[data-dock-axis="side"] #nav.glass-dock {
+  grid-template-columns:minmax(0,1fr);grid-template-rows:26px minmax(0,1fr);
+  justify-self:center;align-self:center;width:94px;max-height:calc(100% - 8px);margin:2px 7px;border-radius:21px;
+}
+:root[data-look-style="glass"] #app[data-dock-axis="side"] #nav .glass-dock-items {grid-template-columns:minmax(0,1fr);}
+:root[data-look-style="glass"] #app[data-dock-axis="side"][data-dock-twin="true"] #nav.glass-dock {width:153px;}
+:root[data-look-style="glass"] #app[data-dock-axis="side"][data-dock-twin="true"] #nav .glass-dock-items {grid-template-columns:repeat(2,minmax(0,1fr));}
+:root[data-look-style="glass"] #app[data-dock-axis="side"] #nav .glass-label-wide {display:none;}
+:root[data-look-style="glass"] #app[data-dock-axis="side"] #nav .glass-label-short {display:inline;}
+:root[data-look-style="glass"] #app[data-dock-edge] #nav .dock-handle {
+  display:flex;align-items:center;justify-content:center;gap:8px;min-height:24px;min-width:24px;
+  user-select:none;touch-action:none;cursor:grab;color:var(--ink-2);background:transparent;
+  padding:0;border:0;border-radius:13px;position:relative;
+}
+:root[data-look-style="glass"] #nav .dock-handle::after {
+  content:"";height:42%;width:1px;background:var(--desk-rule);position:absolute;inset:auto 0 auto auto;
+}
+:root[data-look-style="glass"] #app[data-dock-axis="side"] #nav .dock-handle::after {height:1px;width:46%;inset:auto auto 0;}
+:root[data-look-style="glass"] #nav .dock-handle:hover,:root[data-look-style="glass"] #nav .dock-handle:focus-visible {color:var(--desk-ink);background:var(--dock-active);}
+:root[data-look-style="glass"] #nav .dock-handle:active {cursor:grabbing;}
+:root[data-look-style="glass"] #nav .dock-handle svg {display:block;flex:none;width:20px;height:24px;}
+:root[data-look-style="glass"] #nav .dock-handle-label {display:none;}
+:root[data-look-style="glass"] #app[data-dock-edge="top"] #nav .dock-chevron {transform:rotate(180deg);transform-origin:10px 17px;}
+:root[data-look-style="glass"] #app[data-dock-edge] #nav .glass-dock-items[hidden] {display:none!important;}
+:root[data-look-style="glass"] #app[data-dock-folded="true"] #nav.glass-dock {
+  grid-template: auto / auto;width:auto;max-width:100%;height:auto;padding:1px 4px;gap:0;
+  justify-self:center;align-self:center;margin:3px auto;border-radius:16px;
+}
+:root[data-look-style="glass"] #app[data-dock-folded="true"] #nav .dock-handle {min-height:36px;padding:3px 12px;cursor:pointer;}
+:root[data-look-style="glass"] #app[data-dock-folded="true"] #nav .dock-handle::after,
+:root[data-look-style="glass"] #app[data-dock-folded="true"] #nav .dock-grip {display:none;}
+:root[data-look-style="glass"] #app[data-dock-folded="true"] #nav .dock-handle-label {display:block;font:650 13px/1.2 var(--font);}
+:root[data-look-style="glass"] #app[data-dock-folded="true"] #nav .dock-chevron {transform:translate(0,-5px) rotate(180deg);transform-origin:10px 17px;}
+:root[data-look-style="glass"] #app[data-dock-axis="side"][data-dock-folded="true"] #nav.glass-dock {width:34px;grid-template:auto/auto;margin:4px 3px;padding:3px;}
+:root[data-look-style="glass"] #app[data-dock-axis="side"][data-dock-folded="true"] #nav .dock-handle {padding:8px 3px;writing-mode:vertical-rl;}
+:root[data-look-style="glass"] #app[data-dock-edge="top"][data-dock-folded="true"] #nav .dock-chevron {transform:translate(0,-5px);}
+:root[data-look-style="glass"] #app[data-dock-axis="side"] #nav .dock-handle svg {transform:rotate(90deg);}
+:root[data-look-style="glass"] #app[data-dock-edge="right"] #nav .dock-handle svg {transform:rotate(-90deg);}
+:root[data-look-style="glass"] #app[data-dock-drop] > .dock-snap-preview {
+  display:block;position:absolute;pointer-events:none;z-index:4;opacity:.85;
+  background:var(--edge-key);border-radius:3px;
+}
+:root[data-look-style="glass"] [data-dock-drop="left"] > .dock-snap-preview {inset:30% auto 30% 1px;width:3px;}
+:root[data-look-style="glass"] [data-dock-drop="right"] > .dock-snap-preview {inset:30% 1px 30% auto;width:3px;}
+:root[data-look-style="glass"] [data-dock-drop="top"] > .dock-snap-preview {inset:var(--dock-title-track) 25% auto;height:3px;}
+:root[data-look-style="glass"] [data-dock-drop="bottom"] > .dock-snap-preview {inset:auto 25% 1px;height:3px;}
+
+@container glass-shell (max-width:1020px) {
+  :root[data-look-style="glass"] #app[data-dock-axis="shelf"] #nav .glass-label-wide {display:none;}
+  :root[data-look-style="glass"] #app[data-dock-axis="shelf"] #nav .glass-label-short {display:inline;}
+}
+@container glass-shell (max-width:730px) {
+  :root[data-look-style="glass"] #app[data-dock-axis="shelf"] #nav.glass-dock {
+    width:min(calc(100% - 12px),490px);grid-template-columns:26px minmax(0,1fr);
+    padding:4px;gap:3px;margin:3px auto 5px;border-radius:18px;
+    --dock-icon-now:21px;--dock-target-now:40px;--dock-font-now:11.5px;
+  }
+  :root[data-look-style="glass"] #app[data-dock-scale="large"] #nav.glass-dock {--dock-icon-now:27px;--dock-target-now:48px;}
+  :root[data-look-style="glass"] #app[data-dock-labels="large"] #nav.glass-dock {--dock-font-now:13px;}
+  :root[data-look-style="glass"] #app[data-dock-axis="shelf"] #nav .nav-item {gap:2px;padding:2px 0;border-radius:11px;}
+  :root[data-look-style="glass"] #app[data-dock-axis="shelf"][data-dock-folded="true"] #nav.glass-dock {width:auto;grid-template:auto/auto;}
+}
+@container glass-shell (max-width:350px) {
+  :root[data-look-style="glass"] #app[data-dock-axis="shelf"] #nav.glass-dock {width:calc(100% - 6px);padding:2px;gap:1px;margin:1px auto 3px;
+    --dock-icon-now:19px;--dock-target-now:36px;--dock-font-now:11px;}
+  :root[data-look-style="glass"] #app[data-dock-scale="large"] #nav.glass-dock {--dock-icon-now:23px;--dock-target-now:42px;}
+  :root[data-look-style="glass"] #app[data-dock-labels="large"] #nav.glass-dock {--dock-font-now:12px;}
+  :root[data-look-style="glass"] #app[data-dock-axis="shelf"][data-dock-folded="true"] #nav.glass-dock {width:auto;grid-template:auto/auto;}
+}
+@container home (max-height:205px) {
+  :root[data-look-style="glass"] #app #page .glass-home {padding:2px 5px;gap:2px;}
+  :root[data-look-style="glass"] #app #page .glass-hero {
+    grid-template:minmax(0,1fr) / 38px minmax(0,1fr);align-items:center;justify-content:center;gap:6px;max-width:460px;width:100%;margin:auto;
+  }
+  :root[data-look-style="glass"] #app #page .glass-visual {display:grid;width:38px;aspect-ratio:1;justify-self:center;}
+  :root[data-look-style="glass"] #app #page .glass-verdict {min-width:0;gap:1px;}
+  :root[data-look-style="glass"] #app #page .glass-verdict .state-title {font-size:clamp(15px,4.4cqw,22px);line-height:1.08;max-width:none;}
+  :root[data-look-style="glass"] #app #page .glass-controls {padding-top:2px;}
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root[data-look-style="glass"]:not([data-motion="off"]):not([data-fx="static"]) #nav .dock-handle {transition:color 150ms,background-color 150ms;}
+}
+@media (forced-colors:active) {
+  :root[data-look-style="glass"] #nav .dock-handle {color:ButtonText;}
+  :root[data-look-style="glass"] #app[data-dock-drop] > .dock-snap-preview {background:Highlight;}
+}
+
+/* Only the material and grip breathe during folding. The updated grid,
+   hit boxes, keyboard targets and emergency controls never animate position. */
+@keyframes dock-material-settle {
+  from { box-shadow:inset 0 0 0 1px var(--dock-glint),inset 0 1px 9px rgb(var(--pearl) / .27); }
+  to { box-shadow:inset 0 1px 0 var(--dock-glint),inset 1px 0 1px rgb(var(--pearl) / .4); }
+}
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  :root[data-look-style="glass"]:is([data-fx="balanced"],[data-fx="max"]) #app[data-dock-settling] #nav.glass-dock::before {
+    animation:dock-material-settle 290ms ease-out;
+  }
+}
