@@ -17,7 +17,7 @@ foreach ($config in 'crates\nullora-ui\tauri.conf.json', 'crates\nullora-setup\t
     }
 }
 # A beta tag must never be interpreted as the numeric stable version.
-$releaseTag = if ($version -ceq '2.0.0') { 'v2.0.0-beta.2' } else { "v$version" }
+$releaseTag = if ($version -ceq '2.0.0') { 'v2.0.0-beta.3' } else { "v$version" }
 $name = "Nullora-$version-windows-x64"
 $setupName = "Nullora-$version-Setup-x64.exe"
 $sourceName = "Nullora-$version-source.zip"

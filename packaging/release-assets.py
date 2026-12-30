@@ -450,7 +450,7 @@ def release_channel_fields(version):
     # deliberately not the stable release. Historical numeric builds stay
     # schema-v1 compatible and have no new fields.
     if version == "2.0.0":
-        return {"releaseChannel": "beta", "displayVersion": "2.0.0-beta.2"}
+        return {"releaseChannel": "beta", "displayVersion": "2.0.0-beta.3"}
     return {}
 
 

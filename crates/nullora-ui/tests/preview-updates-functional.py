@@ -30,7 +30,7 @@ def check(page, status):
 def explicit_and_navigation(page, errors):
     nav(page, "about")
     update_state(page, "idle")
-    expect(section(page).locator("[data-update-installed]")).to_have_text("2.0.0-beta.2")
+    expect(section(page).locator("[data-update-installed]")).to_have_text("2.0.0-beta.3")
     assert page.evaluate("window.__mockUpdates.checks") == 0
     expect(button(page, "open-release")).to_be_hidden()
     set_fixture(page, status="available", delay=1100)
@@ -72,7 +72,7 @@ def status_matrix(page, errors):
         check(page, status)
         expect(button(page, "open-release")).to_be_hidden()
         expect(section(page).locator(".update-notes")).to_be_hidden()
-        expect(section(page).locator("[data-update-installed]")).to_have_text("2.0.0-beta.2")
+        expect(section(page).locator("[data-update-installed]")).to_have_text("2.0.0-beta.3")
         assert "2.0.1" not in section(page).locator("[data-update-latest]").inner_text()
         expect(section(page).locator(".update-checked")).to_contain_text("Last attempt")
     for status, version in (("current","2.0.0"),("ahead","1.13.1")):
@@ -86,7 +86,7 @@ def status_matrix(page, errors):
 def inert_notes_and_pinned_tag(page, errors):
     nav(page, "about")
     source = {
-        "status":"available", "currentVersion":"2.0.0-beta.2", "latestVersion":"2.0.1",
+        "status":"available", "currentVersion":"2.0.0-beta.3", "latestVersion":"2.0.1",
         "repository":"frozumi/Nullora", "tag":"v2.0.1", "checkedAt":1760000000000,
         "name":"<b>Remote title</b>",
         "notes":"<img src=x onerror=window.updatePwn=1><script>window.updatePwn=1</script>\n[unsafe](https://bad.invalid)\n" + "X"*20000,

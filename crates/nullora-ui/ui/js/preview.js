@@ -41,7 +41,7 @@ export function createPreview() {
     checkTargets: ['https://checkip.amazonaws.com', 'https://api.ipify.org'],
   };
   const status = {
-    version: '2.0.0-beta.2',
+    version: '2.0.0-beta.3',
     mode: policy.mode,
     dryRun: params.get('dry') !== '0',
     state: params.get('state') || 'OK',
@@ -91,7 +91,7 @@ export function createPreview() {
       if (updateFixture.reply) return structuredClone(updateFixture.reply);
       const status = updateFixture.status;
       if (status === 'error') throw new Error('preview-error');
-      const result = { status, currentVersion: status === 'current' ? '2.0.0' : '2.0.0-beta.2', repository: 'frozumi/Nullora', checkedAt: Date.now() };
+      const result = { status, currentVersion: status === 'current' ? '2.0.0' : '2.0.0-beta.3', repository: 'frozumi/Nullora', checkedAt: Date.now() };
       if (['available', 'current', 'ahead'].includes(status)) {
         const version = status === 'available' ? '2.0.1' : status === 'ahead' ? '1.13.1' : '2.0.0';
         Object.assign(result, { tag: 'v' + version, latestVersion: version, publishedAt: '2026-12-24T12:00:00Z',

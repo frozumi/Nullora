@@ -2,7 +2,7 @@
 
 // Windows installer/PE metadata uses a numeric core. The app's identity must
 // retain its prerelease suffix so future stable 2.0.0 is offered, not "current".
-const DISPLAY_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-beta.2");
+const DISPLAY_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-beta.3");
 mod connection_input;
 mod connection_vault;
 mod connections;

@@ -26,7 +26,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 const PAYLOAD: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/payload.gz"));
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const DISPLAY_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-beta.2");
+const DISPLAY_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-beta.3");
 const STEPS: [Step; 8] = [
     Step::Stop,
     Step::Files,
