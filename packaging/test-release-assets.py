@@ -431,7 +431,8 @@ class ReleaseTests(unittest.TestCase):
         source = self.beta_fixture()
         original_build = dict(self.build)
         for changes in ({"releaseChannel": None}, {"displayVersion": "2.0.0"}, {"displayVersion": None},
-                        {"releaseChannel": "stable"}, {"displayVersion": "2.0.0-beta.1"}, {"displayVersion": "2.0.0-beta.3"}):
+                        {"releaseChannel": "stable"}, {"displayVersion": "2.0.0-beta.1"},
+                        {"displayVersion": "2.0.0-beta.2"}, {"displayVersion": "2.0.0-beta.4"}):
             with self.subTest(changes=changes):
                 build = {**original_build, **changes}
                 self.write(5, build)
