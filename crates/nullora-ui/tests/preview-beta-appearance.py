@@ -60,7 +60,7 @@ def main():
                 box.locator('[data-motion-recipe]').select_option('catalog-import')
                 for k,v in [('style','lens'),('strength','expressive'),('direction','across'),('finish','prism')]:
                     box.locator('[data-sample-'+k+']').select_option(v)
-                count=box.locator('.motion-lab-sample-options p').inner_text();assert '244,224' in count and '488,448' in count,count
+                count=box.locator('.motion-lab-sample-options p').inner_text();assert '354,816' in count and '709,632' in count,count
                 p.evaluate("window.__motionFixture.pinRecipe='catalog-import'")
                 box.locator('[data-motion-preview-play]').click()
                 p.wait_for_function("""window.__motionFixture.animations.some(x=>x.recipe==='catalog-import'&&x.target.dataset.finish==='prism'&&x.target.dataset.style==='lens')""")

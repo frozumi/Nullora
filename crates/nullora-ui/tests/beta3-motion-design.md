@@ -1,0 +1,8 @@
+# Glass Motion Studio: design and acceptance
+Keep light pearl and dark Obsidian, the real protection state, layout and commands intact. The moving artifact is an original line engraving: one principal path and an echo, shifting around the real control. Opening blooms; minimizing folds into a line; leaving closes an iris. The gallery plays larger isolated specimens without pretending they act on a real connection.
+
+Pair the existing 53 recipes with four collections of six new hand-drawn scenes: Window, Dock, Mascot and Workspace. Browse and filter by translated label, choose short or cinematic, and replay only the selection. Variants are not individual scenes. Experimental must visibly differ on supported Glass devices after Apply, never auto-enable merely by browsing. Reduced motion, forced colors, alarm and power/device limits override selection.
+
+On pointer or focus the caption hints at departure. A real caption Close/Hide can also play a 110ms post-click fold, only on fresh verified healthy evidence in expressly enabled full cinematic Glass. Set the dispatch timer before painting; no WAAPI wait. Repeated close fast-tracks, stale/unsafe/accessibility bypasses, and a newer emergency/route input cancels the pending departure. Native OS shutdown and standard / noneligible close are not intercepted. Preview the full outro in the gallery. No intercept of system close, no claim of post-destruction animation.
+
+Check real entry in an isolated mock: filter focus, play/stop, English/Russian, compact 130%, distinct pixel samples, light/dark, normal/experimental, reduced motion and immediate native-command boundary.

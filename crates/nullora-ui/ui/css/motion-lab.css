@@ -173,3 +173,58 @@
   background:linear-gradient(90deg,transparent,rgba(171,188,225,.75) 42%,rgba(238,246,255,.92) 50%,transparent 85%) 72% top / 25% 2px no-repeat;
 }
 @media (forced-colors: active),(prefers-reduced-transparency: reduce) { .motion-lab-overlay {display:none!important;} }
+
+/* The Studio uses two original, monochrome engravings rather than painting
+   over the host. Preview owns its canvas; live graphics stay at the edge. */
+.studio-index { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:10px; }
+.studio-index input,.studio-index select,[data-motion-recipe-label] select { width:100%; min-width:0; }
+.studio-scope,.studio-stepper { font-variant-numeric:tabular-nums; color:var(--ink-2); font-size:12px; }
+.studio-stepper { display:flex;align-items:center; justify-content:center;gap:14px; }
+.studio-stepper .btn { min-height:34px; min-width:42px; font-size:17px; }
+.motion-lab-preview-stage[hidden] { display:none; }
+.motion-lab-specimen[data-studio-id] {position:relative;display:block;width:min(63%,164px);height:72px;
+  background:none;border:0;padding:0;opacity:.32;color:var(--ink);}
+.motion-lab-specimen[data-studio-id] svg,.motion-glass-mark[data-studio-path] svg {
+  display:block;position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:currentColor;
+  stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;pointer-events:none;
+}
+.motion-lab-specimen[data-studio-id] svg+svg,.motion-glass-mark[data-studio-path=echo] svg {stroke-width:1.6;}
+.motion-lab-clip[data-studio] .motion-glass-mark[data-studio-path] {
+  inset:auto;top:5%;left:3%;width:min(21%,90px);height:min(30%,48px);min-height:8px;
+  border-radius:0;transform-origin:50% 50%;background:none!important; color:var(--ink);
+}
+.motion-lab-clip[data-studio=live][data-chapter=mascot] .motion-glass-mark[data-studio-path],
+.motion-lab-clip[data-studio=live][data-chapter=window] .motion-glass-mark[data-studio-path] {
+  left:3%;top:4%;width:min(31%,112px);height:min(46%,64px);
+}
+.motion-lab-clip[data-studio=preview] .motion-glass-mark[data-studio-path] {
+  left:calc(50% - min(31.5%,82px));top:calc(50% - 50px);
+  width:min(63%,164px);height:72px;
+}
+.motion-glass-mark[data-studio-path][data-mark=caustic] svg {stroke-dasharray:7 2;}
+.motion-glass-mark[data-studio-path][data-mark=doublet] svg {stroke-dasharray:9 2 2 2;}
+.motion-glass-mark[data-studio-path][data-mark=droplet] svg {stroke-dasharray:.3 3.3;}
+.motion-glass-mark[data-studio-path][data-mark=tide] svg {stroke-dasharray:15 3 1 3;}
+.motion-glass-mark[data-studio-path][data-mark=lens] svg {stroke-width:3.4;}
+.motion-glass-mark[data-studio-path][data-mark=prism] svg {stroke-dasharray:4 2 8 2;}
+.motion-glass-mark[data-studio-path][data-mark=meniscus] svg {stroke-width:1.4;}
+
+@media(max-width:500px){
+  .studio-index{grid-template-columns:minmax(0,1fr);}
+  .motion-lab-specimen[data-studio-id]{height:46px;}
+  .motion-lab-clip[data-studio=preview] .motion-glass-mark[data-studio-path]{top:calc(50% - 34px);height:46px;}
+}
+
+/* A dedicated empty strip for caption anticipation; text and Close never move. */
+html[data-look-style=glass] #titlebar > .spacer { align-self:stretch; }
+
+.caption-departure {
+  position:fixed;inset:1px;z-index:81;pointer-events:none;contain:strict;border-radius:10px;
+  border:1px solid var(--ink-2);box-shadow:inset 0 1px 0 var(--ink-3),inset 0 -1px 0 var(--ink-3);
+  background:
+    radial-gradient(ellipse at top left,rgba(var(--ink-rgb),.19),transparent 24%),
+    radial-gradient(ellipse at bottom right,rgba(var(--ink-rgb),.16),transparent 24%);
+}
+@media (prefers-reduced-motion:reduce),(prefers-reduced-transparency:reduce),(forced-colors:active) {
+  .caption-departure {display:none!important;}
+}

@@ -1,8 +1,10 @@
+import { STUDIO_SHOTS, studioShot, studioFrames } from './motion-studio.js';
 // Offline optical motion. A finite path changes only the clipped perimeter decoration,
 // never text, controls, policy state or an actual application action.
 export const MOTION_PACES=Object.freeze(['ease','spring','drift','snap','float','settling','flow','swell']);
 export const MOTION_MARKS=Object.freeze(['rim','caustic','meniscus','doublet','droplet','tide','lens','prism']);
 export const GLASS_SCENES=Object.freeze({
+  ...Object.fromEntries(STUDIO_SHOTS.map(s=>[s.id,Object.freeze({ms:s.ms,pace:s.pace,mark:s.mark,accent:'rim'})])),
   'glass-awaken':Object.freeze({ms:2810,pace:'spring',mark:'meniscus',accent:'rim'}),
   'glass-glide':Object.freeze({ms:2160,pace:'flow',mark:'tide',accent:'prism'}),
   'glass-focus':Object.freeze({ms:2470,pace:'float',mark:'lens',accent:'doublet'}),
@@ -65,7 +67,13 @@ export function accentPlan(id,{pace,mark,axis,sign,level,intensity,cinematic}){
   const amplitude=Math.min(14,level.amplitude*.82),opacity=level.opacity*.84;
   let primary=glassMark(motif,rhythm,{axis,sign,amplitude,opacity});
   if(!primary)return null;
-  if(cinematic&&scene)primary={...primary,frames:paceFrames(tracks[id].map(([offset,light,w,x,y])=>({offset,opacity:light*opacity,transform:reflect(axis,sign,amplitude,x,y,w,.72+w*.28)})),rhythm)};
+  if(cinematic&&scene&&!studioShot(id))primary={...primary,frames:paceFrames(tracks[id].map(([offset,light,w,x,y])=>({offset,opacity:light*opacity,transform:reflect(axis,sign,amplitude,x,y,w,.72+w*.28)})),rhythm)};
   const counter=cinematic&&scene?glassMark(scene.accent,rhythm,{axis:axis==='x'?'y':'x',sign:-sign,amplitude:amplitude*.74,opacity:opacity*.72,counter:true}):null;
+  const shot=studioShot(id);
+  if(cinematic&&shot){
+    const factor={subtle:.62,expressive:.83,showcase:1}[intensity];
+    primary={...primary,frames:paceFrames(studioFrames(id,false,factor,sign,axis),rhythm)};
+    counter.frames=paceFrames(studioFrames(id,true,factor,sign,axis),rhythm);
+  }
   return {pace:rhythm,mark:motif,primary,counter,scene:Boolean(scene),duration:cinematic&&scene?glassDuration(id,intensity):0};
 }

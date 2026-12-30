@@ -1,3 +1,4 @@
+import { studioShot, drawStudioPath } from './motion-studio.js';
 import { fx } from './fx.js';
 import { effectiveMotionLab, isMotionLabConfig, normalizeMotionLab } from './motion-policy.js';
 import { MOTION_RECIPES, GLASS_SCENES, recipeFor } from './motion-recipes.js';
@@ -180,7 +181,9 @@ export function createMotionEngine({ doc, win, environment, observeEnvironment =
       }
     }
     const long=isGlass(id)&&capable&&(preview?immersive===true:(newLook()&&selected.enabled&&selected.cinematic===true));
-    if(!preview&&isGlass(id)&&!long)return null;
+    // New directly hooked Studio shots also have a genuine short recipe in
+    // ordinary Lab mode or under a device cap. Old cinema-only IDs keep their contract.
+    if(!preview&&isGlass(id)&&!long&&!studioShot(id))return null;
     const recipe = byId.get(id);
     if (destroyed || cancelling || !recipe || !target?.isConnected || !doc.body || target.closest?.('[hidden],[inert]') || target.closest?.(CRITICAL)) return null;
     if (target.closest?.('.dialog')?.querySelector?.('.hold-confirm,.emergency-hold,[data-motion-critical]')) return null;
@@ -211,6 +214,8 @@ export function createMotionEngine({ doc, win, environment, observeEnvironment =
     const clip = doc.createElement('div');
     clip.className = 'motion-lab-clip';
     boxStyle(clip, box);
+    const shot=capable&&(preview||newLook())&&studioShot(id);
+    if(shot){clip.dataset.studio=preview?'preview':'live';clip.dataset.chapter=shot.chapter;}
     const art = doc.createElement('div');
     art.className = 'motion-lab-effect';
     art.dataset.recipe = id;
@@ -250,6 +255,7 @@ export function createMotionEngine({ doc, win, environment, observeEnvironment =
           plate.dataset.edge=index===0?'first':'counter';
           plate.dataset.scene=id;
           plate.setAttribute('aria-hidden','true');
+          if(shot){plate.dataset.studioPath=index===0?'body':'echo';drawStudioPath(plate,shot,index===1);}
           clip.append(plate);
           const track=plate.animate(etch.frames,{duration,iterations:1,fill:'none',easing:'linear'});
           track.finished.catch(()=>{});

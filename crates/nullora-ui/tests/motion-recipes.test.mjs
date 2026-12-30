@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { MOTION_RECIPES, MOTION_DIRECTIONS, MOTION_FINISHES, motionCatalogSize, recipeFor } from '../ui/js/motion-recipes.js';
 import { MOTION_FAMILIES, MOTION_STYLES, MOTION_INTENSITIES } from '../ui/js/motion-policy.js';
 
-test('53 named recipes, six real families, eight visibly distinct shapes and trajectories per recipe', () => {
+test('77 named recipes, six real families, eight visibly distinct shapes and trajectories per recipe', () => {
   assert.equal(new Set(MOTION_RECIPES.map(r=>r.id)).size, MOTION_RECIPES.length);
-  assert.equal(MOTION_RECIPES.length, 53);
+  assert.equal(MOTION_RECIPES.length, 77);
   assert.deepEqual(new Set(MOTION_RECIPES.map(r=>r.family)), new Set(MOTION_FAMILIES));
   for (const recipe of MOTION_RECIPES) {
     const variants=MOTION_STYLES.map(style=>recipeFor(recipe.id,{style,intensity:'showcase'}));
@@ -19,7 +19,7 @@ test('53 named recipes, six real families, eight visibly distinct shapes and tra
   }
 });
 
-test('all 1272 recipe/style/intensity selections are finite composite keyframes with bounded times',()=>{
+test('all 1848 recipe/style/intensity selections are finite composite keyframes with bounded times',()=>{
   const caps={subtle:180,expressive:340,showcase:520};
   let count=0;
   for(const recipe of MOTION_RECIPES)for(const style of MOTION_STYLES)for(const intensity of MOTION_INTENSITIES){
@@ -36,7 +36,7 @@ test('all 1272 recipe/style/intensity selections are finite composite keyframes 
     }
     count++;
   }
-  assert.equal(count,1272);
+  assert.equal(count,1848);
 });
 
 test('directions are real geometry changes; unknown/prototype identifiers cannot select a recipe',()=>{
@@ -61,5 +61,5 @@ test('gallery paths produce three real trajectories for every cue/style/strength
     assert.equal(trajectories.size,3,r.id+'/'+style+'/'+intensity);
     assert.equal(recipeFor(r.id,{style,intensity},{finish:'private'}),null);
   }
-  assert.deepEqual(motionCatalogSize(),{recipes:53,motions:244224,effects:488448});assert.equal(count,7632);
+  assert.deepEqual(motionCatalogSize(),{recipes:77,motions:354816,effects:709632});assert.equal(count,11088);
 });

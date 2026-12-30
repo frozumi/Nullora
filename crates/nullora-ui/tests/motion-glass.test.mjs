@@ -27,10 +27,10 @@ test('full gallery counts are reachable, paced output and optical geometry genui
     }
     assert.equal(variants.size,64,r.id+'/'+style+'/'+intensity+'/'+direction);
   }
-  assert.deepEqual(motionCatalogSize(),{recipes:53,motions:n,effects:fx});
-  assert.equal(n,244224);assert.equal(fx,488448);
+  assert.deepEqual(motionCatalogSize(),{recipes:77,motions:n,effects:fx});
+  assert.equal(n,354816);assert.equal(fx,709632);
 });
-test('five signature scenes use their own layered composition and long duration; no other event receives a long duration',()=>{
+test('29 signature scenes use their own layered composition and long duration; no other event receives a long duration',()=>{
   const traces=new Set();
   for(const r of MOTION_RECIPES){
     const cinematic=recipeFor(r.id,{style:'cinematic',intensity:'showcase'},{cinematic:true});
@@ -41,7 +41,7 @@ test('five signature scenes use their own layered composition and long duration;
       traces.add(JSON.stringify([cinematic.ornament.primary,cinematic.ornament.counter]));
     }else assert.ok(cinematic.options.duration<=520);
   }
-  assert.equal(traces.size,5);
+  assert.equal(traces.size,29);
   const f={style:'fluid',intensity:'showcase'};
   assert.equal(recipeFor('glass-awaken',f,{pace:'unknown'}),null);
   assert.equal(recipeFor('glass-awaken',f,{mark:'__proto__'}),null);

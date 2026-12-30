@@ -1,3 +1,4 @@
+import { studioShot, drawStudioPath } from '../motion-studio.js';
 import {
   MOTION_FAMILIES, MOTION_STYLES, MOTION_INTENSITIES, MOTION_PACKS,
   defaultMotionLab, normalizeMotionLab, motionLabPack,
@@ -20,6 +21,16 @@ const familyText = id => t(`motionLab.family.${id}`);
 const styleText = id => t(`motionLab.style.${id}`);
 const intensityText = id => t(`motionLab.intensity.${id}`);
 const A=(key,args)=>glassText(key,document.documentElement.lang,args);
+const K=key=>{
+  const ru=document.documentElement.lang==='ru';
+  const labels={search:['Find a movement','Найти движение'],chapter:['Collection','Коллекция'],all:['All scenes','Все сцены'],
+    window:['Window','Окно'],dock:['Dock','Панель'],mascot:['Mascot','Талисман'],workspace:['Workspace','Рабочая область'],
+    optical:['Glass originals','Стеклянные этюды'],classic:['Short cues','Короткие отклики'],empty:['No matching scenes','Совпадений нет'],
+    previous:['Previous scene','Предыдущая сцена'],next:['Next scene','Следующая сцена'],results:['Scenes shown','Сцен показано'],
+    intro:['Try the Window collection to compare opening, minimizing and closing on a sample, without changing the app.',
+      'Попробуйте коллекцию «Окно»: сравните открытие, сворачивание и закрытие на образце, не закрывая приложение.']};
+  return labels[key]?.[ru?1:0]??key;
+};
 const recipeText = id => A('recipe.'+id)||t(`motionLab.recipe.${id}`);
 const clone = value => structuredClone(value);
 const same = (a,b) => JSON.stringify(a) === JSON.stringify(b);
@@ -92,7 +103,7 @@ export function motionLabView({value,baseMode,onApply}) {
         <input type="checkbox" data-motion-lab-enabled>
         <span><strong>${esc(t('motionLab.enable'))}</strong><span>${esc(t('motionLab.enableHint'))}</span></span>
       </label>
-      <button class="btn motion-lab-gallery-open" type="button" data-motion-lab-gallery>${icon('play')}${esc(t('motionLab.openGallery'))}</button>
+      <button class="btn motion-lab-gallery-open" type="button" data-motion-lab-gallery data-motion-gallery>${icon('play')}${esc(t('motionLab.openGallery'))}</button>
     </div>
     <div class="motion-lab-settings">
       <label class="motion-lab-enable motion-lab-cinematic-toggle">
@@ -235,22 +246,16 @@ export function motionLabView({value,baseMode,onApply}) {
     if(disposed||activeGallery||!MOTION_RECIPES.length)return;
     const previewConfig=clone(draft);
     const recipeSelect=el(`<select class="field" data-motion-recipe aria-label="${esc(t('motionLab.galleryRecipe'))}"></select>`);
-    for(const family of families){
-      const group=document.createElement('optgroup');
-      group.label=familyText(family);
-      for(const recipe of MOTION_RECIPES.filter(x=>x.family===family)){
-        const node=document.createElement('option');
-        node.value=recipe.id;
-        node.textContent=recipeText(recipe.id);
-        group.append(node);
-      }
-      recipeSelect.append(group);
-    }
     const recipeMap=new Map(MOTION_RECIPES.map(recipe=>[recipe.id,recipe]));
-    const first=MOTION_RECIPES[0], counts=motionCatalogSize();
+    const first=recipeMap.get('window-arrival'), counts=motionCatalogSize();
     const stage=stageFor(first);
     const body=el(`<div class="motion-lab-gallery">
       <p class="motion-lab-gallery-note">${esc(t('motionLab.galleryLead',{n:formatted(MOTION_RECIPES.length)}))}</p>
+      <div class="studio-index">
+        <label class="motion-lab-field"><span>${esc(K('search'))}</span><input class="field" type="search" data-studio-search maxlength="80" autocomplete="off"></label>
+        <label class="motion-lab-field"><span>${esc(K('chapter'))}</span><select class="field" data-studio-chapter>${choices(['all','window','dock','mascot','workspace','optical','classic'],K)}</select></label>
+      </div>
+      <p class="studio-scope" data-studio-count role="status"></p>
       <label class="motion-lab-field" data-motion-recipe-label><span>${esc(t('motionLab.galleryRecipe'))}</span></label>
       <p class="motion-lab-gallery-style" data-motion-preview-style></p>
       <details class="motion-lab-sample-options"><summary>${esc(t('motionLab.sampleOptions'))}</summary>
@@ -262,10 +267,12 @@ export function motionLabView({value,baseMode,onApply}) {
           <label class="motion-lab-field"><span>${esc(A('pace'))}</span><select class="field" data-sample-pace>${choices(MOTION_PACES,id=>A('pace.'+id))}</select></label>
           <label class="motion-lab-field"><span>${esc(A('mark'))}</span><select class="field" data-sample-mark>${choices(MOTION_MARKS,id=>A('mark.'+id))}</select></label>
         </div>
-        <label class="motion-lab-enable"><input type="checkbox" data-sample-immersive><span><strong>${esc(A('long'))}</strong><span>${esc(A('longHint'))}</span></span></label>
+
         <p class="motion-lab-hint">${esc(A('count',{recipes:formatted(counts.recipes),motions:formatted(counts.motions),effects:formatted(counts.effects)}))}</p>
       </details>
       <div class="motion-lab-gallery-slot"></div>
+        <label class="motion-lab-enable"><input type="checkbox" data-sample-immersive checked><span><strong>${esc(A('long'))}</strong><span>${esc(A('longHint'))}</span></span></label>
+      <div class="studio-stepper"><button class="btn quiet" type="button" data-studio-prev aria-label="${esc(K('previous'))}">←</button><span data-studio-page></span><button class="btn quiet" type="button" data-studio-next aria-label="${esc(K('next'))}">→</button></div>
       <div class="motion-lab-gallery-actions">
         <button class="btn solid" type="button" data-motion-preview-play>${icon('play')}${esc(t('motionLab.play'))}</button>
         <button class="btn" type="button" data-motion-preview-all>${esc(t('motionLab.playAll'))}</button>
@@ -279,6 +286,12 @@ export function motionLabView({value,baseMode,onApply}) {
       sampleDirection=body.querySelector('[data-sample-direction]'),sampleFinish=body.querySelector('[data-sample-finish]');
     const samplePace=body.querySelector('[data-sample-pace]'),sampleMark=body.querySelector('[data-sample-mark]'),
       sampleImmersive=body.querySelector('[data-sample-immersive]');
+    const find=body.querySelector('[data-studio-search]'),chapter=body.querySelector('[data-studio-chapter]');
+    const prev=body.querySelector('[data-studio-prev]'),nextBtn=body.querySelector('[data-studio-next]');
+    const index=body.querySelector('[data-studio-page]'),matches=body.querySelector('[data-studio-count]');
+    const chapterOf=id=>studioShot(id)?.chapter??(Object.hasOwn(GLASS_SCENES,id)?'optical':'classic');
+    let visible=[];
+    const fold=s=>s.toLocaleLowerCase().replace(/ё/g,'е').trim();
     const sampleConfig=family=>{
       const c=clone(previewConfig);
       if(sampleStyle.value)c.families[family].style=sampleStyle.value;
@@ -318,6 +331,16 @@ export function motionLabView({value,baseMode,onApply}) {
       recipeSelect.value=id;
       sampleImmersive.disabled=!Object.hasOwn(GLASS_SCENES,id);
       stageCaption.textContent=recipeText(id);
+      const shot=studioShot(id),specimen=stage.querySelector('.motion-lab-specimen');
+      if(shot){
+        if(!specimen.hasAttribute('data-studio-id'))specimen.dataset.original=specimen.innerHTML;
+        specimen.dataset.studioId=id;specimen.replaceChildren();
+        drawStudioPath(specimen,shot,false);drawStudioPath(specimen,shot,true);
+      }else if(specimen.hasAttribute('data-studio-id')){
+        specimen.innerHTML=specimen.dataset.original;delete specimen.dataset.studioId;delete specimen.dataset.original;
+      }
+      const n=visible.indexOf(id);index.textContent=n<0?'':`${n+1} / ${visible.length}`;
+      prev.disabled=n<=0;nextBtn.disabled=n<0||n>=visible.length-1;
       const selected=sampleConfig(recipe.family).families[recipe.family];
       styleLine.textContent=t('motionLab.galleryStyle',{family:familyText(recipe.family),style:styleText(selected.style),intensity:intensityText(selected.intensity)});
     }
@@ -377,14 +400,38 @@ export function motionLabView({value,baseMode,onApply}) {
       stage.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
       return true;
     }
-    select(first.id);
+    function filter(prefer=recipeSelect.value){
+      stop(false);const q=fold(find.value),section=chapter.value;
+      visible=MOTION_RECIPES.filter(r=>(section==='all'||chapterOf(r.id)===section)&&(!q||
+        fold([r.id,recipeText(r.id),familyText(r.family),K(chapterOf(r.id))].join(' ')).includes(q))).map(r=>r.id);
+      recipeSelect.replaceChildren();
+      for(const family of families){
+        const ids=visible.filter(id=>recipeMap.get(id).family===family);if(!ids.length)continue;
+        const g=document.createElement('optgroup');g.label=familyText(family);
+        for(const id of ids){const o=document.createElement('option');o.value=id;o.textContent=recipeText(id);g.append(o);}
+        recipeSelect.append(g);
+      }
+      const empty=!visible.length;
+      for(const ctl of [recipeSelect,playBtn,allBtn])ctl.disabled=empty;
+      matches.textContent=empty?K('empty'):`${K('results')}: ${visible.length} / ${counts.recipes}`;
+      stage.hidden=empty;
+      if(empty){styleLine.textContent='';index.textContent='';prev.disabled=nextBtn.disabled=sampleImmersive.disabled=true;output.textContent='';}
+      else{select(visible.includes(prefer)?prefer:visible[0]);announce('motionLab.previewReady');}
+    }
+    find.addEventListener('input',()=>filter());
+    chapter.addEventListener('change',()=>filter());
+    for(const [btn,step] of [[prev,-1],[nextBtn,1]])btn.addEventListener('click',()=>{
+      const id=visible[visible.indexOf(recipeSelect.value)+step];
+      if(id){stop(false);select(id);announce('motionLab.previewReady');if(btn.disabled)(step<0?nextBtn:prev).focus({preventScroll:true});}
+    });
+    filter(first.id);
     for(const choice of [sampleStyle,sampleStrength,sampleDirection,sampleFinish,samplePace,sampleMark,sampleImmersive])choice.addEventListener('change',()=>{stop(false);select(recipeSelect.value);announce('motionLab.previewReady');});
     recipeSelect.addEventListener('change',()=>{stop(false);select(recipeSelect.value);announce('motionLab.previewReady');});
     // Focusing/clicking a below-fold control can dispatch its automatic
     // scroll event after the click even when the stage is already visible.
     // Always give that event a finite two-frame settling window.
     playBtn.addEventListener('click',()=>{reveal();start([recipeSelect.value],true);});
-    allBtn.addEventListener('click',()=>{reveal();start(MOTION_RECIPES.map(x=>x.id),true);});
+    allBtn.addEventListener('click',()=>{reveal();start([...visible],true);});
     stopBtn.addEventListener('click',()=>stop());
     try{
       await dialog({title:t('motionLab.galleryTitle'),body,wide:true,

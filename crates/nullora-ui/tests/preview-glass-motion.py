@@ -27,7 +27,7 @@ def sample_full(browser):
         g=gallery(p)
         assert g.locator('[data-sample-pace] option').count()==8
         assert g.locator('[data-sample-mark] option').count()==8
-        assert g.locator('[data-motion-recipe] option').count()==53
+        assert g.locator('[data-motion-recipe] option').count()==77
         g.locator('[data-sample-style]').select_option('cinematic')
         g.locator('[data-sample-strength]').select_option('showcase')
         g.locator('[data-sample-direction]').select_option('across')

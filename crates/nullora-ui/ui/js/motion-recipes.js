@@ -1,3 +1,4 @@
+import { STUDIO_SHOTS } from './motion-studio.js';
 import { MOTION_PACES, MOTION_MARKS, GLASS_SCENES, paceFrames, accentPlan } from './motion-glass.js';
 export { MOTION_PACES, MOTION_MARKS, GLASS_SCENES };
 // Nullora Motion Lab: original, finite decorative recipes. A style changes
@@ -69,6 +70,10 @@ export const MOTION_RECIPES = Object.freeze([
   define('glass-focus','surfaces','end','rail','y','tick',293,.82,.84),
   define('glass-seal','feedbackLifecycle','frame','frame','y','settle',282,.59,.74),
   define('glass-release','feedbackLifecycle','bottom','rail','x','depart',254,1.04,.81),
+  ...STUDIO_SHOTS.map((s,i)=>define(s.id,({window:'feedbackLifecycle',dock:'navigation',mascot:'state',workspace:'surfaces'})[s.chapter],
+    ['top','start','bottom','end'][i%4],['rail','halo','frame','marker'][i%4],i%2?'y':'x',
+    ({fold:'depart',sink:'depart',cross:'sweep',orbit:'pulse',scan:'glide',fall:'settle',split:'burst',draw:'tick',bloom:'reveal',turn:'reveal',rise:'reveal',unfold:'reveal',coast:'glide',spread:'settle'})[s.score],
+    220+i*3,.72+i*.012,.56+i*.009)),
 ]);
 
 export const MOTION_DIRECTIONS = Object.freeze(['forward','reverse','across']);

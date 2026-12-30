@@ -1,5 +1,6 @@
 import { openFinder } from './pages/find-view.js';
 import { emphasisMode, label as findLabel } from './settings-finder.js';
+import {createCaptionDeparture,drawCaptionDeparture} from './caption-departure.js';
 import { exitApp, inApp, onTrayProblem, setTrayLanguage, setTrayNotifications, setWindowSize, win } from './api.js';
 import { allowsMotion, fx } from './fx.js';
 import { motion } from './motion-lab.js';
@@ -13,7 +14,7 @@ import { refreshPalette } from './stage.js';
 import { customColor, loadPolicy, on, refresh, setPref, state, store } from './store.js';
 import { createSymbol } from './symbol.js';
 import { dismissMenu, el, esc, toast } from './ui.js';
-import { verdict } from './verdict.js';
+import { FRESH_CHECK_S, verdict } from './verdict.js';
 import * as about from './pages/about.js';
 import * as bubbles from './pages/bubbles.js';
 import * as check from './pages/check.js';
@@ -107,9 +108,31 @@ function legacyCue(target,frames,duration=150) {
 }
 function clearMotion() { cueEpoch++;try{motion.cancelAll();}catch{} stopLegacyCues(); }
 const cue=(target,id,options)=>{try{return motion.play(target,id,options);}catch{return null;}};
+// These are notifications of interactions, not gates around native commands.
+const studioOn=()=>store.prefs.lookStyle==='glass'&&store.prefs.motionLab?.enabled===true;
+const studioCue=(target,scene,fallback,options)=>cue(target,studioOn()?scene:fallback,options);
 const labActive=family=>{try{return motion.isActive(family);}catch{return false;}};
 
+const departure=createCaptionDeparture({
+  eligible:()=>{
+    if(!studioOn()||store.prefs.motionLab?.cinematic!==true||store.prefs.contrast===true||
+       document.hidden||current==='safety'||document.querySelector('.dialog:not(.leaving),.onboarding,.toast.alarm')||
+       document.documentElement.dataset.stateTone==='alarm'||fx.tier()!==3||!motion.snapshot().active)return false;
+    const ms=performance.now()-store.statusReceivedAt;
+    if(!Number.isFinite(store.statusReceivedAt)||!Number.isFinite(ms)||ms<0||ms>3000||
+       !Number.isFinite(store.status?.lastCheck?.agoS)||store.status.lastCheck.agoS+ms/1000>FRESH_CHECK_S)return false;
+    return verdict(store).id==='active';
+  },draw:ms=>drawCaptionDeparture(document,ms)
+});
+motion.on(event=>{if(event.type==='state')departure.sync();});
+document.addEventListener('visibilitychange',()=>departure.sync());
+// Never steal a later emergency/route/keyboard action to finish a decoration.
+for(const type of ['pointerdown','keydown'])window.addEventListener(type,e=>{
+  if(!departure.waiting)return;
+  if(e.target?.closest?.('#titlebar [data-act=close]'))departure.finish();else departure.cancel();
+},{capture:true,passive:true});
 export function go(page, params = {}) {
+  departure.cancel();
   if (!PAGES[page]) page = 'home';
   const request = ++navigation;
   const previousPage = mounted;
@@ -152,7 +175,8 @@ export function go(page, params = {}) {
         cue(selected,'nav-marker',{direction,scope:'navigation'});
         if(!labActive('navigation'))legacyCue(selected?.querySelector('svg'),[{transform:'scale(.94)'},{transform:'scale(1)'}]);
       }
-      cue(root,params.section?'section-jump':'route-enter',{direction,scope:'route'});
+      if(params.section)studioCue(document.querySelector('#nav [aria-current=page] svg')||root,'desk-page','section-jump',{direction,scope:'route'});
+      else cue(root,'route-enter',{direction,scope:'route'});
     };
     // Restoring saved page scroll can dispatch a scroll event after this
     // synchronous mount. Wait at most two frames for optional decoration only;
@@ -197,13 +221,31 @@ function renderTitlebar() {
     findButton.addEventListener('click',findInApp);bar.querySelector('.caption').prepend(findButton);
   }
   bar.prepend(titleSymbol.el);
+  // Start an opt-in departure on intent while the caption is visible. The system's
+  // own close/shutdown is never intercepted by this visual.
+  for(const button of bar.querySelectorAll('[data-act="close"],[data-act="min"]')){
+    const anticipate=e=>{
+      if(!e.isTrusted||!studioOn()||(e.type==='pointerenter'&&e.pointerType!=='mouse'))return;
+      if(e.type==='focus'&&!button.matches(':focus-visible'))return;
+      const scene=button.dataset.act==='min'?'window-minimize':store.prefs.closeToTray===false?'window-leave':'window-tray';
+      cue(bar.querySelector('.spacer')||button,scene,{scope:'caption-intent'});
+    };
+    button.addEventListener('pointerenter',anticipate);
+    button.addEventListener('focus',anticipate);
+    button.addEventListener('pointerleave',()=>motion.cancelScope('caption-intent'));
+    button.addEventListener('blur',()=>motion.cancelScope('caption-intent'));
+  }
   bar.querySelector('[data-act="size"]').addEventListener('click', () => {
     const next = mini ? (store.prefs.restoreSize || 'normal') : compact ? 'normal' : 'compact';
     changeWindowSize(next);
   });
   bar.querySelector('[data-act="min"]').addEventListener('click', () => {clearMotion();win?.minimize();});
   bar.querySelector('[data-act="max"]').addEventListener('click', () => {clearMotion();win?.toggleMaximize();});
-  bar.querySelector('[data-act="close"]').addEventListener('click', () => {clearMotion();return store.prefs.closeToTray === false ? exitApp() : win?.hide();});
+  bar.querySelector('[data-act="close"]').addEventListener('click', () => {
+    clearMotion();
+    const close=store.prefs.closeToTray===false;
+    departure.request(()=>close?exitApp():win?.hide());
+  });
 }
 
 function bindTitlebarDoubleClick() {
@@ -317,6 +359,7 @@ function announce(v) {
 }
 
 function syncChrome(force = false) {
+  departure.sync();
   const v = verdict(store);
   const key = `${v.id}|${store.pipe}|${store.prefs.lang}`;
   if (!force && key === lastVerdict) return v;
@@ -393,6 +436,7 @@ function syncTypographyPreference() {
 
 export function applyPrefs({ rerender = true } = {}) {
   syncMotionPreference();
+  departure.sync();
   setLang(store.prefs.lang);
   setTrayLanguage(store.prefs.lang);
   const themeChanged=applyTheme();
@@ -437,7 +481,13 @@ document.addEventListener('pointerdown', e => {
   if (!e.isTrusted || e.button !== 0) return;
   focusIntentAt=performance.now();
   const caption=e.target.closest?.('#titlebar .caption button[data-act]');
-  if(caption){if(['min','close'].includes(caption.dataset.act))cue(caption,'exit-cue',{scope:'shell'});return;}
+  if(caption){
+    if(['min','close'].includes(caption.dataset.act)){
+      const scene=caption.dataset.act==='min'?'window-minimize':store.prefs.closeToTray===false?'window-leave':'window-tray';
+      studioCue(studioOn()?(document.querySelector('#titlebar .spacer')||caption):caption,scene,'exit-cue',{scope:'caption-intent'});
+    }
+    return;
+  }
   const host=currentControl(e);
   if(!host||forbiddenMotionTarget(host))return;
   // A real press is just feedback, never a state transition or command.
@@ -515,7 +565,7 @@ function schedulePoll() {
 fx.on((what) => {
   if (!allowsMotion()) {cueEpoch++;stopLegacyCues();}
   if (what==='visibility') {
-    if(fx.active()){refresh();cue(titleSymbol?.el,'shell-wake',{scope:'shell'});}
+    if(fx.active()){refresh();studioCue(studioOn()?(document.querySelector('.glass-visual')||titleSymbol?.el):titleSymbol?.el,'window-return','shell-wake',{scope:'shell'});}
     else clearMotion();
   }
 });
@@ -539,7 +589,7 @@ async function boot() {
   });
   if (inApp) setWindowSize(...(SIZES[store.prefs.size] || SIZES.compact));
   go('home');
-  cue(titleSymbol?.el,'shell-reveal',{scope:'shell'});
+  studioCue(studioOn()?(document.querySelector('.glass-visual')||titleSymbol?.el):titleSymbol?.el,'window-arrival','shell-reveal',{scope:'shell'});
   await Promise.all([refresh(), loadPolicy()]);
   syncChrome(true);
   if (!store.prefs.onboarded && (state() === 'SETUP' || !store.policy?.bubbles?.length) && store.policy) {

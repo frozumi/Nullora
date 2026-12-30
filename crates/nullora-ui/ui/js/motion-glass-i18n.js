@@ -1,6 +1,7 @@
+import { studioText } from './motion-studio.js';
 const en=Object.freeze({
-  "cinematic": "Long glass transitions",
-  "cinematicHint": "On capable devices, reflections last 1.2–3.6 seconds. Click or press a key to dismiss them.",
+  "cinematic": "Cinematic glass scenes",
+  "cinematicHint": "After Apply, opening, returning and docking use layered glass engravings on capable devices. Closing stays brief; see the full scene in the gallery.",
   "pace": "Rhythm",
   "mark": "Reflection",
   "long": "Play the long transition",
@@ -30,7 +31,7 @@ const en=Object.freeze({
 });
 const ru=Object.freeze({
   "cinematic": "Длинные переходы стекла",
-  "cinematicHint": "На мощных устройствах блики длятся 1,2–3,6 с. Щелчок или нажатие клавиши прерывает переход.",
+  "cinematicHint": "После применения при открытии, возврате и перемещении панели появятся многослойные гравюры. При закрытии эффект короткий; целиком его можно посмотреть в галерее.",
   "pace": "Ритм",
   "mark": "Блик",
   "long": "Проиграть длинный переход",
@@ -60,6 +61,6 @@ const ru=Object.freeze({
 });
 export function glassText(key,lang='en',args={}){
   const dictionary=lang==='ru'?ru:en;
-  const value=Object.hasOwn(dictionary,key)?dictionary[key]:null;
+  const value=Object.hasOwn(dictionary,key)?dictionary[key]:(key.startsWith('recipe.')?studioText(key.slice(7),lang):null);
   return value?.replace(/\{(\w+)\}/g,(all,k)=>Object.hasOwn(args,k)?String(args[k]):all)??null;
 }
