@@ -48,3 +48,10 @@ test('placeholders match between languages', async () => {
   const bad = Object.keys(ru).filter((k) => k in en && names(ru[k]) !== names(en[k]));
   assert.deepEqual(bad, []);
 });
+
+test('all reorderable dock labels exist in both languages', async () => {
+  const dict = await dictionaries();
+  for (const route of ['home','bubbles','connections','check','history','privacy','safety','settings','help','about']) {
+    for (const lang of ['ru','en']) assert.ok(dict[lang][`nav.${route}`]?.trim(), `${lang}: ${route}`);
+  }
+});

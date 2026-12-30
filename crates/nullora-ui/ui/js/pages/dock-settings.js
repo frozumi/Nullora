@@ -36,7 +36,7 @@ function orderEditor(s) {
   const buttons = {};
   const sync = () => {
     const order = getDockLayout().order;
-    pick.replaceChildren(...order.map((v,i) => new Option((i+1)+'. '+t('nav.'+v),v,false,v===id)));
+    pick.replaceChildren(...order.map((v,i) => new Option((i+1)+'. '+t(`nav.${v}`),v,false,v===id)));
     const i = order.indexOf(id);
     buttons.earlier.disabled = i < 1;
     buttons.later.disabled = i === order.length-1;
