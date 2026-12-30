@@ -44,3 +44,29 @@
   .live-mascot .visor-facet {display:none;}
   .historical-glass-stage canvas {visibility:hidden;}
 }
+
+/* The old 240ms .outline/.solid fade remains on the new pearl when a real
+   dry/released reading returns to solid. Preserve the unique current mask
+   and never fade in a stale healthy/outline eye pair. */
+:root[data-look-style="glass"] .live-mascot .outline circle {display:none;}
+:root[data-look-style="glass"] .live-mascot.is-outline .solid {opacity:.72;}
+:root[data-look-style="glass"] .fxp-stage.glass-preview-stage .live-mascot {
+  width:54%;height:auto;aspect-ratio:1;
+  color:var(--ink);--sym-top:#fafbfc;--sym-bottom:#737373;
+  --facet-a:#9c9c9e;--facet-b:#fff;--facet-c:#9f9fa0;--facet-d:#e1e1e3;
+  --sym-glint:rgb(255 255 255 / .5);
+  filter:drop-shadow(0 1px 0 #818181) drop-shadow(0 2px 0 #aaa) drop-shadow(0 5px 7px rgb(0 0 0 / .57));
+}
+:root[data-look-style="glass"][data-theme="light"] .fxp-stage.glass-preview-stage .live-mascot {
+  --sym-top:#344b62;--sym-bottom:#4f6379;--facet-a:#90a7bf;--facet-b:#dde8f4;--facet-c:#667f97;--facet-d:#bccbd9;
+  filter:drop-shadow(0 1px 0 #1c2837) drop-shadow(0 2px 0 #4a5b70) drop-shadow(0 5px 7px rgb(27 47 80 / .20));
+}
+:root[data-look-style="glass"] .fxp-stage.glass-preview-stage .live-mascot .shield {
+  fill:var(--visor-fill);stroke:rgb(235 245 255 / .56);stroke-width:.46px;paint-order:stroke fill;
+}
+.fxp-stage.glass-preview-stage .live-mascot .visor-facet {opacity:.60;}
+@media(forced-colors:active){
+  :root[data-look-style="glass"] .fxp-stage.glass-preview-stage .live-mascot{filter:none;forced-color-adjust:none;}
+  :root[data-look-style="glass"] .fxp-stage.glass-preview-stage .live-mascot .shield{fill:CanvasText!important;stroke:CanvasText!important;}
+  .fxp-stage.glass-preview-stage canvas{visibility:hidden;}
+}

@@ -56,7 +56,7 @@ const motionIdentity=Object.freeze({
   breach:'breach',error:'warn',dry:'off',released:'off',setup:'warn'
 });
 const instantFaces = ['partial','missing','lost','stale','failed','unknown','setup','dry','released','error'];
-const extraMedia='(prefers-contrast: more), (forced-colors: active), (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce)';
+export const PEARL_REDUCE_MEDIA='(prefers-contrast: more), (forced-colors: active), (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce)';
 const conservativeScene=(reading,verdictId)=>{
   if(reading==='stale')return 'unknown';
   if(reading==='lost'||reading==='failed')return 'down';
@@ -64,22 +64,21 @@ const conservativeScene=(reading,verdictId)=>{
   if(reading==='unknown')return 'unknown';
   return verdictId;
 };
+export function createPearlSymbol(options){
+  const sym=createSymbol({...options,face:'unknown',material:'pearl',
+    faceSet:historicalFaces,extraCriticalFaces:instantFaces,faceForMotion:name=>motionIdentity[name]??name,
+    facet:'<path class="visor-facet" d="M16 18.4q10-1.7 16-4.8 6 3.1 16 4.8" fill="none" stroke="currentColor" stroke-width=".85" stroke-linecap="round"/>'});
+  sym.el.classList.add('live-mascot');
+  sym.el.style.setProperty('--visor-fill',sym.el.querySelector('.shield').getAttribute('fill'));
+  return sym;
+}
 export function createGlassMascot(host,{intro=false}={}) {
   let prefs=null;
-  const media=matchMedia(extraMedia);
+  const media=matchMedia(PEARL_REDUCE_MEDIA);
   const cap=()=>media.matches||prefs?.contrast?0:null;
   const stage=new Stage(host,{
     variant:'hero',intro:false,tier:cap(),alarmPalette:false,tinyOrnaments:true,peerRadius:.315,peerScale:.84,
-    symbolFactory(options){
-      const sym=createSymbol({...options,face:'unknown',material:'pearl',
-        faceSet:historicalFaces,extraCriticalFaces:instantFaces,faceForMotion:name=>motionIdentity[name]??name,
-        facet:'<path class="visor-facet" d="M16 18.4q10-1.7 16-4.8 6 3.1 16 4.8" fill="none" stroke="currentColor" stroke-width=".85" stroke-linecap="round"/>'});
-      sym.el.classList.add('live-mascot');
-      sym.el.style.setProperty('--visor-fill',sym.el.querySelector('.shield').getAttribute('fill'));
-      // The existing Glass material remains; this attribute describes the
-      // real active pose, independent of the legacy .f group selection.
-      return sym;
-    }
+    symbolFactory:createPearlSymbol
   });
   host.classList.add('historical-glass-stage');
   const el=stage.symbol.el,read=createMascotReading();

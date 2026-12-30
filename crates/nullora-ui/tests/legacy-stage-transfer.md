@@ -10,6 +10,8 @@ The exact Beta 1 release source is `1b47ed63eaed69f77317557a98e49d20e82397fc`. 1
 - The same legacy state scene is used unless a refined Beta 3 reading makes it misleading: stale→unknown, lost/failed→down, explicit missing on partial→down, malformed/unknown→unknown. These are conservative visual mappings only; the actual verdict text, mask reading and service evidence remain authoritative. No state or policy is changed by the artwork.
 - New faces that share an old motion identity (active/compatibility use the old `ok`; checking/recovering/diagnosing use the old `checking`) switch their refined engraving with no newly invented body bounce or stroke transition. Independent reference test checks all 225 ordered old state transitions in both appearances.
 - Cold startup may initially report unknown. Never briefly show a healthy symbol to manufacture the 220ms legacy intro. If the first eligible real pose arrives within four seconds, let its 260ms original body bounce finish and play the old intro once. New input, a route change, reduced motion, hidden window or a newer reading cancels the staged decoration.
+- The old `off` outline-to-solid opacity transition was 240ms, ease; dry and released now retain this exact rim fade on return, while their distinct current pearl engravings stay visible. Entering is immediate as before. The legacy outline's old eye pair is not drawn over the new face.
+- Settings' ordinary FX chooser uses this same real pearl symbol adapter in Glass and preserves the old explicit-only 600/950/850/650ms demo sequence, static preview, stop and actual capability gates. It is labeled a synthetic settings sample, not live protection.
 - Old warning/critical channels snap; new critical faces also snap. The old alarm's red paint changes to current neutral ink so the approved Obsidian/pearl palette remains intact (only Emergency keeps its explicit red accent). This changes pigment, not timing.
 - At 33–38 CSS px dock tiles, no unreadable peer stamps below 132 px or when the compact shield occupies over 62% of the stage; the orbit state still progresses and stamps return when space allows. Tick density fits the tiny canvas. The roomy Glass orbit fits the larger pearl by using .315 radii and .84 stamp scale; the original orbital angles, phase, drag and every timing/physics coefficient remain. Classic uses the exact original .255 radius and 1 scale. Dense two-ring sets use a smaller pearl so the historic inner orbit is not swallowed. The status shield must not shrink below readability just to fit peripheral ornament.
 
@@ -18,6 +20,7 @@ Run from repo root:
 - `node --test crates/nullora-ui/tests/motion-legacy-parity.test.mjs`
 - `python -B crates/nullora-ui/tests/preview-live-mascot.py --mini`
 - `python -B crates/nullora-ui/tests/preview-legacy-mascot-entry.py`
+- `python -B crates/nullora-ui/tests/preview-pearl-fx-picker.py`
 - `python -B crates/nullora-ui/tests/preview-legacy-stage-film.py --reference "<clean Beta1 checkout>" --candidate . --output "<receipt dir>" --ffmpeg "<ffmpeg path>"`
 
 The film uses real browser entry with a synthetic service, combines actual temporally sampled screenshot frames, and retains measured capture times. It is not an installed native or live-routing claim. No external request or system change is needed.

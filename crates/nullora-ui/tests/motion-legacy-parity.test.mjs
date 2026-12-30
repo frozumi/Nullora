@@ -22,7 +22,9 @@ for(const [file,start,stop,sha] of refs)test('legacy animation parity: '+file+' 
  if(file==='js/symbol.js'){
    // Only the explicit face-identity adapter is new. Remove those three exact
    // lines/branches before comparing every original animation statement.
-   block=block.replace('    const sameMotion = faceForMotion(current) === faceForMotion(name);\n','')
+   block=block.replace("    const outline = name === 'off' || faceForMotion(name) === 'off';","    const outline = name === 'off';")
+     .replace("g.classList.toggle('on', name !== 'off' && key === name);","g.classList.toggle('on', !outline && key === name);")
+     .replace('    const sameMotion = faceForMotion(current) === faceForMotion(name);\n','')
      .replace("    if(sameMotion)el.classList.add('symbol-instant');\n",'')
      .replace(`    if(sameMotion){
       // Refined artwork may distinguish two readings that shared a legacy

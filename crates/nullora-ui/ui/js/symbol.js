@@ -129,10 +129,10 @@ export function createSymbol({ face = 'ok', tone = 'calm', idle = false, materia
     const sameMotion = faceForMotion(current) === faceForMotion(name);
     current = name;
     el.dataset.face = name;
-    const outline = name === 'off';
+    const outline = name === 'off' || faceForMotion(name) === 'off';
     syncInstant();
     if(sameMotion)el.classList.add('symbol-instant');
-    for (const [key, g] of groups) g.classList.toggle('on', !outline && key === name);
+    for (const [key, g] of groups) g.classList.toggle('on', name !== 'off' && key === name);
     el.classList.toggle('is-outline', outline);
     if(sameMotion){
       // Refined artwork may distinguish two readings that shared a legacy

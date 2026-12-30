@@ -1,6 +1,7 @@
 import { fx, MODES, TIERS } from '../fx.js';
 import { t } from '../i18n.js';
 import { icon } from '../icons.js';
+import { createPearlSymbol, PEARL_REDUCE_MEDIA } from '../glass-mascot.js';
 import { Stage } from '../stage.js';
 import { dialog, el, esc } from '../ui.js';
 
@@ -41,8 +42,15 @@ export function fxPicker({ value, onPick }) {
     </div>
   </div>`);
   const list = root.querySelector('.fxp-list');
-  const stage = new Stage(root.querySelector('.fxp-stage'), { variant: 'hero', tier: 0, retainWhenDetached:true });
-  stage.set({ id: 'active', icons: [] });
+  const glass=document.documentElement.dataset.lookStyle==='glass';
+  const host=root.querySelector('.fxp-stage');
+  const reduced=glass?matchMedia(PEARL_REDUCE_MEDIA):null;
+  const allowedTier=mode=>glass&&(reduced.matches||document.documentElement.dataset.contrast==='high')?0:tierOf(mode);
+  if(glass)host.classList.add('glass-preview-stage');
+  const stage = new Stage(host, { variant: 'hero', tier: 0, retainWhenDetached:true,
+    ...(glass?{symbolFactory:createPearlSymbol,alarmPalette:false}:{}) });
+  const display=(id,extra={})=>stage.set({id,...extra,...(glass?{face:id}:{})});
+  display('active',{icons:[]});
 
   const features = () => {
     const ul = root.querySelector('.fxp-feat');
@@ -51,7 +59,7 @@ export function fxPicker({ value, onPick }) {
       ul.replaceChildren(...Array.from({ length: FEATURES[previewMode] }, (_, i) => el(`<li>${icon('ok')}${esc(t(`fx.feat.${previewMode}.${i + 1}`))}</li>`)));
     }
     const now = root.querySelector('[data-now]');
-    const effective=TIERS[tierOf(previewMode)];
+    const effective=TIERS[allowedTier(previewMode)];
     now.textContent = previewMode === 'adaptive'
       ? t('fx.nowAdaptive', { tier:t(`fx.${effective}`), why:t(`fx.reason.${fx.reason()}`) })
       : effective!==previewMode ? t('fx.nowLimited',{requested:t(`fx.${previewMode}`),tier:t(`fx.${effective}`)})
@@ -69,7 +77,7 @@ export function fxPicker({ value, onPick }) {
   };
   const stop = () => {
     clearTimeout(demoTimer);demoTimer=0;demoIndex=0;playing=false;
-    stage.setTier(0);stage.set({id:'active'});paintDemo();meter();
+    stage.setTier(0);display('active');paintDemo();meter();
   };
   const showTier = mode => {
     if (previewMode!==mode) stop();
@@ -77,9 +85,9 @@ export function fxPicker({ value, onPick }) {
   };
   const play = () => {
     demoTimer=0;
-    if(disposed||!playing||!root.isConnected||!fx.active()||tierOf(previewMode)===0||demoIndex>=DEMO.length){stop();return;}
+    if(disposed||!playing||!root.isConnected||!fx.active()||allowedTier(previewMode)===0||demoIndex>=DEMO.length){stop();return;}
     const [id,ms]=DEMO[demoIndex++];
-    stage.setTier(tierOf(previewMode));stage.set({id});
+    stage.setTier(allowedTier(previewMode));display(id);
     if(id==='active'&&demoIndex>1)stage.pulse(true);
     demoTimer=setTimeout(play,ms);
   };
@@ -89,7 +97,7 @@ export function fxPicker({ value, onPick }) {
     playing=true;demoIndex=0;paintDemo();
     // With Reduced Motion/static, offer a static sample only on explicit
     // click. No timed state sequence, no forced high tier or meter loop.
-    if(tierOf(previewMode)===0){stage.setTier(0);stage.set({id:'down'});meter();return;}
+    if(allowedTier(previewMode)===0){stage.setTier(0);display('down');meter();return;}
     play();meter();
   };
 
@@ -115,10 +123,12 @@ export function fxPicker({ value, onPick }) {
     if(playing&&!entries.some(e=>e.isIntersecting))stop();
   });viewer.observe(root);
   const off=fx.on(()=>{
-    if(playing&&(!fx.active()||(demoTimer&&tierOf(previewMode)===0)))stop();
-    else if(playing&&demoTimer)stage.setTier(tierOf(previewMode));
+    if(playing&&(!fx.active()||(demoTimer&&allowedTier(previewMode)===0)))stop();
+    else if(playing&&demoTimer)stage.setTier(allowedTier(previewMode));
     features();meter();
   });
+  const gate=()=>{if(playing&&allowedTier(previewMode)===0)stop();features();meter();};
+  reduced?.addEventListener('change',gate);
   function setValue(mode){
     if(!MODES.includes(mode)||selected===mode)return;
     stop();selected=mode;previewMode=mode;
@@ -129,6 +139,6 @@ export function fxPicker({ value, onPick }) {
   // No automatic demo, no continuous meter and no live Stage while idle.
   return {
     el:root, stop, setValue,
-    destroy(){disposed=true;stop();viewer.disconnect();off();stage.destroy();},
+    destroy(){disposed=true;stop();viewer.disconnect();off();reduced?.removeEventListener('change',gate);stage.destroy();},
   };
 }
