@@ -74,3 +74,12 @@
   .set-quick-links {gap:3px 12px;margin-block-end:3px;}
   .set-quick-link {min-height:30px;}
 }
+
+@media (max-width:560px) {
+  :root[data-look-style="glass"] #app[data-dock-axis="side"]:not([data-dock-folded="true"]) #page .settings .page-head .actions {
+    grid-template-columns:minmax(0,1fr);gap:3px;
+  }
+  :root[data-look-style="glass"] #app[data-dock-axis="side"]:not([data-dock-folded="true"]) #page .settings .set-search input {
+    min-width:0;width:100%;padding-inline-end:8px;
+  }
+}
