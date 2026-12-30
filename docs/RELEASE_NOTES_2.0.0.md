@@ -8,7 +8,7 @@
 - **Действительный экран запуска.** Загрузочный слой с фирменным знаком существует до запуска основного интерфейса, а не появляется в симуляции или галерее. При готовности рабочий интерфейс открывается собственным переходом. Повторное открытие, обычное закрытие и скрытие в трей получают реальные движения без подмены команды. Системное сворачивание остаётся мгновенным. Сниженная анимация, системное закрытие, аварийные действия и неоднозначные или критические состояния имеют приоритет над эффектом.
 - **Дизайн, который уже понравился.** Сохранены темы Pearl и Obsidian, переносимая панель, её размеры и порядок, поиск настроек, выделение основного текста и Classic. Центр обновлений и установщик показывают отдельный канал `2.0.0-beta.4`.
 
-Полный перечень исходных движений и методики проверки: `docs/testing/beta4-motion-reference.md` в исходном коде.
+Полный перечень исходных движений и методики проверки: `docs/testing/beta4-motion-reference.md` в Git-репозитории.
 
 ## Из предыдущей Beta 3 сохраняется
 
@@ -38,7 +38,7 @@
 - **Actual window lifecycle, not a sample in a gallery.** A branded first-paint surface exists before the main module renders. The real window has its own entrance, restore and ordinary caption departure (exit or hide to tray); native minimize remains immediate. Reduced-motion, OS closure, emergency interaction, ambiguous/critical state and safety actions take precedence over effects.
 - **Your existing workspace stays.** Pearl, Obsidian, Classic, the movable/resizable/reorderable Dock, mini mode, Search and stronger main headings are retained. The app and installer identify Beta 4 separately in the update channel.
 
-The source includes the full reference inventory and reproducible audit in `docs/testing/beta4-motion-reference.md`.
+The Git repository contains the full reference inventory and reproducible audit in `docs/testing/beta4-motion-reference.md`.
 
 ### Retained from Beta 3
 
