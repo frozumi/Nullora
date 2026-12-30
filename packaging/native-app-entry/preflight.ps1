@@ -12,14 +12,14 @@ $receipt=[IO.Path]::GetFullPath($ReceiptDirectory)
 if(!$checkedPath.StartsWith($work+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase) -or
    !$receipt.StartsWith($work+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase) -or
    (Test-Path -LiteralPath $receipt)){throw 'Unexpected exact-artifact/receipt path.'}
+Add-Type -Path "$PSScriptRoot/NativeAppEntry.cs"
 function Assert-Clean {
     if((Get-Service -Name 'Nullora*' -ErrorAction SilentlyContinue) -or (Get-Process -Name 'nullora-svc' -ErrorAction SilentlyContinue) -or
        (Test-Path -LiteralPath "$env:ProgramFiles/Nullora") -or
        (Test-Path -LiteralPath "$env:ProgramData/Nullora")){throw 'A real Nullora service or installation exists/was created. UI-only test aborted.'}
     # Enumerate names only; never connect to either named pipe. Unknown
     # enumeration is a failure, not proof that the service is missing.
-    $pipes=@([IO.Directory]::EnumerateFiles('\\.\pipe\') | ForEach-Object {[IO.Path]::GetFileName($_)})
-    if(@($pipes|Where-Object {$_ -in @('nullora','nullora-dry')}).Count){throw 'A real or dry Nullora IPC pipe exists; no product launch permitted.'}
+    if(![NativeAppEntry]::NoNulloraPipe()){throw 'A real or dry Nullora IPC pipe exists; no product launch permitted.'}
 }
 Assert-Clean
 if(Get-Process -Name Nullora -ErrorAction SilentlyContinue){throw 'Unexpected pre-existing application, do not terminate it.'}
@@ -41,7 +41,6 @@ $appSha=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant
 $inner=Get-Content -Raw -LiteralPath (Join-Path $lab 'BUILD-INFO.json')|ConvertFrom-Json
 if($inner.gitCommit -cne $ExpectedSha -or $inner.displayVersion -cne $meta.displayVersion){throw 'Windows ZIP provenance mismatch.'}
 New-Item -ItemType Directory -Path $receipt|Out-Null
-Add-Type -Path "$PSScriptRoot/NativeAppEntry.cs"
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Drawing,System.Windows.Forms
 # A fresh WebView2 user data location. Avoid automatic component traffic; do
 # not start an external tunnel, install anything, or click the Update button.

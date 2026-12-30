@@ -21,8 +21,18 @@ public static class NativeAppEntry {
         public short wShowWindow,cbReserved2; public IntPtr lpReserved2,hStdInput,hStdOutput,hStdError;
     }
     [StructLayout(LayoutKind.Sequential)] struct PROCESS_INFORMATION { public IntPtr hProcess,hThread; public int dwProcessId,dwThreadId; }
+    [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] struct FIND_DATA {
+        public uint Attributes;
+        public System.Runtime.InteropServices.ComTypes.FILETIME Creation,Access,Write;
+        public uint SizeHigh,SizeLow,Reserved0,Reserved1;
+        [MarshalAs(UnmanagedType.ByValTStr,SizeConst=260)] public string FileName;
+        [MarshalAs(UnmanagedType.ByValTStr,SizeConst=14)] public string AlternateFileName;
+    }
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left,Top,Right,Bottom; }
     [StructLayout(LayoutKind.Sequential)] struct POINT { public int X,Y; }
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr FindFirstFileW(string pattern,out FIND_DATA data);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool FindNextFileW(IntPtr find,out FIND_DATA data);
+    [DllImport("kernel32.dll",SetLastError=true)] static extern bool FindClose(IntPtr find);
     [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
     [DllImport("kernel32.dll",SetLastError=true)] static extern bool CloseHandle(IntPtr h);
     [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr h);
@@ -166,6 +176,25 @@ public static class NativeAppEntry {
             if(label!=IntPtr.Zero) Marshal.FreeHGlobal(label);
             if(environment!=IntPtr.Zero) Marshal.FreeHGlobal(environment);
         }
+    }
+    public static bool NoNulloraPipe() {
+        // File-system enumeration of the local named pipe namespace; no pipe
+        // handle is opened and no data or requests are sent to any endpoint.
+        FIND_DATA data;IntPtr find=FindFirstFileW(@"\\.\pipe\*",out data);
+        if(find==new IntPtr(-1)) {
+            int error=Marshal.GetLastWin32Error();
+            if(error==2||error==18)return true;
+            throw new Win32Exception(error,"Cannot verify absence of Nullora IPC pipe names");
+        }
+        try {
+            do {
+                if(String.Equals(data.FileName,"nullora",StringComparison.OrdinalIgnoreCase)||String.Equals(data.FileName,"nullora-dry",StringComparison.OrdinalIgnoreCase))return false;
+                if(FindNextFileW(find,out data))continue;
+                int error=Marshal.GetLastWin32Error();
+                if(error==18)return true;
+                throw new Win32Exception(error,"Incomplete pipe name enumeration");
+            }while(true);
+        } finally { FindClose(find); }
     }
     public static bool OwnVisibleRectangle(IntPtr hwnd,int expectedPid) {
         int pid;GetWindowThreadProcessId(hwnd,out pid);RECT r;
