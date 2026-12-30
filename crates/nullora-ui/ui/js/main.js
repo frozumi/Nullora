@@ -148,7 +148,7 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden){nativePresentation++;departure.cancel();surface.cancel();return;}
   syncWindowMotion();
 });
-document.addEventListener('nullora:window-dismissed',()=>{nativePresentation++;departure.cancel();surface.cancel();});
+document.addEventListener('nullora:window-dismissed',()=>{nativePresentation++;departure.cancel();surface.cancel();fx.dismissWindow();});
 document.addEventListener('nullora:window-presented',e=>{
   if(!['cold','restore'].includes(e.detail))return;
   if(e.detail==='restore')departure.cancel();
@@ -526,7 +526,14 @@ document.addEventListener('pointerdown', e => {
   if(caption){
     if(['min','close'].includes(caption.dataset.act)){
       const scene=caption.dataset.act==='min'?'window-minimize':store.prefs.closeToTray===false?'window-leave':'window-tray';
-      studioCue(studioOn()?(document.querySelector('#titlebar .spacer')||caption):caption,scene,'exit-cue',{scope:'caption-intent'});
+      if(studioOn()&&store.prefs.motionLab?.cinematic===true)
+        cue(document.querySelector('#titlebar .spacer')||caption,scene,{scope:'caption-intent'});
+      else {
+        // Restore the original press gesture in ordinary motion; Studio's
+        // extra hover/focus preview is not a replacement for the press itself.
+        try{motion.cancelScope('caption-intent');}catch{}
+        cue(caption,'exit-cue',{scope:'shell'});
+      }
     }
     return;
   }

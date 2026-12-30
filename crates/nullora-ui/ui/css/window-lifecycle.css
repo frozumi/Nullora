@@ -48,6 +48,10 @@
 .window-baseline::after {content:"";display:block;width:48%;height:1px;background:var(--wl-edge)}
 .window-message {font-size:13px;line-height:1.4;color:var(--wl-ink);max-width:22rem;text-align:center}
 .window-message:empty {display:none}
+/* Head preflight sets <html lang> before parsing this copy. Both WebView2's
+   first compositor frame and assistive technology see only the chosen text. */
+.window-message [data-wl-lang="ru"],:root[lang="ru"] .window-message [data-wl-lang="en"] {display:none}
+:root[lang="ru"] .window-message [data-wl-lang="ru"] {display:inline}
 .window-retry {pointer-events:auto;position:relative;z-index:1;min-height:36px;border:1px solid var(--wl-edge);
   color:var(--wl-ink);background:var(--wl-ground);padding:5px 14px;border-radius:6px}
 .window-first-close {display:none}

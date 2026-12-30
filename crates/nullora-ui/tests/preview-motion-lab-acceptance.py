@@ -351,12 +351,28 @@ def critical_actions(browser,output):
                 page.wait_for_function("!![...document.querySelectorAll('.dialog:not(.leaving)')].find(x=>!x.querySelector('.hold-confirm'))")
                 summary=current_dialog(page)
             summary.locator('.dialog-actions button').first.click()
-            # Test immediate synchronous API entry (not the native process exit).
-            trace=page.evaluate("""()=>{const before=performance.now();document.querySelector('[data-act=close]').click();const call=window.__motionFixture.commands.findLast(c=>c.cmd==='exit_app');return {before,call};}""")
-            assert trace['call'] and trace['call']['time']-trace['before']<50,('Exit waited on a cosmetic animation',trace)
+            # The emergency action and its 2s hold are never animation-gated.
+            # AFTER its result dialog is gone, an explicitly released and
+            # freshly observed off/zero workspace is ordinary again. Exercise
+            # that contract instead of assuming healthy-only or a fake instant.
+            expect(page.locator('.backdrop,.dialog')).to_have_count(0)
+            trace=page.evaluate("""async()=>{const m=await import('./js/store.js');await m.refresh();
+              window.__nullora.fx.setMode('adaptive');window.__nullora.fx.setMode('max');
+              const s=m.store.status,before=performance.now();document.querySelector('[data-act=close]').click();
+              return {before,state:s.state,reason:s.setupReason,filters:s.rules.filters,tier:window.__nullora.fx.tier(),
+                phase:document.querySelector('#window-veil').dataset.phase};}""")
+            assert trace['state']=='SETUP' and trace['reason']=='released' and trace['filters']==0,trace
+            page.wait_for_function("window.__motionFixture.commands.some(c=>c.cmd==='exit_app')",timeout=1800)
+            call=page.evaluate("window.__motionFixture.commands.find(c=>c.cmd==='exit_app')")
+            delta=call['time']-trace['before']
+            if reduced=='reduce':
+                assert trace['phase']!='exit' and delta<50,trace
+            else:
+                ms=390 if cinematic else 270
+                assert trace['tier']>=2 and trace['phase']=='exit' and ms-16<=delta<=ms+120,(trace,delta)
             action_trace=[(c['cmd'],c.get('confirm')) for c in commands(page) if c['cmd'] in ('emergencyRelease','exit_app','policySet','setupDone')]
             assert action_trace==[('emergencyRelease',True),('exit_app',None)],action_trace
-            traces[f'{enabled}:{reduced}:cinema={cinematic}']={'commands':action_trace,'holdMs':elapsed,'exitMs':trace['call']['time']-trace['before']}
+            traces[f'{enabled}:{reduced}:cinema={cinematic}']={'commands':action_trace,'holdMs':elapsed,'exitMs':delta}
             assert not errors,errors
         finally: context.close()
     assert all(t['commands']==next(iter(traces.values()))['commands'] for t in traces.values())

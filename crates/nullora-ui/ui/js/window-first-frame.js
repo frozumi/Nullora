@@ -16,8 +16,6 @@
     const veil = document.getElementById('window-veil');
     if (!veil || !document.getElementById('window-mark-ready') || firstShown) return false;
     if (getComputedStyle(veil).position !== 'fixed' || !veil.getBoundingClientRect().width) return false;
-    const statusLabel=veil.querySelector('[data-window-status]');
-    if(statusLabel)statusLabel.textContent=root.lang==='ru'?'Открытие приложения…':'Opening app…';
     firstShown = true;
     // The host starts hidden. Waiting on a hidden window's requestAnimationFrame
     // can deadlock. Signal layout-ready (NOT hardware first-pixel proof).
@@ -26,11 +24,10 @@
     if (native) {
       const close=veil.querySelector('[data-window-close]');
       if(close){
-        close.hidden=false;
         const label=prefs.closeToTray===false
           ? (root.lang==='ru'?'Закрыть Nullora':'Quit Nullora')
           : (root.lang==='ru'?'Скрыть в трей':'Hide to tray');
-        close.setAttribute('aria-label',label);close.title=label;
+        close.setAttribute('aria-label',label);close.title=label;close.hidden=false;
         close.addEventListener('click',()=>{
           if(!['boot','unavailable'].includes(veil.dataset.phase))return;
           // No observation is available; an explicit early close is immediate.

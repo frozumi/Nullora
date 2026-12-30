@@ -68,7 +68,7 @@ async def blocked_modules(browser, *,lang,theme,width,height,reduced,quit_app,ou
         state=await page.evaluate("""()=>{const x=document.querySelector('#window-veil'),s=x.querySelector('.window-sign'),
                 close=document.querySelector('[data-window-close]'),r=s.getBoundingClientRect(),a=close.getBoundingClientRect();
               return {phase:x.dataset.phase,theme:document.documentElement.dataset.theme,lang:document.documentElement.lang,
-                status:x.querySelector('[data-window-status]').textContent,position:getComputedStyle(x).position,
+                status:x.querySelector('[data-window-status]').innerText,position:getComputedStyle(x).position,
                 width:r.width,inside:r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight,
                 close:document.elementFromPoint(a.left+a.width/2,a.top+a.height/2)?.closest('[data-window-close]')===close,
                 ready:[...window.__windowProof.commands],anims:s.querySelector('.wl-outline').getAnimations().length};}""")
@@ -76,6 +76,7 @@ async def blocked_modules(browser, *,lang,theme,width,height,reduced,quit_app,ou
         assert state['theme']==theme and state['lang']==lang and state['inside'] and state['close'] and state['width']>=64,state
         assert state['ready'][0]['keys']==[] and state['ready'][0]['at']<1400,state
         assert ('Opening app' if lang=='en' else '\u041e\u0442\u043a\u0440\u044b\u0442\u0438\u0435') in state['status'],state
+        assert state['status']==('Opening app\u2026' if lang=='en' else '\u041e\u0442\u043a\u0440\u044b\u0442\u0438\u0435 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u044f\u2026'),state
         if reduced:assert state['anims']==0,state
         if out:await page.screenshot(path=str(out/f'{tag}-cold.png'))
         await page.locator('[data-window-close]').click()

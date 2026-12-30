@@ -48,6 +48,8 @@ let longTasks = [];
 let initialized = false;
 let polling = null;
 let resampleWindow = false;
+let nativeEpoch = 0;
+let nativeDismissed = false;
 
 // Read the hard safety gate live. A delayed media/visibility event cannot
 // advertise an active tier or schedule another decorative frame.
@@ -65,6 +67,7 @@ export const fx = {
   active: () => s.visible && !document.hidden,
   previewTier,
   refreshWindow: pollWindow,
+  dismissWindow,
   on(fn) {
     listeners.add(fn);
     return () => listeners.delete(fn);
@@ -254,6 +257,12 @@ function setVisible(visible) {
   if (visible) document.dispatchEvent(new CustomEvent('nullora:wake'));
 }
 
+function dismissWindow() {
+  // A Windows CloseRequested already hid this HWND. Invalidate captured
+  // isVisible replies even when WebView2 still reports a visible document.
+  nativeEpoch++;nativeDismissed=true;setVisible(false);
+}
+
 function pollWindow(win) {
   // A real native restore may overtake an older isVisible reply. Queue one
   // follow-up observation rather than letting that older result eat the wake.
@@ -261,10 +270,15 @@ function pollWindow(win) {
   const run=async()=>{
     do {
       resampleWindow=false;
+      const epoch=nativeEpoch;
       try {
         const [shown,minimized]=await Promise.all([win.isVisible(),win.isMinimized()]);
-        if(!resampleWindow)setVisible(!document.hidden&&shown&&!minimized);
-      } catch {if(!resampleWindow)setVisible(!document.hidden);}
+        if(!resampleWindow&&epoch===nativeEpoch){
+          const visible=!document.hidden&&shown&&!minimized;
+          if(visible)nativeDismissed=false;
+          setVisible(visible);
+        }
+      } catch {if(!resampleWindow&&epoch===nativeEpoch)setVisible(!document.hidden&&!nativeDismissed);}
     } while(resampleWindow);
   };
   polling=run().finally(()=>{polling=null;});
@@ -276,7 +290,11 @@ function init(initialMode, win = null) {
   initialized = true;
   s.mode = MODES.includes(initialMode) ? initialMode : 'adaptive';
   if (s.mode === 'adaptive') s.auto = 3;
-  document.addEventListener('visibilitychange', () => setVisible(!document.hidden));
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){nativeEpoch++;setVisible(false);}
+    else if(win)void pollWindow(win); // A visible document is not a visible HWND.
+    else setVisible(true);
+  });
   mqReduce.addEventListener('change', () => recompute('reduceMotion'));
   if (win) {
     pollWindow(win); setInterval(() => pollWindow(win), 2500);
