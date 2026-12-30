@@ -1,7 +1,7 @@
-name: Nullora 2.0.0 Beta 2 package and native preflight
+name: Nullora 2.0.0 Beta 3 package and native preflight
 on:
   push:
-    branches: [qa/beta2-entry-5d21bb3]
+    branches: [qa/beta3-entry-ba94a3c]
     paths: ['.github/workflows/maintenance-batch.yml','packaging/maintenance-batch/targets.json']
 permissions: {contents: read, actions: read}
 jobs:
@@ -22,7 +22,7 @@ jobs:
           assert isinstance(rows,list) and 1<=len(rows)<=9
           assert all(set(r)=={"version","sha"} and re.fullmatch(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)",r["version"]) and re.fullmatch("[0-9a-f]{40}",r["sha"]) for r in rows)
           assert len(set(r["version"] for r in rows))==len(rows)
-          if rows != [{"version":"2.0.0","sha":"5d21bb3881f1e45ba07cf40e834cf8f17c21d53f"}]: raise SystemExit("Only the reviewed Beta 2 source is allowed.")
+          if rows != [{"version":"2.0.0","sha":"ba94a3c997210e2599855526461b49396d687724"}]: raise SystemExit("Only the reviewed Beta 3 source is allowed.")
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:print("matrix="+json.dumps({"include":rows},separators=(",",":")),file=f)
   package:
     needs: lock
@@ -44,7 +44,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          $branch='release-candidate/2.0.0-beta.2'
+          $branch='release-candidate/2.0.0-beta.3'
           $until=[datetime]::UtcNow.AddMinutes(27)
           do {
             $ref=gh api "repos/frozumi/Nullora/git/ref/heads/$branch" --jq '.object.sha'
@@ -108,7 +108,7 @@ jobs:
           if($meta.gitCommit -cne $env:EXPECTED_SHA -or $meta.version -cne $env:VERSION -or $meta.sourceModified -ne $false -or $meta.signedRelease -ne $false -or $meta.gitTag){throw 'Unclean or wrong provenance.'}
           if($env:VERSION -ceq '2.0.0'){
             $manifest=Get-Content -Raw "$out/RELEASE-MANIFEST.json"|ConvertFrom-Json
-            if($meta.releaseChannel -cne 'beta' -or $manifest.releaseChannel -cne 'beta' -or $meta.displayVersion -cne '2.0.0-beta.2' -or $manifest.displayVersion -cne '2.0.0-beta.2'){throw 'Beta identity missing in shipped metadata.'}
+            if($meta.releaseChannel -cne 'beta' -or $manifest.releaseChannel -cne 'beta' -or $meta.displayVersion -cne '2.0.0-beta.3' -or $manifest.displayVersion -cne '2.0.0-beta.3'){throw 'Beta identity missing in shipped metadata.'}
           }
           & $py -I -B ./packaging/release-assets.py verify $out $env:VERSION
           if($LASTEXITCODE){exit $LASTEXITCODE}
@@ -136,12 +136,12 @@ jobs:
           $hash=$line[0].Substring(0,64)
           Copy-Item -LiteralPath "$dir/$name" -Destination "$env:RUNNER_TEMP/$name"
           $id=@{version=$env:VERSION;setupSha=$hash}
-          if($env:VERSION -ceq '2.0.0'){$id.displayVersion='2.0.0-beta.2'}
+          if($env:VERSION -ceq '2.0.0'){$id.displayVersion='2.0.0-beta.3'}
           $id |ConvertTo-Json|Set-Content -LiteralPath ./gate/packaging/installer-entry/target.json
           & ./gate/packaging/installer-entry/preflight.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: nullora-candidate-2.0.0-beta.2-${{ matrix.sha }}
+          name: nullora-candidate-2.0.0-beta.3-${{ matrix.sha }}
           path: checked/*
           if-no-files-found: error
           compression-level: 0
