@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 // model that exact ordering while document.hidden deliberately remains false.
 const doc=new EventTarget();doc.hidden=false;doc.documentElement={dataset:{}};
 globalThis.document=doc;
-globalThis.matchMedia=()=>({matches:false});
+const reduce=new EventTarget();reduce.matches=false;
+globalThis.matchMedia=()=>reduce;globalThis.window={};
 globalThis.requestAnimationFrame=()=>1;
 globalThis.cancelAnimationFrame=()=>{};
 const {fx}=await import('../ui/js/fx.js');
@@ -31,4 +32,14 @@ test('coalesced focus and restore wait for the newest actual visibility sample',
   const win={isVisible:()=>++reads===1?new Promise(r=>{release=r;}):Promise.resolve(false),isMinimized:async()=>false};
   const old=fx.refreshWindow(win),newer=fx.refreshWindow(win);
   release(true);await Promise.all([old,newer]);assert.equal(reads,2);assert.equal(fx.active(),false);
+});
+
+test('restoring OS motion cannot strand the tier at zero when a WebView drops the media event',async()=>{
+  await fx.refreshWindow({isVisible:async()=>true,isMinimized:async()=>false});
+  fx.init('max');assert.ok(fx.tier()>0);
+  reduce.matches=true;reduce.dispatchEvent(new Event('change'));
+  assert.equal(fx.tier(),0);assert.equal(fx.snapshot().ceiling,0);
+  reduce.matches=false; // no change delivery from this synthetic stopped WebView.
+  const snapshot=fx.snapshot();assert.ok(snapshot.tier>0);assert.ok(snapshot.ceiling>0);
+  assert.equal(snapshot.reducedMotion,false);
 });

@@ -50,10 +50,17 @@ let polling = null;
 let resampleWindow = false;
 let nativeEpoch = 0;
 let nativeDismissed = false;
+let appliedReduce = mqReduce.matches;
 
 // Read the hard safety gate live. A delayed media/visibility event cannot
 // advertise an active tier or schedule another decorative frame.
-const liveTier = () => mqReduce.matches || document.hidden || !s.visible ? 0 : s.tier;
+function liveTier(){
+  // WebView2 can coalesce a media change while all decorative RAFs are
+  // stopped. Read the preference at use time so a disabled tier never sticks
+  // after the user turns Reduce Motion off. No new timer or hidden sampler.
+  if(initialized && appliedReduce!==mqReduce.matches)recompute('start');
+  return mqReduce.matches||document.hidden||!s.visible?0:s.tier;
+}
 const liveReason = () => document.hidden || !s.visible ? 'hidden' : mqReduce.matches ? 'reduceMotion' : s.reason;
 const liveCeiling = () => mqReduce.matches ? 0 : s.ceiling;
 
@@ -149,6 +156,7 @@ function computeCeiling() {
 }
 
 function recompute(why) {
+  appliedReduce=mqReduce.matches; // Before notifying listeners that can query the tier.
   const { ceiling, reason } = computeCeiling();
   s.ceiling = ceiling;
   s.ceilingReason = reason;
@@ -295,7 +303,7 @@ function init(initialMode, win = null) {
     else if(win)void pollWindow(win); // A visible document is not a visible HWND.
     else setVisible(true);
   });
-  mqReduce.addEventListener('change', () => recompute('reduceMotion'));
+  mqReduce.addEventListener('change',()=>recompute(mqReduce.matches?'reduceMotion':'start'));
   if (win) {
     pollWindow(win); setInterval(() => pollWindow(win), 2500);
     // WebView2 visibility can catch up one native focus event after show/unminimize.

@@ -645,6 +645,9 @@ async function boot() {
   syncChrome(true);
   if (!store.prefs.onboarded && (state() === 'SETUP' || !store.policy?.bubbles?.length) && store.policy) {
     if (store.prefs.size === 'mini') changeWindowSize('compact');
+    // Welcome has its own real Stage entrance; do not keep a Home sweep
+    // running behind its live modal and first-run controls.
+    surface.cancel();
     startOnboarding();
   }
   schedulePoll();

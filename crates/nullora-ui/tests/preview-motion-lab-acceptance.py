@@ -406,7 +406,11 @@ def runtime_limits(browser,output):
         expect(page.locator('#page')).to_have_attribute('data-page','bubbles')
         assert page.locator(EFFECT).count()==0
         page.emulate_media(reduced_motion='no-preference')
-        page.wait_for_function('window.__nullora.fx.snapshot().tier>0',polling=50,timeout=4000)
+        try:
+            page.wait_for_function('window.__nullora.fx.snapshot().tier>0',polling=50,timeout=4000)
+        except Exception:
+            print('Dynamic motion restore diagnostics:',page.evaluate("async()=>({direct:matchMedia('(prefers-reduced-motion: reduce)').matches,hidden:document.hidden,fx:window.__nullora.fx.snapshot(),effective:(await import('./js/motion-lab.js')).motion.snapshot()})"),flush=True)
+            raise
         page.evaluate(NAV_JS,'home')
         visible_effect(page)
         page.evaluate('window.__motionFixture.setBattery(.1,false)')
@@ -466,6 +470,11 @@ def compact_layout(browser,output):
             geometry=current.evaluate("""d=>{const r=d.getBoundingClientRect(),a=d.querySelector('.dialog-actions').getBoundingClientRect();return {within:r.left>=-1&&r.right<=innerWidth+1&&r.top>=-1&&r.bottom<=innerHeight+1,footer:a.bottom<=innerHeight+1,width:d.scrollWidth-d.clientWidth,actions:[...d.querySelectorAll('.dialog-actions button')].map(b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2));})};}""")
             assert geometry['within'] and geometry['footer'] and geometry['width']<=1 and all(geometry['actions']),geometry
             screenshot(page,output,f'lab-{lang}-compact-gallery')
+            # Stop must be hit-tested while something is actually playing.
+            # A short default specimen can naturally finish during a CI screenshot.
+            # Select a real long specimen, not a forced click on a disabled button.
+            gallery.locator('[data-motion-recipe]').select_option('window-arrival')
+            gallery.locator('[data-sample-immersive]').set_checked(True)
             gallery.locator('[data-motion-preview-play]').click()
             visible_effect(page)
             screenshot(page,output,f'lab-{lang}-compact-gallery-playing')
