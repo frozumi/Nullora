@@ -1,3 +1,16 @@
+# Nullora 2.0.0 Beta 3 / interaction checks
+
+These checks used disposable browser contexts on Windows, with synthetic service responses, inert native calls and blocked external requests. The screenshots in the release guide are views of the production HTML, not photographs of an operating VPN. Do not treat them as traffic evidence.
+
+- All 298 app JavaScript tests, 6 Setup JavaScript tests, 32 packaging fixtures, Rust formatting and offline locked compilation of the workspace test targets passed. The independent Control Center suite passed 45/45 scenarios.
+- The critic exercised all ten direct routes in six language, window and contrast configurations: 60 route views and 600 center hit tests. The adaptive dock was measured in 80 layouts; compact target growth, edge dragging, keyboard restoration, ordering and save/reopen were tested. The actual 420 x 330 Mini preset and the shorter 380 x 320 viewport were tested at 130%. The left and right rails were checked across ten routes in both languages.
+- Live Home received real-shaped synthetic observations on the same mounted surface: unavailable, previously seen adapter lost, stale/unknown, paused and recovering are not permanently painted as healthy. The same visible pose still carries meaning when motion is disabled. Repeated transitions do not stack notifications over Home; an unrelated action notice stays independent.
+- Global Find and Settings results were checked for keyboard focus, actual hit target and lack of policy mutation. Inputs, dialogs, modifier chords and repeated key events do not trigger numeric page navigation.
+- Motion Studio contains 77 named recipes, including 29 long signatures. Twenty-four new scores were checked at two rendered phases each (48 distinct frames); short and cinematic samples were distinguished. A guarded explicit caption close used a bounded fold only in the healthy, opt-in case; stale/unsafe, reduced-motion and ordinary closes dispatched immediately in the fixture. A later safety action cancels the optional fold, never the safety action.
+- No test here installed the app, exercised an actual VPN or asserted full routing, firewall enforcement, privacy or leak protection. Earlier entries below concern their own named versions and do not expand Beta 3's verification scope.
+
+---
+
 # Nullora 2.0.0 Beta 2 / offline verification
 
 ### Neutral Dark revision
