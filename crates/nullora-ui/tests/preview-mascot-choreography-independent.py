@@ -6,7 +6,7 @@ import argparse,hashlib,io,json,runpy,sys
 from pathlib import Path
 from PIL import Image
 from urllib.parse import urlsplit
-AP=argparse.ArgumentParser();AP.add_argument('root',type=Path);AP.add_argument('output',type=Path);AP.add_argument('--reference',action='store_true');AP.add_argument('--compare-with',type=Path);A=AP.parse_args();A.output.mkdir(parents=True,exist_ok=True)
+AP=argparse.ArgumentParser();AP.add_argument('root',type=Path);AP.add_argument('output',type=Path);AP.add_argument('--reference',action='store_true');AP.add_argument('--side-stress',action='store_true');AP.add_argument('--compare-with',type=Path);A=AP.parse_args();A.output.mkdir(parents=True,exist_ok=True)
 F=runpy.run_path(str(A.root/'crates/nullora-ui/tests/preview-control-center-acceptance.py'))
 FIXTURE=F['FIXTURE']
 NEEDLE="F.status.canary={leaked:false,agoS:1};return legacy;"
@@ -30,8 +30,8 @@ const sym=stage.symbol;
 for(const method of ['setFace','setTone','glitch','blink','shake','bounce','intro','glint']){const f=sym?.[method];if(typeof f!=='function')continue;sym[method]=function(...args){const r=f.apply(this,args);window.__authored.events.push(['symbol.'+method,...args]);return r};}
 return {id:stage.id,klass:stage.host.className,tier:stage.tier()};}"""
 SNAP="""() =>{const a=window.__actor;const b=e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(x=>Math.round(x*10)/10)},visibility=e=>e?.checkVisibility({checkOpacity:true})&&b(e)[2]>0&&b(e)[3]>0;
-const canvas=a.canvas,sym=a.symbol.el,page=document.querySelector('#page');const ink=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;let nonEmpty=0;for(let i=3;i<ink.length;i+=4)if(ink[i]>0)nonEmpty++;
-const result={id:a.id,tier:a.tier(),target:a.target,values:Object.fromEntries(Object.entries(a.v).map(([k,v])=>[k,[v.x,v.v]])),progress:a.progress,shownProgress:a.progressShown,symbol:{...sym.dataset},hostBox:b(a.host),canvasBox:b(canvas),symbolBox:b(sym),canvasVisible:visibility(canvas),symbolVisible:visibility(sym),inkPixels:nonEmpty,wrapTransform:a.wrap.style.transform,look:a.look,frames:a.stats.frames,particles:a.particles.length,pulses:a.pulses.length,ripples:a.ripples.length,boxes:a.boxes.length,events:window.__authored.events.slice(),animations:window.__authored.anims.slice(),title:document.querySelector('.state-title')?.textContent,over:[page.scrollWidth-page.clientWidth,page.scrollHeight-page.clientHeight],page:b(page)};
+const canvas=a.canvas,sym=a.symbol.el,page=document.querySelector('#page');const critical=[...page.querySelectorAll('.home-check,.home-whole,.home-recovery')].map(e=>{let z=e.getBoundingClientRect();return e.contains(document.elementFromPoint(z.x+z.width/2,z.y+z.height/2));});const ink=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;let nonEmpty=0;for(let i=3;i<ink.length;i+=4)if(ink[i]>0)nonEmpty++;
+const result={id:a.id,tier:a.tier(),target:a.target,values:Object.fromEntries(Object.entries(a.v).map(([k,v])=>[k,[v.x,v.v]])),progress:a.progress,shownProgress:a.progressShown,symbol:{...sym.dataset},hostBox:b(a.host),canvasBox:b(canvas),symbolBox:b(sym),canvasVisible:visibility(canvas),symbolVisible:visibility(sym),inkPixels:nonEmpty,wrapTransform:a.wrap.style.transform,look:a.look,frames:a.stats.frames,particles:a.particles.length,pulses:a.pulses.length,ripples:a.ripples.length,boxes:a.boxes.length,events:window.__authored.events.slice(),animations:window.__authored.anims.slice(),title:document.querySelector('.state-title')?.textContent,critical,dpr:devicePixelRatio,over:[page.scrollWidth-page.clientWidth,page.scrollHeight-page.clientHeight],page:b(page)};
 return result;}"""
 STEPS=[
  ('active','OK',"s.tunnel=good;s.lastCheck=check(60);s.pauseLeftS=null;",'active'),
@@ -50,16 +50,17 @@ STEPS=[
  ('unknown','NOCTRL',"s.dryRun=false;",'unknown'),
  ('compat','OK',"s.tunnel={alias:'WireGuard',description:'WireGuard Tunnel',luid:2,index:4};s.lastCheck=check(1);",'compat'),
  ('partial','OK',"s.lastCheck=null;",'partial')]
-def fresh(browser,lang,theme,viewport,zoom,level,look):
- c=browser.new_context(viewport={'width':viewport[0],'height':viewport[1]},service_workers='block',reduced_motion='no-preference' if level!='static' else 'reduce');c.route('**/*',F['route_request'])
+def fresh(browser,lang,theme,viewport,zoom,level,look,side=None,dpr=1):
+ c=browser.new_context(viewport={'width':viewport[0],'height':viewport[1]},device_scale_factor=dpr,service_workers='block',reduced_motion='no-preference' if level!='static' else 'reduce');c.route('**/*',F['route_request'])
  prefs={**F['PREFS'],'lang':lang,'theme':theme,'zoom':zoom,'size':'mini' if viewport[1]<400 else 'compact' if viewport[0]<500 else 'normal','lookStyle':look,'fxMode':level}
+ if side:prefs['dockLayout']={'edge':side,'scale':'large','labels':'large','folded':False}
  c.add_init_script('localStorage.setItem("nullora.prefs",'+json.dumps(json.dumps(prefs))+');'+SETUP+FIXTURE)
  p=c.new_page();errors=[];ext=[];p.on('pageerror',lambda e:errors.append(str(e)));p.on('request',lambda req:ext.append(req.url) if urlsplit(req.url).netloc not in ('nullora.test','') else None)
  p.goto('https://nullora.test/');F['wait_state'](p,'window.__centerQA?.status&&window.__centerQA?.policy')
  p.wait_for_selector('#page[data-page=home]');p.evaluate("async()=>{const m=await import('/js/store.js');await m.loadPolicy();await m.refresh();await document.fonts.ready}")
  return c,p,errors,ext
-def scan(browser,lang,theme,viewport,zoom,level,look):
- c,p,errs,ext=fresh(browser,lang,theme,viewport,zoom,level,look);name=f'{lang}-{theme}-{viewport[0]}-{level}-{look}';issues=[];rows=[]
+def scan(browser,lang,theme,viewport,zoom,level,look,side=None,dpr=1):
+ c,p,errs,ext=fresh(browser,lang,theme,viewport,zoom,level,look,side,dpr);name=f'{lang}-{theme}-{viewport[0]}-{level}-{look}'+('-'+side if side else '');issues=[];rows=[]
  try:
   watched=p.evaluate(STAGE_WATCH)
   if not watched:return {'case':name,'watch':None,'fail':['No true Stage mounted in Home']},[]
@@ -72,6 +73,7 @@ def scan(browser,lang,theme,viewport,zoom,level,look):
    if val!=expected:issues.append([test,'fixture produced unexpected verdict',val,expected])
    if not z['canvasVisible'] or not z['symbolVisible'] or not z['inkPixels']:issues.append([test,'stage not visible'])
    if z['over'][0]>2 or z['over'][1]>2:issues.append([test,'overflow',z['over']])
+   if not A.reference and (len(z['critical'])!=3 or not all(z['critical'])):issues.append([test,'Home critical hit target obscured',z['critical']])
    if level=='static' and any(z[k] for k in ('particles','pulses','ripples')):issues.append([test,'motion under reduced/static',z['particles'],z['pulses'],z['ripples']])
    path=A.output/(name+'-'+test+'.png')
    x,y,w,h=z['hostBox']; p.screenshot(path=str(path),animations='allow',clip={'x':max(0,x),'y':max(0,y),'width':min(w,viewport[0]-max(0,x)),'height':min(h,viewport[1]-max(0,y))})
@@ -95,6 +97,9 @@ def main():
   try:
    for lang,theme,dim,z,mode in cases:
     summary,rows=scan(b,lang,theme,dim,z,mode,'classic' if A.reference else 'glass');reports.append(summary);allrows.append(rows)
+   if A.side_stress and not A.reference:
+    for lang,theme,side,dpr in [('ru','dark','left',1.5),('en','light','right',2)]:
+     summary,rows=scan(b,lang,theme,(380,320),130,'balanced','glass',side,dpr);reports.append(summary);allrows.append(rows)
   finally:b.close()
  (A.output/'motion-traces.json').write_text(json.dumps({'cases':reports,'steps':allrows},ensure_ascii=False,indent=1),encoding='utf8')
  print('STATUS',[(r['case'],len(r['fail'])) for r in reports],flush=True)
@@ -112,7 +117,7 @@ def compare(legacy,actual):
         frames=[(a['d'],a['e'],json.dumps(a['k'],sort_keys=True)) for a in row['animations'] if a['d']!=220]
         return effects,frames
     measures=[];fail=[]
-    if len(source['steps'])!=len(actual):raise AssertionError('Missing viewport cases')
+    if len(source['steps'])>len(actual):raise AssertionError('Missing viewport cases')
     for old,new in zip(source['steps'],actual):
         if len(old)!=len(new):raise AssertionError('Missing state transitions')
         for a,b in zip(old,new):

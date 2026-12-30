@@ -20,14 +20,21 @@ CASES=[
  ('partial','partial','standard','exit',0),('critical-page','active','standard','exit',0),('modal-open','active','cinematic','exit',0),('reduced','active','reduced','exit',0),
  ('static-mode','active','static','exit',0),('minimal-mode','active','minimal','exit',0),('user-contrast','active','standard','exit',0),('force-contrast','active','standard','exit',0),('double','idle','cinematic','exit',0),
  ('status-interrupt','active','cinematic','exit',0),('user-interrupt','active','cinematic','exit',None),('motion-reduced-mid','active','cinematic','exit',0), ('native-os-dismiss','idle','cinematic','exit',None), ('native-os-visibility','idle','cinematic','exit',None),
+ ('escape-interrupt','idle','cinematic','exit',None),
+ ('ru-mini-idle','idle','standard','exit',270,{'dim':[380,320],'dpr':1.5,'lang':'ru','theme':'dark','zoom':130,'size':'mini'}),
+ ('en-mini-hd-cinema','idle','cinematic','hide',390,{'dim':[380,320],'dpr':2,'lang':'en','theme':'light','zoom':130,'size':'mini'}),
+ ('ru-compact-hd','active','standard','exit',270,{'dim':[420,640],'dpr':1.5,'lang':'ru','theme':'light','zoom':130,'size':'compact'}),
+ ('classic-ordinary','idle','standard','exit',270,{'dim':[1100,720],'lang':'en','theme':'dark','look':'classic'}),
+ ('classic-mini-reduced','active','reduced','exit',0,{'dim':[380,320],'dpr':1.5,'lang':'ru','theme':'light','zoom':130,'size':'mini','look':'classic'}),
  ('hide-restore','idle','standard','hide',270),('hide-stalled','idle','cinematic','hide',390),('minimize-restore','idle','cinematic','minimize',0)]
-def init(b,name,state,mode,action):
- c=b.new_context(viewport={'width':1100,'height':720},service_workers='block',reduced_motion='reduce' if mode=='reduced' else 'no-preference')
- c.route('**/*',F['route_request']);pref={**F['PREFS'],'lookStyle':'glass','fxMode':mode if mode in ('static','minimal') else 'adaptive' if mode=='standard' else 'max','closeToTray':action=='hide','contrast':name=='user-contrast','motionLab':{**M['lab_config'](),'enabled':mode=='cinematic','cinematic':mode=='cinematic'}}
+def init(b,name,state,mode,action,layout=None):
+ layout=layout or {};width,height=layout.get('dim',[1100,720])
+ c=b.new_context(viewport={'width':width,'height':height},device_scale_factor=layout.get('dpr',1),service_workers='block',reduced_motion='reduce' if mode=='reduced' else 'no-preference')
+ c.route('**/*',F['route_request']);pref={**F['PREFS'],'lookStyle':layout.get('look','glass'),'lang':layout.get('lang','en'),'theme':layout.get('theme','dark'),'size':layout.get('size','normal'),'zoom':layout.get('zoom',100),'fxMode':mode if mode in ('static','minimal') else 'adaptive' if mode=='standard' else 'max','closeToTray':action=='hide','contrast':name=='user-contrast','motionLab':{**M['lab_config'](),'enabled':mode=='cinematic','cinematic':mode=='cinematic'}}
  c.add_init_script("localStorage.setItem('nullora.prefs',"+json.dumps(json.dumps(pref))+");"+INIT+FIX)
  p=c.new_page();errors=[];outside=[];p.on('pageerror',lambda e:errors.append(str(e)));p.on('request',lambda req:outside.append(req.url) if 'nullora.test' not in req.url else None)
  p.goto('https://nullora.test/');F['wait_state'](p,'window.__centerQA?.status&&window.__centerQA?.policy')
- p.wait_for_selector('.glass-home')
+ p.wait_for_selector('#page[data-page=home]')
  F['wait_state'](p,'window.__centerQA.visibility===true',timeout=4000)
  if mode not in ('static','minimal','reduced'):
   F['wait_state'](p,'document.documentElement.dataset.fx!=="static"',timeout=3500)
@@ -45,8 +52,8 @@ def init(b,name,state,mode,action):
  if name=='modal-open':p.locator('.home-details').click();p.wait_for_selector('.dialog')
  if name=='force-contrast':p.emulate_media(forced_colors='active')
  return c,p,errors,outside,prep
-def run_case(b,name,state,mode,action,want):
- c,p,errs,ext,prep=init(b,name,state,mode,action);issues=[]
+def run_case(b,name,state,mode,action,want,layout=None):
+ c,p,errs,ext,prep=init(b,name,state,mode,action,layout);issues=[]
  try:
   result=p.evaluate("""async({name,action})=>{const f=window.__centerQA,S=performance.now(),a=document.querySelector('#titlebar [data-act='+ (action==='minimize'?'min':'close')+']');
    const veil=document.querySelector('#window-veil'),status=()=>({t:performance.now()-S,phase:veil.dataset.phase,hidden:veil.hidden,opacity:getComputedStyle(veil.querySelector('.window-skin')).opacity,visible:f.visibility,hit:getComputedStyle(veil).pointerEvents});
@@ -56,6 +63,7 @@ def run_case(b,name,state,mode,action,want):
    if(name==='status-interrupt')setTimeout(async()=>{f.status.state='DOWN';f.status.tunnel=null;changeAt=performance.now()-S;await(await import('/js/store.js')).refresh();},35);
    if(name==='native-os-dismiss')setTimeout(()=>{f.visibility=false;for(const l of f.events.filter(x=>x.name==='window-dismissed'))l.cb({payload:'os-hide'});},35);
    if(name==='native-os-visibility')setTimeout(()=>{f.visibility=false;Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))},35);
+   if(name==='escape-interrupt')setTimeout(()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})),30);
    if(name==='user-interrupt')setTimeout(()=>{const b=document.querySelector('#nav button[data-page=safety]');b.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0}));b.click()},35);
    const sample=[];for(const t of [40,80,110,200,300]){await new Promise(r=>setTimeout(r,t));sample.push(status())}
    return {first,sample,changeAt,elapsed:f.departures.map(([x,t])=>[x,t-S]),page:document.querySelector('#page').dataset.page,tracks:window.__surfaceStats,forbidden:f.forbidden};}""",{'name':name,'action':action})
@@ -76,7 +84,7 @@ def run_case(b,name,state,mode,action,want):
   if name=='hide-stalled' and dispatch:
    near=[v for v in result['sample'] if dispatch[0][1]<=v['t']<dispatch[0][1]+150]
    if not near or not any(v['phase']=='hide' and not v['hidden'] and float(v['opacity'])>.8 for v in near):issues.append(['final frame not held through hide acknowledgment',near])
-  if name in ('hide-restore','minimize-restore','hide-stalled'):
+  if name in ('hide-restore','minimize-restore','hide-stalled','en-mini-hd-cinema'):
    p.evaluate("""()=>{const f=window.__centerQA;f.visibility=true;window.__surfaceStats.length=0;for(const l of f.events.filter(x=>x.name==='window-presented'))l.cb({payload:'restore'});}""")
    p.wait_for_timeout(110)
    rest=p.evaluate("""()=>({phase:document.querySelector('#window-veil').dataset.phase,tracks:window.__surfaceStats.slice(),visibility:window.__centerQA.visibility})""")
@@ -85,7 +93,7 @@ def run_case(b,name,state,mode,action,want):
   if errs or ext:issues.append(['errors',errs,ext])
   if result['forbidden']:issues.append(['forbidden native',result['forbidden']])
   F['no_mutation'](p);F['no_private'](p)
-  ret={'case':name,'fixture':prep,'result':result,'issues':issues};print(name,prep['v'],dispatch,'issues',issues,flush=True);return ret
+  ret={'case':name,'layout':layout,'fixture':prep,'result':result,'issues':issues};print(name,prep['v'],dispatch,'issues',issues,flush=True);return ret
  finally:c.close()
 with F['sync_playwright']() as pw:
  b=pw.chromium.launch(executable_path=str(F['EDGE']),headless=True,args=['--disable-background-networking','--disable-sync','--disable-component-update','--disable-gpu']);rows=[]
