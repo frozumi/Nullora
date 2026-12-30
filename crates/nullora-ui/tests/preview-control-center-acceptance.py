@@ -15,7 +15,7 @@ EDGE,UI,PREFS,expect,nav,sync_playwright=(H[k] for k in ("EDGE","UI","PREFS","ex
 if hasattr(sys.stdout,"reconfigure"):sys.stdout.reconfigure(errors="backslashreplace")
 PRIVATE=("SYNTH-RAW-CONFIG","SYNTH-PRIVATE-ENDPOINT","SYNTH-SUBSCRIPTION-TOKEN",
          "SYNTH-PRIVATE-CERT","203.0.113.201","<img src=x onerror=alert(1)>")
-PURE_NATIVE={"set_tray_language","set_tray_notifications","build_info","run_at_login",
+PURE_NATIVE={"set_tray_language","set_tray_notifications","build_info","run_at_login","window_shell_ready",
              "font_cache_status","font_bytes"}
 PURE_SVC={"status","policyGet","log"}
 FIXTURE=r"""
@@ -116,6 +116,9 @@ FIXTURE=r"""
         F.forbidden.push('svc:'+req.cmd);throw new Error('Forbidden fixture service mutation');
       }
       case 'set_tray_language':case 'set_tray_notifications':return true;
+      case 'window_shell_ready':
+        if(Object.keys(args).length){F.forbidden.push('window_shell_ready:args');throw new Error('Invalid fixture presentation signal');}
+        return null; // The generic preview window already is visible; no native action.
       case 'build_info':return null;
       case 'run_at_login':return false;
       case 'font_cache_status':return {id:args.id,status:'missing'};
