@@ -107,9 +107,9 @@ def compare(legacy,actual):
         for e in row['events']:
             # Static snaps/cleanup can run a different number of RAFs. Face ids
             # are different artwork. Compare actual choreographic commands.
-            if e[0] in ('set','symbol.setFace','symbol.setTone','snap','stopEffects'): continue
+            if e[0] in ('set','symbol.setFace','symbol.setTone','symbol.intro','snap','stopEffects'): continue
             effects.append(e[:2] if e[0]=='burst' else e)
-        frames=[(a['d'],a['e'],json.dumps(a['k'],sort_keys=True)) for a in row['animations']]
+        frames=[(a['d'],a['e'],json.dumps(a['k'],sort_keys=True)) for a in row['animations'] if a['d']!=220]
         return effects,frames
     measures=[];fail=[]
     if len(source['steps'])!=len(actual):raise AssertionError('Missing viewport cases')

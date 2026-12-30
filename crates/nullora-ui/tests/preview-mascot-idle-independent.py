@@ -34,6 +34,7 @@ with F['sync_playwright']() as pw:
    (out/'idle.json').write_text(json.dumps(result,indent=1),encoding='utf8')
    print('idle',[(name,v['sleep'],v['tier'],v['frames'],[(a['d'],a['t']) for a in v['animations'] if a['d'] in (170,650)][-5:]) for name,v in result.items() if isinstance(v,dict)],'prior stage still registered',stages,'errors',errs)
    assert {170,650}.issubset({x['d'] for x in live['animations']}),'Missing original blink or glint'
+   if len(sys.argv)<4:assert 220 in {x['d'] for x in live['animations']},'Missing original startup intro'
    assert asleep['sleep']>.88 and awake['sleep']<.08,'Idle/wake drift'
    assert reduced['tier']==0 and not stages and not errs,'Reduced or teardown regression'
   finally:c.close()
