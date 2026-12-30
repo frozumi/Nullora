@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 import sys,json,runpy
 r=Path(sys.argv[1]);out=Path(sys.argv[2]);out.mkdir(exist_ok=True,parents=True)
 F=runpy.run_path(str(r/'crates/nullora-ui/tests/preview-control-center-acceptance.py'))
-f=F['FIXTURE'].replace("calls:[],events:[]","visibility:false,visibilityLag:0,calls:[],events:[]").replace("case 'set_tray_language':case 'set_tray_notifications':return true;","case 'window_shell_ready': F.visibility=true;for(const e of F.events.filter(e=>e.name==='window-presented'))e.cb({payload:'cold'});return true;case 'set_tray_language':case 'set_tray_notifications':return true;").replace("isVisible:async()=>true","isVisible:async()=>{const v=F.visibility;if(F.visibilityLag)await new Promise(r=>setTimeout(r,F.visibilityLag));return v;}").replace("isMinimized:async()=>false","isMinimized:async()=>!F.visibility")
+f=F['FIXTURE'].replace("calls:[],events:[]","ticket:\"0\",visibility:false,visibilityLag:0,calls:[],events:[]").replace("case 'set_tray_language':case 'set_tray_notifications':return true;","case 'window_shell_ready': F.visibility=true;for(const e of F.events.filter(e=>e.name==='window-presented'))e.cb({payload:{kind:'cold',ticket:F.ticket}});return F.ticket;case 'set_tray_language':case 'set_tray_notifications':return true;").replace("isVisible:async()=>true","isVisible:async()=>{const v=F.visibility;if(F.visibilityLag)await new Promise(r=>setTimeout(r,F.visibilityLag));return v;}").replace("isMinimized:async()=>false","isMinimized:async()=>!F.visibility")
 rows=[];bad=[]
 with F['sync_playwright']() as P:
  b=P.chromium.launch(executable_path=str(F['EDGE']),headless=True,args=['--disable-background-networking','--disable-sync','--disable-gpu'])
@@ -16,7 +16,7 @@ with F['sync_playwright']() as P:
     p.goto('https://nullora.test/');F['wait_state'](p,'window.__centerQA?.status&&window.__centerQA?.policy');F['wait_state'](p,'window.__centerQA.visibility===true')
     p.evaluate("async()=>{const f=await import('/js/fx.js');await f.fx.refreshWindow((await import('/js/api.js')).win);document.dispatchEvent(new Event('nullora:window-dismissed'));}")
     p.wait_for_timeout(100)
-    rec=p.evaluate("""async focus=>{const f=window.__centerQA, {fx}=await import('/js/fx.js'),win=(await import('/js/api.js')).win,veil=document.querySelector('#window-veil'),emit=(name,payload)=>f.events.filter(x=>x.name===name).forEach(x=>x.cb({payload}));f.visibility=false;await fx.refreshWindow(win);
+    rec=p.evaluate("""async focus=>{const f=window.__centerQA, {fx}=await import('/js/fx.js'),win=(await import('/js/api.js')).win,veil=document.querySelector('#window-veil'),emit=(name,kind)=>{f.ticket=String(BigInt(f.ticket)+1n);f.events.filter(x=>x.name===name).forEach(x=>x.cb({payload:{kind,ticket:f.ticket}}));};f.visibility=false;await fx.refreshWindow(win);
     const t=performance.now(), rows=[];const snap=(tag)=>rows.push({tag,ms:performance.now()-t,visible:f.visibility,domHidden:document.hidden,active:fx.active(),phase:veil.dataset.phase,hidden:veil.hidden,attrs:document.documentElement.dataset.windowPresentation});
     snap('hidden');f.visibilityLag=160;f.visibility=true;emit('window-presented','restore');if(focus)window.dispatchEvent(new Event('focus'));snap('restore-pending');
     // The host has hidden the HWND but Chromium has not emitted visibilitychange.

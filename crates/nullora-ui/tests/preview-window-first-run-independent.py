@@ -5,7 +5,7 @@ import json,runpy,sys
 r=Path(sys.argv[1]);out=Path(sys.argv[2]);out.mkdir(exist_ok=True,parents=True)
 F=runpy.run_path(str(r/'crates/nullora-ui/tests/preview-control-center-acceptance.py'))
 fi=F['FIXTURE']
-fi=fi.replace("calls:[],events:[]","visibility:false,departures:[],calls:[],events:[]").replace("case 'set_tray_language':case 'set_tray_notifications':return true;","case 'window_shell_ready':F.visibility=true;for(const e of F.events.filter(e=>e.name==='window-presented'))e.cb({payload:'cold'});return true;case 'exit_app':F.departures.push(performance.now());return true;case 'set_tray_language':case 'set_tray_notifications':return true;")
+fi=fi.replace("calls:[],events:[]","ticket:\"0\",visibility:false,departures:[],calls:[],events:[]").replace("case 'set_tray_language':case 'set_tray_notifications':return true;","case 'window_shell_ready':F.visibility=true;for(const e of F.events.filter(e=>e.name==='window-presented'))e.cb({payload:{kind:'cold',ticket:F.ticket}});return F.ticket;case 'exit_app':if(args.ticket!==F.ticket){F.forbidden.push('stale exit ticket');throw Error('window:stale');}F.departures.push(performance.now());return true;case 'set_tray_language':case 'set_tray_notifications':return true;")
 needle="F.status.canary={leaked:false,agoS:1};return legacy;"
 assert needle in fi
 fi=fi.replace(needle,"F.status.canary={leaked:false,agoS:1};F.policy.mode='bubble';F.policy.bubbles=[];F.status.state='SETUP';F.status.setupReason='noTun';F.status.tunnel=null;F.status.lastCheck=null;F.status.rules={...F.status.rules,set:'off',filters:0,verified:true};return legacy;")

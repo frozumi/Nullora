@@ -6,10 +6,10 @@ import json,runpy,sys
 from pathlib import Path
 root=Path(sys.argv[1]).resolve();out=Path(sys.argv[2]);out.mkdir(exist_ok=True,parents=True)
 F=runpy.run_path(str(root/'crates/nullora-ui/tests/preview-control-center-acceptance.py'));M=runpy.run_path(str(root/'crates/nullora-ui/tests/preview-motion-lab-acceptance.py'))
-FIX=F['FIXTURE'].replace("calls:[],events:[]","departures:[],visibility:false,calls:[],events:[]")
-FIX=FIX.replace("case 'set_tray_language':case 'set_tray_notifications':return true;","case 'window_shell_ready': F.visibility=true;for(const e of F.events.filter(e=>e.name==='window-presented'))e.cb({payload:'cold'});return true;case 'exit_app': F.departures.push(['exit',performance.now()]);return true;case 'set_tray_language':case 'set_tray_notifications':return true;")
+FIX=F['FIXTURE'].replace("calls:[],events:[]","ticket:\"0\",departures:[],visibility:false,calls:[],events:[]")
+FIX=FIX.replace("case 'set_tray_language':case 'set_tray_notifications':return true;","case 'window_shell_ready': F.visibility=true;for(const e of F.events.filter(e=>e.name==='window-presented'))e.cb({payload:{kind:'cold',ticket:F.ticket}});return F.ticket;case 'exit_app': if(args.ticket!==F.ticket){F.forbidden.push('stale exit ticket');throw Error('window:stale');}F.departures.push(['exit',performance.now()]);return true;case 'window_hide': if(args.ticket!==F.ticket){F.forbidden.push('stale hide ticket');throw Error('window:stale');}F.departures.push(['hide',performance.now()]);if(F.hideDelay)await new Promise(r=>setTimeout(r,F.hideDelay));F.visibility=false;F.ticket=String(BigInt(F.ticket)+1n);for(const e of F.events.filter(e=>e.name==='window-dismissed'))e.cb({payload:{kind:'caption-hide',ticket:F.ticket}});return true;case 'set_tray_language':case 'set_tray_notifications':return true;")
 FIX=FIX.replace("isVisible:async()=>true","isVisible:async()=>F.visibility").replace("isMinimized:async()=>false","isMinimized:async()=>!F.visibility")
-FIX=FIX.replace("minimize:async()=>{}","minimize:async()=>{F.visibility=false;F.departures.push(['minimize',performance.now()]);}")
+FIX=FIX.replace("minimize:async()=>{}","minimize:async()=>{F.visibility=false;F.departures.push(['minimize',performance.now()]);F.ticket=String(BigInt(F.ticket)+1n);for(const e of F.events.filter(e=>e.name==='window-dismissed'))e.cb({payload:{kind:'minimize',ticket:F.ticket}});}")
 FIX=FIX.replace("hide:async()=>{}","hide:async()=>{F.departures.push(['hide',performance.now()]);if(F.hideDelay)await new Promise(r=>setTimeout(r,F.hideDelay));F.visibility=false;}")
 FIX=FIX.replace("F.status.canary={leaked:false,agoS:1};return legacy;","F.status.canary={leaked:false,agoS:1};F.policy.mode='whole';return legacy;")
 INIT="""Object.defineProperty(navigator,'hardwareConcurrency',{configurable:true,get:()=>16});Object.defineProperty(navigator,'deviceMemory',{configurable:true,get:()=>16});window.__surfaceStats=[];const w=Element.prototype.animate;Element.prototype.animate=function(k,o){const a=w.call(this,k,o);if(this.closest('#window-veil'))window.__surfaceStats.push({element:String(this.className),phase:document.querySelector('#window-veil')?.dataset.phase,ms:a.effect.getTiming().duration,at:performance.now(),k:a.effect.getKeyframes()});return a;};"""
@@ -74,7 +74,7 @@ def run_case(b,name,state,mode,action,want,layout=None):
    a.click();const first=status();let changeAt=null;
    if(name==='double')setTimeout(()=>a.click(),25);if(name==='repeat-held')setTimeout(()=>a.click(),610);
    if(name==='status-interrupt')setTimeout(async()=>{f.status.state='DOWN';f.status.tunnel=null;changeAt=performance.now()-S;await(await import('/js/store.js')).refresh();},35);
-   if(name==='native-os-dismiss')setTimeout(()=>{f.visibility=false;for(const l of f.events.filter(x=>x.name==='window-dismissed'))l.cb({payload:'os-hide'});},35);
+   if(name==='native-os-dismiss')setTimeout(()=>{f.visibility=false;f.ticket=String(BigInt(f.ticket)+1n);for(const l of f.events.filter(x=>x.name==='window-dismissed'))l.cb({payload:{kind:'os-hide',ticket:f.ticket}});},35);
    if(name==='native-os-visibility')setTimeout(()=>{f.visibility=false;Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))},35);
    if(name==='escape-interrupt')setTimeout(()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})),30);
    if(name==='user-interrupt')setTimeout(()=>{const b=document.querySelector('#nav button[data-page=safety]');b.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0}));b.click()},35);
@@ -93,7 +93,7 @@ def run_case(b,name,state,mode,action,want,layout=None):
    near=[v for v in result['sample'] if dispatch[0][1]<=v['t']<dispatch[0][1]+150]
    if not near or not any(v['phase']=='hide' and not v['hidden'] and float(v['opacity'])>.8 for v in near):issues.append(['final frame not held through hide acknowledgment',near])
   if name in ('hide-restore','minimize-restore','hide-stalled','en-mini-hd-cinema'):
-   p.evaluate("""()=>{const f=window.__centerQA;f.visibility=true;window.__surfaceStats.length=0;for(const l of f.events.filter(x=>x.name==='window-presented'))l.cb({payload:'restore'});}""")
+   p.evaluate("""()=>{const f=window.__centerQA;f.visibility=true;f.ticket=String(BigInt(f.ticket)+1n);window.__surfaceStats.length=0;for(const l of f.events.filter(x=>x.name==='window-presented'))l.cb({payload:{kind:'restore',ticket:f.ticket}});}""")
    p.wait_for_timeout(110)
    rest=p.evaluate("""()=>({phase:document.querySelector('#window-veil').dataset.phase,tracks:window.__surfaceStats.slice(),visibility:window.__centerQA.visibility})""")
    result['restore']=rest;p.screenshot(path=str(out/(name+'-restore.png')),animations='allow')
