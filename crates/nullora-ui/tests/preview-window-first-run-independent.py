@@ -31,6 +31,7 @@ with F['sync_playwright']() as pw:
     if geom['language']!=lang or geom['look']!=look or geom['rootWidth']>2 or not any(x['hit'] for x in geom['primary']):bad.append([name,'first-run clipping/reachability',geom])
     # At least the actual onboarding page title is visible; never claim a successful VPN.
     if not geom['text'] or 'undefined' in geom['text'] or 'ob.title' in geom['text']:bad.append([name,'localization'])
+    if geom['phase']!='idle':bad.append([name,'Home window arrival still running behind Welcome',geom['phase']])
     p.screenshot(path=str(out/(name+'-onboarding.png')),animations='disabled')
     # A modal/first-run state is critical, so explicit simulated caption close must never animate.
     elapsed=p.evaluate("""async()=>{const f=window.__centerQA;f.departures.length=0;let s=performance.now();document.querySelector('#titlebar [data-act=close]').click();await new Promise(r=>setTimeout(r,70));return f.departures.map(t=>t-s);}""")

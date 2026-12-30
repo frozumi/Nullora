@@ -19,8 +19,8 @@ CASES=[
  ('down-active-scope','down','standard','exit',0),('no-status','none','standard','exit',0),('stale','stale','cinematic','exit',0),
  ('partial','partial','standard','exit',0),('critical-page','active','standard','exit',0),('modal-open','active','cinematic','exit',0),('reduced','active','reduced','exit',0),
  ('static-mode','active','static','exit',0),('minimal-mode','active','minimal','exit',0),('user-contrast','active','standard','exit',0),('force-contrast','active','standard','exit',0),('double','idle','cinematic','exit',0),
- ('status-interrupt','active','cinematic','exit',0),('user-interrupt','active','cinematic','exit',None),('motion-reduced-mid','active','cinematic','exit',0), ('native-os-dismiss','idle','cinematic','exit',None), ('native-os-visibility','idle','cinematic','exit',None),
- ('escape-interrupt','idle','cinematic','exit',None),
+ ('status-interrupt','active','cinematic','exit',0),('user-interrupt','active','cinematic','exit',None),('motion-reduced-mid','active','cinematic','exit',0), ('reduce-off-resume','active','reduced','exit',270), ('native-os-dismiss','idle','cinematic','exit',None), ('native-os-visibility','idle','cinematic','exit',None),
+ ('escape-interrupt','idle','cinematic','exit',None), ('trusted-double-caption','idle','cinematic','exit',0), ('trusted-escape','idle','cinematic','exit',None),
  ('ru-mini-idle','idle','standard','exit',270,{'dim':[380,320],'dpr':1.5,'lang':'ru','theme':'dark','zoom':130,'size':'mini'}),
  ('en-mini-hd-cinema','idle','cinematic','hide',390,{'dim':[380,320],'dpr':2,'lang':'en','theme':'light','zoom':130,'size':'mini'}),
  ('ru-compact-hd','active','standard','exit',270,{'dim':[420,640],'dpr':1.5,'lang':'ru','theme':'light','zoom':130,'size':'compact'}),
@@ -55,7 +55,20 @@ def init(b,name,state,mode,action,layout=None):
 def run_case(b,name,state,mode,action,want,layout=None):
  c,p,errs,ext,prep=init(b,name,state,mode,action,layout);issues=[]
  try:
-  result=p.evaluate("""async({name,action})=>{const f=window.__centerQA,S=performance.now(),a=document.querySelector('#titlebar [data-act='+ (action==='minimize'?'min':'close')+']');
+  if name=='reduce-off-resume':
+   p.emulate_media(reduced_motion='no-preference')
+   F['wait_state'](p,'document.documentElement.dataset.fx!=="static"',timeout=3500)
+  if name in ('motion-reduced-mid','trusted-double-caption','trusted-escape'):
+   btn=p.locator('#titlebar [data-act=close]');btn.focus()
+   p.evaluate("window.__trustedAt=0;document.querySelector('#titlebar [data-act=close]').addEventListener('click',()=>{if(!window.__trustedAt)window.__trustedAt=performance.now()},{capture:true,once:true})")
+   p.keyboard.press('Enter')
+   if name=='motion-reduced-mid':p.emulate_media(reduced_motion='reduce')
+   elif name=='trusted-double-caption':p.keyboard.press('Enter')
+   else:p.keyboard.press('Escape')
+   p.wait_for_timeout(520)
+   result=p.evaluate("()=>{const f=window.__centerQA;return {elapsed:f.departures.map(([a,t])=>[a,t-window.__trustedAt]),page:document.querySelector('#page').dataset.page,first:{phase:'idle'},sample:[],tracks:window.__surfaceStats,forbidden:f.forbidden};}")
+  else:
+   result=p.evaluate("""async({name,action})=>{const f=window.__centerQA,S=performance.now(),a=document.querySelector('#titlebar [data-act='+ (action==='minimize'?'min':'close')+']');
    const veil=document.querySelector('#window-veil'),status=()=>({t:performance.now()-S,phase:veil.dataset.phase,hidden:veil.hidden,opacity:getComputedStyle(veil.querySelector('.window-skin')).opacity,visible:f.visibility,hit:getComputedStyle(veil).pointerEvents});
    if(name==='hide-stalled')f.hideDelay=180;
    a.click();const first=status();let changeAt=null;
@@ -67,17 +80,12 @@ def run_case(b,name,state,mode,action,want,layout=None):
    if(name==='user-interrupt')setTimeout(()=>{const b=document.querySelector('#nav button[data-page=safety]');b.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0}));b.click()},35);
    const sample=[];for(const t of [40,80,110,200,300]){await new Promise(r=>setTimeout(r,t));sample.push(status())}
    return {first,sample,changeAt,elapsed:f.departures.map(([x,t])=>[x,t-S]),page:document.querySelector('#page').dataset.page,tracks:window.__surfaceStats,forbidden:f.forbidden};}""",{'name':name,'action':action})
-  if name=='motion-reduced-mid':
-    # Separate real OS media change while a second fresh explicit close is pending.
-    p.wait_for_timeout(250);p.evaluate("window.__centerQA.departures.length=0;window.__surfaceStats.length=0;window.__reducedStart=performance.now();document.querySelector('#titlebar [data-act=close]').click()")
-    p.emulate_media(reduced_motion='reduce');p.wait_for_timeout(100)
-    result['elapsed']=p.evaluate("window.__centerQA.departures.map(([a,t])=>[a,t-window.__reducedStart])")
   dispatch=result['elapsed']
   if want is None:
    if dispatch or (name=='user-interrupt' and result['page']!='safety'):issues.append(['new safety/OS intent did not win',dispatch])
   elif len(dispatch)!=1 or dispatch[0][0]!=action:issues.append(['wrong dispatch',dispatch])
   elif want==0:
-   ceiling=125 if name in ('double','status-interrupt','motion-reduced-mid') else 38
+   ceiling=125 if name in ('double','status-interrupt','motion-reduced-mid','trusted-double-caption') else 38
    if dispatch[0][1]>ceiling:issues.append(['unsafe/abort path delayed',dispatch])
   elif not (want-30<=dispatch[0][1]<=want+80):issues.append(['bounded departure timing',want,dispatch,prep])
   if want and (result['first']['phase'] not in ('exit','hide') or result['first']['hit']!='none' or not any(x['ms']==want for x in result['tracks'])):issues.append('actual full window phase absent')
