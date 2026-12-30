@@ -16,12 +16,13 @@ export function getDockLayout() { return normalizeDock(store.prefs.dockLayout); 
 export function changeDockLayout(patch) {
   const old = getDockLayout();
   const next = normalizeDock({...old,...patch});
-  if (Object.keys(next).every(k => next[k] === old[k])) return;
+  const sameOrder = next.order.every((id,i) => old.order[i] === id);
+  if (sameOrder && ['edge','scale','labels','folded'].every(k => next[k] === old[k])) return;
   setPref('dockLayout', next);
   syncDock();
   if (live?.handle.isConnected && document.documentElement.dataset.lookStyle === 'glass') {
     const id = old.folded !== next.folded ? (next.folded ? 'dock-collapse' : 'dock-expand')
-      : old.edge !== next.edge ? 'dock-dock' : 'dock-scale';
+      : old.edge !== next.edge || !sameOrder ? 'dock-dock' : 'dock-scale';
     if (allowsMotion() && !matchMedia('(forced-colors:active)').matches) {
       // Decoration is optional; layout and keyboard restore already committed.
       clearTimeout(live.settleTimer);
@@ -48,6 +49,14 @@ function syncDock() {
   data.dockLabels = p.labels;
   const s = words(), label = p.folded ? s.show : s.hide;
   const focusedGrid = p.folded && grid.contains(document.activeElement);
+  const buttons = [...grid.children];
+  if (buttons.length === p.order.length && buttons.some((b,i) => b.dataset.page !== p.order[i])) {
+    const focus = grid.contains(document.activeElement) ? document.activeElement : null;
+    const byId = new Map(buttons.map(b => [b.dataset.page,b]));
+    // Strict normalization prevents duplicates, missing destinations, injected selectors or markup.
+    if (p.order.every(id => byId.has(id))) grid.append(...p.order.map(id => byId.get(id)));
+    if (focus && !p.folded) focus.focus({preventScroll:true});
+  }
   grid.hidden = p.folded;
   handle.setAttribute('aria-expanded', String(!p.folded));
   handle.setAttribute('aria-label', label);

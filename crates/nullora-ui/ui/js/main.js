@@ -4,7 +4,7 @@ import { motion } from './motion-lab.js';
 import { fontRuntime } from './font-runtime.js';
 import { setLang, t } from './i18n.js';
 import { icon } from './icons.js';
-import { arrowDestination, mountDock } from './dock-runtime.js';
+import { arrowDestination, getDockLayout, mountDock } from './dock-runtime.js';
 import { DOCS, openDoc } from './legal.js';
 import { mountParticles, trackButtonLight } from './motion.js';
 import { refreshPalette } from './stage.js';
@@ -45,7 +45,8 @@ const GLASS_NAV = [
   ['safety','lock','Safety','Защита'], ['settings','settings','Settings','Опции'],
   ['help','help','Help','Помощь'], ['about','info','About','Инфо'],
 ];
-const navOrder=()=>store.prefs.lookStyle==='classic'?CLASSIC_NAV:GLASS_NAV;
+const navOrder=()=>store.prefs.lookStyle==='classic'?CLASSIC_NAV:
+  getDockLayout().order.map(id=>GLASS_NAV.find(route=>route[0]===id));
 const POLL_MS = 1000;
 const POLL_HIDDEN_MS = 5000;
 

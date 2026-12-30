@@ -129,3 +129,12 @@
     animation:dock-material-settle 290ms ease-out;
   }
 }
+
+.dock-order-editor {display:grid;gap:6px;max-width:100%;min-width:0;}
+.dock-order-editor select {width:100%;max-width:100%;min-width:0;}
+.dock-order-actions {display:flex;gap:4px;flex-wrap:wrap;}
+.dock-order-actions .btn {min-width:0;min-height:29px;padding:4px 7px;}
+.dock-order-live {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+@container (max-width:600px) {
+  #page [data-setting-id="dock-order"] {display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:8px;}
+}
