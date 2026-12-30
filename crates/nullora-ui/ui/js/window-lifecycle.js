@@ -39,7 +39,7 @@ export function createWindowSurface(doc, {canMove=()=>true,cinematic=()=>false,i
     line=veil.querySelector('.window-motion-line');
   const works=()=>typeof veil.animate==='function'&&canMove()&&!doc.hidden;
   let seq=0, live=[], timeout=0, raf1=0, raf2=0, mounted=false, opening=false,
-    bootAwaiting=false, waitingView=0, lastRestore=-Infinity;
+    bootAwaiting=false, coldAfterTimeout=false, waitingView=0, lastRestore=-Infinity;
   function stopFrames(){
     if(raf1)win.cancelAnimationFrame(raf1);if(raf2)win.cancelAnimationFrame(raf2);
     raf1=raf2=0;
@@ -49,7 +49,7 @@ export function createWindowSurface(doc, {canMove=()=>true,cinematic=()=>false,i
   }
   function cancel(){
     if(!mounted)return;
-    stopFrames();opening=false;bootAwaiting=false;
+    stopFrames();opening=false;bootAwaiting=false;coldAfterTimeout=false;
     veil.hidden=true;veil.dataset.phase='idle';
     veil.setAttribute('aria-hidden','true');
   }
@@ -102,9 +102,9 @@ export function createWindowSurface(doc, {canMove=()=>true,cinematic=()=>false,i
     mounted=true;bootAwaiting=true;
     doc.dispatchEvent(new CustomEvent('nullora:shell-mounted'));
     const native=typeof isShown==='function';
-    if(!native||root.dataset.windowPresentation==='cold'||root.dataset.windowPresentation==='restore'){
-      firstPaint();return;
-    }
+    // An early native "cold" notification means HWND show was requested,
+    // not that WebView2's visibility/tier sampler has caught up yet.
+    if(!native){firstPaint();return;}
     // A restore / WebView visibility event may arrive before or after mount.
     // Confirm the actual native window when available. Never show it from JS.
     const which=seq;
@@ -117,13 +117,18 @@ export function createWindowSurface(doc, {canMove=()=>true,cinematic=()=>false,i
       if(!bootAwaiting||seq!==which)return;
       // No host reply/hidden autostart: remove the cover. Eventual native
       // restore has its own entrance; a missing listener can never trap UI.
-      if(!doc.hidden)firstPaint();else cancel();
+      if(!doc.hidden&&works()&&root.dataset.windowPresentation!=='hidden')firstPaint();
+      else {cancel();coldAfterTimeout=root.dataset.windowPresentation!=='hidden';}
     },220);
   }
   function present(kind) {
     if(!mounted||!['cold','restore','visible'].includes(kind))return;
     if(bootAwaiting){firstPaint();return;}
-    if(kind==='cold'||(opening&&veil.dataset.phase==='enter'))return;
+    if(kind==='cold'){
+      if(coldAfterTimeout&&works()){coldAfterTimeout=false;arrive('enter');}
+      return;
+    }
+    if(opening&&veil.dataset.phase==='enter')return;
     const now=win.performance.now();
     if(now-lastRestore<220)return;
     lastRestore=now;arrive('restore');

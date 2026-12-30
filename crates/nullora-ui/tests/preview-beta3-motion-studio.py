@@ -89,33 +89,37 @@ def run(browser):
         close=p.locator('#titlebar [data-act=close]');close.hover()
         expect(p.locator('.motion-lab-effect[data-recipe=window-leave]')).to_have_count(1)
         p.evaluate("document.querySelector('#titlebar [data-act=close]').addEventListener('click',()=>window.__motionFixture.closeClicked=performance.now(),{capture:true,once:true})")
+        # Unknown/stale observations never reserve visible time even with motion enabled.
+        p.evaluate("async()=>{const m=await import('./js/store.js');m.store.statusReceivedAt=performance.now()-3500;}")
         close.click();p.wait_for_function("window.__motionFixture.commands.some(x=>x.cmd==='exit_app')")
         delta=p.evaluate("window.__motionFixture.commands.find(x=>x.cmd==='exit_app').time-window.__motionFixture.closeClicked")
         assert 0<=delta<=25,delta
         assert not errs,errs
         print('PASS real startup and exit anticipation on real titlebar + inert IPC dispatch',delta,'ms',flush=True)
-        # A true post-click fold is allowed only with a freshly confirmed
-        # synthetic Happ + complete covered application. Never use real IPC.
+        # Fresh synthetic Happ + complete coverage selects the full cinematic
+        # gesture; default fresh idle cases are covered in the lifecycle suite.
+        p.wait_for_timeout(210)
         p.evaluate("""async()=>{const m=await import('./js/store.js');window.__mock.tunnel.alias='Happ';
              await m.refresh();window.__nullora.fx.setMode('adaptive');window.__nullora.fx.setMode('max');
              window.__motionFixture.commands.length=0;
              const v=(await import('./js/verdict.js')).verdict(m.store);if(v.id!=='active')throw Error(v.id+JSON.stringify(v.problems));}""")
         p.evaluate("""() => {const f=window.__motionFixture;
           document.querySelector('#titlebar [data-act=close]').addEventListener('click',()=>f.foldAt=performance.now(),{capture:true,once:true});
-          const obs=new MutationObserver(()=>{const x=document.querySelector('.caption-departure');if(x){
-          const a=x.getAnimations()[0];f.fold={ms:a.effect.getTiming().duration,opacity:getComputedStyle(x).opacity,
-            node:x.className,pointer:getComputedStyle(x).pointerEvents};obs.disconnect();}});obs.observe(document.body,{childList:true});
+          const x=document.getElementById('window-veil');
+          const obs=new MutationObserver(()=>{if(x.dataset.phase==='exit'){
+          const a=x.querySelector('.window-skin').getAnimations()[0];f.fold={ms:a.effect.getTiming().duration,
+            node:x.id,pointer:getComputedStyle(x).pointerEvents};obs.disconnect();}});obs.observe(x,{attributes:true});
         }""")
         close.click();p.wait_for_function("window.__motionFixture.commands.some(x=>x.cmd==='exit_app')")
         fold,delta=p.evaluate("""()=>{const f=window.__motionFixture;return [f.fold,f.commands.find(x=>x.cmd==='exit_app').time-f.foldAt]}""")
-        assert fold and fold['ms']==110 and fold['pointer']=='none' and 85<=delta<=190,(fold,delta)
+        assert fold and fold['ms']==390 and fold['node']=='window-veil' and fold['pointer']=='none' and 360<=delta<=490,(fold,delta)
         print('PASS healthy confirmed opt-in: real post-click fold and single dispatch in',delta,'ms')
         p.wait_for_timeout(210)
         p.emulate_media(reduced_motion='reduce')
         p.evaluate("""()=>{const f=window.__motionFixture;f.commands=[];
           document.querySelector('#titlebar [data-act=close]').addEventListener('click',()=>f.reducedAt=performance.now(),{capture:true,once:true})}""")
         close.click();delta=p.evaluate("window.__motionFixture.commands.find(x=>x.cmd==='exit_app').time-window.__motionFixture.reducedAt")
-        assert delta<=25 and not p.locator('.caption-departure').count(),delta
+        assert delta<=25 and p.locator('#window-veil').is_hidden(),delta
         print('PASS reduced healthy close bypass',delta,'ms')
     finally:c.close()
 if __name__=='__main__':

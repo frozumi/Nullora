@@ -54,7 +54,10 @@
         // hold the native shell hostage; the host also has its own watchdog.
         const events=window.__TAURI__.event;
         Promise.all([events?.listen('window-presented',receive),events?.listen('window-dismissed',({payload}={})=>{
-          if(payload==='os-hide')document.dispatchEvent(new Event('nullora:window-dismissed'));
+          if(payload==='os-hide'){
+            root.dataset.windowPresentation='hidden';
+            document.dispatchEvent(new Event('nullora:window-dismissed'));
+          }
         })]).then(signal,signal);
         setTimeout(signal,65);
       } catch { signal(); }

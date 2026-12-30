@@ -32,7 +32,10 @@ export function createCaptionDeparture({eligible,draw,duration=()=>CAPTION_EXIT_
     const h={cleanup:item.cleanup,fallback:0};held=h;
     const done=()=>{if(held===h)releaseHeld();};
     h.fallback=clock.setTimeout(done,400);
-    Promise.resolve(result).then(done,done);
+    // A fulfilled invoke can mean only that the native operation was queued.
+    // The HWND may still be on screen. Hold through actual visibility/restore
+    // (or the short recovery timeout); don't reveal Home at the ACK boundary.
+    Promise.resolve(result).catch(done);
   }
   function immediateDispatch(dispatch){
     try {const value=dispatch();if(value&&typeof value.then==='function')Promise.resolve(value).catch(()=>{});}catch{}
@@ -42,7 +45,7 @@ export function createCaptionDeparture({eligible,draw,duration=()=>CAPTION_EXIT_
     if(pending){finish(true);return;}
     if(now()<skipUntil)return;
     releaseHeld();
-    if(!allowed()){immediateDispatch(dispatch);return;}
+    if(!allowed()){skipUntil=now()+180;immediateDispatch(dispatch);return;}
     let ms=CAPTION_EXIT_MS;
     try{if(duration()===CINEMATIC_EXIT_MS)ms=CINEMATIC_EXIT_MS;}catch{}
     const item={dispatch,deadline:0,cleanup:null};

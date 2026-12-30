@@ -119,7 +119,7 @@ const lifecycleAllowed=()=>!quietMedia.matches&&store.prefs.contrast!==true&&
   !['static','minimal'].includes(store.prefs.fxMode)&&fx.active()&&fx.tier()>=2;
 const cinematicWindow=()=>studioOn()&&store.prefs.motionLab?.cinematic===true&&fx.tier()===3;
 const surface=createWindowSurface(document,{canMove:lifecycleAllowed,cinematic:cinematicWindow,
-  isShown:win?async()=>await win.isVisible()&&!await win.isMinimized():null});
+  isShown:win?async()=>{await fx.refreshWindow(win);return fx.active();}:null});
 const isCriticalView=()=>current==='safety'||!!document.querySelector('.backdrop,.dialog:not(.leaving),.onboarding,.toast.alarm,[aria-modal="true"],.hold-confirm:active');
 const departure=createCaptionDeparture({
   eligible:()=>lifecycleAllowed()&&!isCriticalView()&&document.documentElement.dataset.stateTone!=='alarm'&&
@@ -127,19 +127,27 @@ const departure=createCaptionDeparture({
   duration:()=>cinematicWindow()?CINEMATIC_EXIT_MS:CAPTION_EXIT_MS,
   draw:(ms,kind)=>surface.drawExit(ms,kind)
 });
-function syncWindowMotion() {departure.sync();surface.sync();}
+function syncWindowMotion() {
+  // Event registration order varies across WebView2/media/FX. A hidden view
+  // must cancel, not finish, even if a tier/status signal beats visibilitychange.
+  if(document.hidden||!fx.active()){departure.cancel();surface.sync();return;}
+  departure.sync();surface.sync();
+}
+let nativePresentation=0;
 motion.on(event=>{if(event.type==='state')syncWindowMotion();});
 quietMedia.addEventListener('change',syncWindowMotion);
 document.addEventListener('visibilitychange',()=>{
   // Native Alt+F4, taskbar/minimize and OS shutdown win immediately. Never
   // dispatch a pending frontend Quit after the user/OS already hid the window.
-  if(document.hidden){departure.cancel();surface.cancel();return;}
+  if(document.hidden){nativePresentation++;departure.cancel();surface.cancel();return;}
   syncWindowMotion();
 });
-document.addEventListener('nullora:window-dismissed',()=>{departure.cancel();surface.cancel();});
+document.addEventListener('nullora:window-dismissed',()=>{nativePresentation++;departure.cancel();surface.cancel();});
 document.addEventListener('nullora:window-presented',e=>{
   if(!['cold','restore'].includes(e.detail))return;
-  const present=()=>{if(!isCriticalView())surface.present(e.detail);};
+  if(e.detail==='restore')departure.cancel();
+  const generation=++nativePresentation;
+  const present=()=>{if(generation===nativePresentation&&fx.active()&&!isCriticalView())surface.present(e.detail);};
   if(win)void fx.refreshWindow(win).then(present,present);else present();
 });
 // Never steal a later emergency/route/keyboard action to finish a decoration.
@@ -385,7 +393,7 @@ function announce(v) {
 }
 
 function syncChrome(force = false) {
-  departure.sync();
+  syncWindowMotion();
   const v = verdict(store);
   if(isCriticalView()||v.tone==='alarm'||store.forbidden||store.status?.busy||
       (store.policyFresh===true&&v.id==='down'&&(store.policy?.mode==='whole'||store.policy?.bubbles?.some(b=>b.enabled===true))))surface.cancel();
