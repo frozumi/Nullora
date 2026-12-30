@@ -2,7 +2,7 @@
   <img src="assets/brand/avatar/nullora-avatar-ink-1024.png" width="88" alt="Nullora logo">
 </p>
 
-<h1 align="center">Nullora 2.0.0 Beta 3</h1>
+<h1 align="center">Nullora 2.0.0 Beta 4</h1>
 
 > **Экспериментальная бета / Experimental beta.** [Что работает, что ещё нет / Capabilities and limits](docs/RELEASE_NOTES_2.0.0.md). Встроенный каталог готовит конфигурации локально, но не подключает собственный VPN и не направляет трафик через отдельный Bubble Tunnel. A managed connection engine, per-app traffic routing and full IP-leak protection are not provided by this beta. Many functions may be incomplete. The two screenshots below are the actual Beta 3 interface with synthetic service data, not evidence of a live VPN.
 
@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/frozumi/Nullora/releases/latest"><img src="https://img.shields.io/badge/Stable%20channel-Windows%20x64-292929?style=for-the-badge&logo=github&logoColor=white" alt="Download the latest stable Windows release, not the beta"></a>
-  <a href="docs/RELEASE_NOTES_2.0.0.md"><img src="https://img.shields.io/badge/Release%20notes-v2.0.0%20Beta%203-292D41?style=for-the-badge" alt="2.0.0 Beta 3 release notes"></a>
+  <a href="docs/RELEASE_NOTES_2.0.0.md"><img src="https://img.shields.io/badge/Release%20notes-v2.0.0%20Beta%204-292D41?style=for-the-badge" alt="2.0.0 Beta 4 release notes"></a>
 </p>
 
 <p align="center">Windows 10 and 11 x64 · <a href="LICENSE">GPL-3.0-or-later</a></p>
