@@ -8,7 +8,7 @@
 |:---|:---|:---|
 | Stable | [v1.3.1](https://github.com/frozumi/Nullora/releases/tag/v1.3.1) | Стабильный канал GitHub. Перед установкой прочитайте примечание об индикаторе защиты. / Stable channel; see its protection-status advisory. |
 | 1.x RC | [v1.13.2-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.13.2-rc.1) | Последний кандидат 1.x: исправления статуса и восстановления приложений. / Latest 1.x candidate: status and app recovery fixes. |
-| 2.0 Beta | [v2.0.0-beta.1](https://github.com/frozumi/Nullora/releases/tag/v2.0.0-beta.1) | Тестирование нового интерфейса и локального каталога профилей. / Try the new interface and local profile catalog. |
+| 2.0 Beta | [v2.0.0-beta.2](https://github.com/frozumi/Nullora/releases/tag/v2.0.0-beta.2) | Нижняя стеклянная панель, тема Obsidian и прежняя компоновка Classic. / Glass dock, Obsidian dark theme and the previous Classic layout. |
 
 На странице выпуска раскройте **Assets**: выберите установщик для Windows x64 и сверяйте его с `SHA256SUMS.txt` из того же выпуска. / Open **Assets** on the release page and check the installer against that release’s checksum file. [Как проверить / Verification guide](RELEASE.md).
 
@@ -22,7 +22,7 @@
 
 | Ветка / Line | Последний в ветке / Newest in line | Предыдущие / Earlier versions |
 |:---|:---|:---|
-| **2.0** | [v2.0.0-beta.1](https://github.com/frozumi/Nullora/releases/tag/v2.0.0-beta.1) | — |
+| **2.0** | [v2.0.0-beta.2](https://github.com/frozumi/Nullora/releases/tag/v2.0.0-beta.2) | [v2.0.0-beta.1](https://github.com/frozumi/Nullora/releases/tag/v2.0.0-beta.1) |
 | **1.13** | [v1.13.2-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.13.2-rc.1) | [v1.13.1-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.13.1-rc.1) · [v1.13.0-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.13.0-rc.1) |
 | **1.12** | [v1.12.1-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.12.1-rc.1) | [v1.12.0-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.12.0-rc.1) |
 | **1.11** | [v1.11.1-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.11.1-rc.1) | [v1.11.0-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.11.0-rc.1) |

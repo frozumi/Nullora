@@ -17,7 +17,7 @@
   <a href="https://github.com/frozumi/Nullora/releases/latest"><img src="https://img.shields.io/badge/Get%20Nullora-Windows%20x64-292929?style=for-the-badge&amp;labelColor=111111&amp;logo=github&amp;logoColor=white" alt="Get Nullora for Windows x64 on the official latest release page"></a>
   <a href="https://github.com/frozumi/Nullora/releases/latest"><img src="https://img.shields.io/github/v/release/frozumi/Nullora?style=for-the-badge&amp;label=Stable&amp;labelColor=3b3b3b&amp;color=111111" alt="Latest published stable release"></a>
   <a href="https://github.com/frozumi/Nullora/releases/tag/v1.13.2-rc.1"><img src="https://img.shields.io/badge/Preview-v1.13.2%20RC-535353?style=for-the-badge&amp;labelColor=111111" alt="Download the 1.13.2 release candidate with recovery and status fixes"></a>
-  <a href="https://github.com/frozumi/Nullora/releases/tag/v2.0.0-beta.1"><img src="https://img.shields.io/badge/Experimental-2.0%20Beta%201-535353?style=for-the-badge&amp;labelColor=111111" alt="Nullora 2.0 Beta 1 experimental download"></a>
+  <a href="https://github.com/frozumi/Nullora/releases/tag/v2.0.0-beta.2"><img src="https://img.shields.io/badge/Experimental-2.0%20Beta%202-535353?style=for-the-badge&amp;labelColor=111111" alt="Download Nullora 2.0 Beta 2 for Windows x64"></a>
 </p>
 
 <p align="center"><sub><strong>Source: 1.13.2</strong> · <a href="https://github.com/frozumi/Nullora/releases/tag/v1.13.2-rc.1">1.13.2 preview · status and recovery fixes</a> · stable releases are a separate channel.</sub></p>
@@ -44,6 +44,23 @@
 
 <!-- nullora:web-gallery:home -->
 <p align="center">
+  <a href="https://github.com/frozumi/Nullora/blob/5d21bb3881f1e45ba07cf40e834cf8f17c21d53f/assets/preview/glass-home-ru.png"><img src="https://raw.githubusercontent.com/frozumi/Nullora/5d21bb3881f1e45ba07cf40e834cf8f17c21d53f/assets/preview/glass-home-ru.png" width="880" alt="Nullora 2.0 Beta 2 Home: the bottom dock exposes all ten sections."></a>
+  <br><sub>Beta 2 · Home in Liquid Glass, Russian UI. Rendered from the beta with example data, not a live VPN session.</sub>
+</p>
+
+<details>
+<summary><strong>Obsidian · dark appearance</strong></summary>
+
+<p align="center">
+  <a href="https://github.com/frozumi/Nullora/blob/5d21bb3881f1e45ba07cf40e834cf8f17c21d53f/assets/preview/glass-settings-en.png"><img src="https://raw.githubusercontent.com/frozumi/Nullora/5d21bb3881f1e45ba07cf40e834cf8f17c21d53f/assets/preview/glass-settings-en.png" width="880" alt="Nullora 2.0 Beta 2 Settings: silver dock and labels on neutral graphite."></a>
+  <br><sub>Beta 2 · Settings in Obsidian, English UI. The previous Classic layout is still available.</sub>
+</p>
+</details>
+
+<details>
+<summary>Earlier interface · 1.13 maintenance preview</summary>
+
+<p align="center">
   <a href="assets/brand/screenshot-home.png">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/brand/screenshot-home.png">
@@ -60,6 +77,7 @@
     <a href="assets/brand/screenshot-home-compact.png"><img src="assets/brand/screenshot-home-compact.png" width="340" alt="Nullora 1.13 in a compact Windows window with quick protection and recovery controls"></a>
     <br><sub>Compact mode · the same core controls in a smaller window.</sub>
   </p>
+</details>
 </details>
 <!-- /nullora:web-gallery -->
 
@@ -104,7 +122,7 @@ Move or copy selected apps between bubbles in one reviewed change. The preview s
 | :--- | :--- | :--- |
 | Stable | [v1.3.1](https://github.com/frozumi/Nullora/releases/tag/v1.3.1) | GitHub’s stable channel. Read the note on protection status in its release notes. |
 | Maintenance preview | [v1.13.2-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.13.2-rc.1) | The newest 1.x candidate. Protection status uses fresh evidence; recovery checks each selected app before opening it. |
-| Experimental beta | [v2.0.0-beta.1](https://github.com/frozumi/Nullora/releases/tag/v2.0.0-beta.1) | Try Glass or Classic, the local profile catalog and the offline Privacy Adviser. Managed VPN connections and per-bubble VPN routing are not available. |
+| Experimental beta | [v2.0.0-beta.2](https://github.com/frozumi/Nullora/releases/tag/v2.0.0-beta.2) | All ten sections in a bottom dock, a neutral Obsidian dark theme and optional extended motion. Classic is still available. Managed connections and per-bubble VPN routing are not available. |
 
 [Browse every version, sorted by number](https://github.com/frozumi/Nullora/blob/main/docs/RELEASE_INDEX.md).
 
@@ -206,7 +224,7 @@ Nullora code is available under `GPL-3.0-or-later`, GNU GPL version 3 or later. 
 | :--- | :--- | :--- |
 | Стабильный | [v1.3.1](https://github.com/frozumi/Nullora/releases/tag/v1.3.1) | Стабильный выпуск на GitHub. В описании есть примечание об индикаторе защиты. |
 | Кандидат 1.x | [v1.13.2-rc.1](https://github.com/frozumi/Nullora/releases/tag/v1.13.2-rc.1) | Текущая версия исходного кода в `main`. Исправлены установщик, индикация защиты и восстановление выбранных приложений. |
-| Экспериментальная бета | [v2.0.0-beta.1](https://github.com/frozumi/Nullora/releases/tag/v2.0.0-beta.1) | Glass и Classic, локальный каталог профилей и офлайн-советник. Встроенного подключения к VPN и отдельной маршрутизации для пузырей в этой бете нет. |
+| Экспериментальная бета | [v2.0.0-beta.2](https://github.com/frozumi/Nullora/releases/tag/v2.0.0-beta.2) | Все десять разделов на нижней панели, графитовая тема Obsidian и необязательные длинные анимации. Прежняя компоновка Classic доступна. Встроенного подключения к VPN и отдельной маршрутизации для пузырей пока нет. |
 
 [Все выпуски по номеру версии](https://github.com/frozumi/Nullora/blob/main/docs/RELEASE_INDEX.md). Если в старом установщике видны только логотип и меню языка, закройте его: в 1.13.2 это исправлено.
 
@@ -215,6 +233,19 @@ Nullora code is available under `GPL-3.0-or-later`, GNU GPL version 3 or later. 
 **Новое в 1.13: Инспектор процессов.** Откройте «Пузыри → Посмотреть процессы», чтобы сравнить настройки с наблюдениями службы. Можно отдельно посмотреть дочерние и общие процессы, сравнить два снимка или скопировать сводку без имён, путей и PID. [Руководство](docs/PROCESS_INSPECTOR.md).
 
 <!-- nullora:web-gallery:ru -->
+<p align="center">
+  <a href="https://github.com/frozumi/Nullora/blob/5d21bb3881f1e45ba07cf40e834cf8f17c21d53f/assets/preview/glass-settings-en.png"><img src="https://raw.githubusercontent.com/frozumi/Nullora/5d21bb3881f1e45ba07cf40e834cf8f17c21d53f/assets/preview/glass-settings-en.png" width="880" alt="Настройки Nullora 2.0 Beta 2: нейтральная тёмная тема Obsidian и нижняя панель из десяти разделов."></a>
+  <br><sub>Beta 2 · настройки в тёмной теме Obsidian. Снимок интерфейса с демонстрационными данными, не проверка VPN.</sub>
+</p>
+<details>
+<summary><strong>Beta 2 · главная на русском</strong></summary>
+
+<p align="center">
+  <a href="https://github.com/frozumi/Nullora/blob/5d21bb3881f1e45ba07cf40e834cf8f17c21d53f/assets/preview/glass-home-ru.png"><img src="https://raw.githubusercontent.com/frozumi/Nullora/5d21bb3881f1e45ba07cf40e834cf8f17c21d53f/assets/preview/glass-home-ru.png" width="880" alt="Главная Nullora 2.0 Beta 2 на русском: проверка, десять разделов, весь ПК и аварийное отключение."></a>
+  <br><sub>Beta 2 · светлая тема, демонстрационные данные.</sub>
+</p>
+</details>
+
 <details>
   <summary><strong>Скриншоты интерфейса 1.13.0 на русском · демонстрационные данные</strong></summary>
   <p align="center">
